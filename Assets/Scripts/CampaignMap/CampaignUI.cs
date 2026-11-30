@@ -166,6 +166,8 @@ public class CampaignUI : MonoBehaviour
     /// </summary>
     /// <param name="show"></param>
     /// <param name="city"></param>
+    public MapCity ActiveCityPanelCity => cityPanel != null && cityPanel.IsOpen ? cityPanel.CurrentCity : null;
+
     public void ShowCityPanel(bool show, MapCity city = null) //default null value in case you just want to hide it 
     {
         if (city != null) cityPanel.RefreshPanelData(city);
@@ -177,6 +179,15 @@ public class CampaignUI : MonoBehaviour
         if (previewScreen != null)
         {
             previewScreen.PopulatePreviewScreen(playerArmy, enemyArmy, enemyArmy.currentRegion);
+            previewScreen.ToggleBattleUI(true);
+        }
+    }
+
+    public void ShowSiegeDecision(FieldArmy playerArmy, MapCity targetCity)
+    {
+        if (previewScreen != null)
+        {
+            previewScreen.PopulateSiegePreviewScreen(playerArmy, targetCity);
             previewScreen.ToggleBattleUI(true);
         }
     }

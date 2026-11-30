@@ -47,6 +47,7 @@ public class CampaignMapManager : MonoBehaviour
     private bool isLoadingBattleTransition;
     private FieldArmy pendingPlayerArmy;
     private FieldArmy pendingEnemyArmy;
+    private MapCity pendingTargetCity;
 
     void Awake()
     {
@@ -174,31 +175,19 @@ public class CampaignMapManager : MonoBehaviour
                 return; //so clicking on a city/general UI is possible
             }
 
-            if (selectedArmy != null && hoveredArmy != null && hoveredArmy != selectedArmy && hoveredArmy.StartingOwner != "BRE")
-            {
-                CloseContextMenus();
-                FieldArmy playerArmy = selectedArmy;
-                FieldArmy enemyArmy = hoveredArmy;
-                float engagementGap = Mathf.Max(0.1f, battleEngagementDistance);
-                float distanceToEnemy = Vector2.Distance(playerArmy.transform.position, enemyArmy.transform.position);
+            MapCity activeGarrisonCity = selectedCity != null
+                ? selectedCity
+                : (campaignUI != null ? campaignUI.ActiveCityPanelCity : null);
 
-                if (distanceToEnemy <= engagementGap)
-                {
-                    BeginBattle(playerArmy, enemyArmy);
-                }
-                else
-                {
-                    Vector2 engagementPosition = Vector2.MoveTowards(
-                        playerArmy.transform.position,
-                        enemyArmy.transform.position,
-                        distanceToEnemy - engagementGap);
-                    playerArmy.MoveArmy(enemyArmy.currentRegion, engagementPosition, () => BeginBattle(playerArmy, enemyArmy));
-                }
-            }
-            else if (selectedArmy != null && hoveredRegion != null)
+            if (selectedArmy != null && (hoveredArmy != null || hoveredCity != null || hoveredRegion != null))
             {
                 CloseContextMenus();
-                selectedArmy.MoveArmy(hoveredRegion, worldPosition);
+                IssueArmyRightClickOrder(selectedArmy, hoveredArmy, hoveredCity, hoveredRegion, worldPosition);
+            }
+            else if (activeGarrisonCity != null && activeGarrisonCity.owner == playerFaction && activeGarrisonCity.HasGarrison && (hoveredArmy != null || (hoveredCity != null && hoveredCity != activeGarrisonCity) || hoveredRegion != null))
+            {
+                CloseContextMenus();
+                DeployGarrisonAsFieldArmy(activeGarrisonCity, hoveredArmy, hoveredCity, hoveredRegion, worldPosition);
             }
             else
             {
@@ -256,14 +245,189 @@ public class CampaignMapManager : MonoBehaviour
 
         pendingPlayerArmy = playerArmy;
         pendingEnemyArmy = enemyArmy;
+        pendingTargetCity = null;
         Vector2 battlePosition = (playerArmy.transform.position + enemyArmy.transform.position) * 0.5f;
         cameraEffects.LerpCamera(new Vector3(battlePosition.x, battlePosition.y, -10f), 1.5f);
         campaignUI.ShowBattleDecision(playerArmy, enemyArmy);
     }
 
+    private void IssueArmyRightClickOrder(FieldArmy playerArmy, FieldArmy targetArmy, MapCity targetCity, Region targetRegion, Vector2 destination)
+    {
+        if (playerArmy == null)
+        {
+            return;
+        }
+
+        if (targetArmy != null && targetArmy != playerArmy && targetArmy.StartingOwner != "BRE")
+        {
+            float engagementGap = Mathf.Max(0.1f, battleEngagementDistance);
+            float distanceToEnemy = Vector2.Distance(playerArmy.transform.position, targetArmy.transform.position);
+
+            if (distanceToEnemy <= engagementGap)
+            {
+                BeginBattle(playerArmy, targetArmy);
+            }
+            else
+            {
+                Vector2 engagementPosition = Vector2.MoveTowards(
+                    playerArmy.transform.position,
+                    targetArmy.transform.position,
+                    distanceToEnemy - engagementGap);
+                playerArmy.MoveArmy(targetArmy.currentRegion, engagementPosition, () => BeginBattle(playerArmy, targetArmy));
+            }
+        }
+        else if (targetCity != null)
+        {
+            if (targetCity.owner == playerFaction)
+            {
+                MoveToCityAndExecute(playerArmy, targetCity, GarrisonArmyInCity);
+            }
+            else
+            {
+                MoveToCityAndExecute(playerArmy, targetCity, EngageCity);
+            }
+        }
+        else if (targetRegion != null)
+        {
+            playerArmy.MoveArmy(targetRegion, destination);
+        }
+    }
+
+    private void DeployGarrisonAsFieldArmy(MapCity city, FieldArmy targetArmy, MapCity targetCity, Region targetRegion, Vector2 destination)
+    {
+        if (city == null || !city.HasGarrison || fieldArmyPrefab == null)
+        {
+            return;
+        }
+
+        FieldArmy spawnedArmy = Instantiate(fieldArmyPrefab, city.transform.position, Quaternion.identity, unitParent);
+        spawnedArmy.name = $"{city.cityName} Garrison";
+        spawnedArmy.InitializeSpawnedArmy(
+            playerFaction,
+            city.HomeRegion != null ? city.HomeRegion : targetRegion,
+            $"{city.cityName}_Garrison_{System.Guid.NewGuid():N}");
+
+        city.DetachAllGarrisonToArmy(spawnedArmy);
+        fieldArmies ??= new List<FieldArmy>();
+        fieldArmies.Add(spawnedArmy);
+
+        selectedCity = null;
+        selectedArmy = spawnedArmy;
+        campaignUI.PlaceHighlightCursor(spawnedArmy.transform);
+        spawnedArmy.OnUnitSelected(true);
+
+        // Clamp plain region movement so a sally always marches toward the clicked point even if beyond max range
+        Vector2 clampedDestination = destination;
+        if (targetArmy == null && targetCity == null)
+        {
+            float distance = Vector2.Distance(city.transform.position, destination);
+            if (distance > spawnedArmy.RemainingMovement && spawnedArmy.RemainingMovement > 0.1f)
+            {
+                clampedDestination = Vector2.MoveTowards(city.transform.position, destination, spawnedArmy.RemainingMovement - 0.05f);
+            }
+        }
+
+        IssueArmyRightClickOrder(spawnedArmy, targetArmy, targetCity, targetRegion, clampedDestination);
+        RefreshCampaignHUD();
+    }
+
+    private void MoveToCityAndExecute(FieldArmy playerArmy, MapCity targetCity, System.Action<FieldArmy, MapCity> onArrived)
+    {
+        if (playerArmy == null || targetCity == null || onArrived == null)
+        {
+            return;
+        }
+
+        float engagementGap = Mathf.Max(0.1f, battleEngagementDistance);
+        float distanceToCity = Vector2.Distance(playerArmy.transform.position, targetCity.transform.position);
+
+        if (distanceToCity <= engagementGap)
+        {
+            onArrived(playerArmy, targetCity);
+        }
+        else
+        {
+            Vector2 engagementPosition = Vector2.MoveTowards(
+                playerArmy.transform.position,
+                targetCity.transform.position,
+                distanceToCity - engagementGap);
+            playerArmy.MoveArmy(targetCity.HomeRegion, engagementPosition, () => onArrived(playerArmy, targetCity));
+        }
+    }
+
+    private void GarrisonArmyInCity(FieldArmy playerArmy, MapCity targetCity)
+    {
+        if (playerArmy == null || targetCity == null)
+        {
+            return;
+        }
+
+        if (targetCity.GarrisonArmy(playerArmy))
+        {
+            RemoveArmy(playerArmy);
+            RefreshCampaignHUD();
+        }
+    }
+
+    private void EngageCity(FieldArmy playerArmy, MapCity targetCity)
+    {
+        if (playerArmy == null || targetCity == null)
+        {
+            return;
+        }
+
+        // Garrison-less enemy cities fall immediately without a battle
+        if (!targetCity.HasGarrison)
+        {
+            targetCity.OnCityOccupation(playerArmy.owner);
+            RefreshCampaignHUD();
+            CampaignSaveSystem.SaveToFile(CaptureCampaignState(), CampaignSaveSystem.AutosaveSlot);
+            return;
+        }
+
+        BeginSiegeBattle(playerArmy, targetCity);
+    }
+
+    private void BeginSiegeBattle(FieldArmy playerArmy, MapCity targetCity)
+    {
+        if (isLoadingBattleTransition || battleMapMessenger == null || playerArmy == null || targetCity == null)
+        {
+            return;
+        }
+
+        Region battleRegion = targetCity.HomeRegion != null ? targetCity.HomeRegion : highlightedRegion;
+        if (battleRegion == null || terrainSampler == null)
+        {
+            Debug.LogError("Cannot start siege battle without a battle region and terrain sampler.");
+            return;
+        }
+
+        battleMapMessenger.ResetForNewBattle();
+        battleMapMessenger.returnSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        battleMapMessenger.playerArmyId = playerArmy.ArmyId;
+        battleMapMessenger.targetCityName = targetCity.cityName;
+        battleMapMessenger.battleRegionCode = battleRegion.RegionCode;
+
+        battleMapMessenger.playerArmy = new BattleArmyData(playerArmy);
+        battleMapMessenger.enemyArmy = new BattleArmyData(targetCity.Garrison);
+        battleMapMessenger.SetUnitDeploymentCounts(battleMapMessenger.playerArmy);
+        battleMapMessenger.battleContext = new BattleContext(playerArmy.General, null, playerArmy.units.Count, targetCity.GarrisonUnitCount, true);
+        battleMapMessenger.seedData = new BattleMapSeedData(
+            terrainSampler.TestTerrainSampleAtPosition(targetCity.transform.position, 32),
+            battleRegion.BiomePalette,
+            targetCity);
+
+        pendingPlayerArmy = playerArmy;
+        pendingEnemyArmy = null;
+        pendingTargetCity = targetCity;
+        Vector2 battlePosition = (playerArmy.transform.position + targetCity.transform.position) * 0.5f;
+        cameraEffects.LerpCamera(new Vector3(battlePosition.x, battlePosition.y, -10f), 1.5f);
+        campaignUI.ShowSiegeDecision(playerArmy, targetCity);
+    }
+
     public void FightPendingBattle()
     {
-        if (pendingPlayerArmy == null || pendingEnemyArmy == null || battleMapTransitionCoroutine != null)
+        if (pendingPlayerArmy == null || (pendingEnemyArmy == null && pendingTargetCity == null) || battleMapTransitionCoroutine != null)
         {
             return;
         }
@@ -286,14 +450,16 @@ public class CampaignMapManager : MonoBehaviour
 
     public void AutoresolvePendingBattle()
     {
-        if (pendingPlayerArmy == null || pendingEnemyArmy == null)
+        if (pendingPlayerArmy == null || (pendingEnemyArmy == null && pendingTargetCity == null))
         {
             return;
         }
 
-        Debug.Log($"Autoresolving battle between {pendingPlayerArmy.name} and {pendingEnemyArmy.name}.");
+        string defenderName = pendingEnemyArmy != null ? pendingEnemyArmy.name : pendingTargetCity.cityName;
+        Debug.Log($"Autoresolving battle between {pendingPlayerArmy.name} and {defenderName}.");
         pendingPlayerArmy = null;
         pendingEnemyArmy = null;
+        pendingTargetCity = null;
         campaignUI.HideBattleDecision();
     }
 
@@ -801,6 +967,22 @@ public class CampaignMapManager : MonoBehaviour
             if (eArmy.units == null || eArmy.units.Count == 0)
             {
                 RemoveArmy(eArmy);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(messenger.targetCityName))
+        {
+            MapCity targetCity = cities.Find(c => c != null && c.cityName == messenger.targetCityName);
+            if (targetCity != null)
+            {
+                if (outcome.playerVictory)
+                {
+                    targetCity.OnCityOccupation(playerFaction);
+                }
+                else
+                {
+                    targetCity.ApplySurvivingGarrison(outcome.survivingEnemyUnits);
+                }
             }
         }
 

@@ -844,6 +844,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 316b88fa64b9f8c4d81a1b4c5ba5a7c6, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &132039600
 SpriteRenderer:
   serializedVersion: 3
@@ -1160,7 +1161,7 @@ Transform:
   m_GameObject: {fileID: 200403826}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 12.957, y: 24.163, z: 0.5}
+  m_LocalPosition: {x: 13.55, y: 15.71, z: 0.5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1187,6 +1188,7 @@ MonoBehaviour:
     unitHealth: 5
     attachedUnit: {fileID: 11400000, guid: b2aac64e9b57beb4b98059fc3a69caea, type: 2}
   general: {fileID: 11400000, guid: 854f433fde3a0e64daa377b95cdcd1ea, type: 2}
+  armyId: 
   startingRegion: DOL
   startingOwner: OMN
   movementRangeIndicator: {fileID: 1960368374}
@@ -1458,6 +1460,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &227937326
 SpriteRenderer:
   serializedVersion: 3
@@ -1618,6 +1621,13 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison:
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 3
+    attachedUnit: {fileID: 11400000, guid: 1093c494ed07fba40ae7e34e25d46fbb, type: 2}
 --- !u!212 &229425215
 SpriteRenderer:
   serializedVersion: 3
@@ -2209,6 +2219,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &389537590
 SpriteRenderer:
   serializedVersion: 3
@@ -2932,6 +2943,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &512791920
 SpriteRenderer:
   serializedVersion: 3
@@ -4633,6 +4645,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 316b88fa64b9f8c4d81a1b4c5ba5a7c6, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!61 &803544369
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -4779,6 +4792,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &808724764
 SpriteRenderer:
   serializedVersion: 3
@@ -6459,6 +6473,7 @@ MonoBehaviour:
     unitHealth: 5
     attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
   general: {fileID: 11400000, guid: 43de047e8eef098448232f75b79f4517, type: 2}
+  armyId: 
   startingRegion: VAL
   startingOwner: BRE
   movementRangeIndicator: {fileID: 1689874237}
@@ -7403,6 +7418,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &1129372308
 SpriteRenderer:
   serializedVersion: 3
@@ -7608,6 +7624,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &1199112583
 SpriteRenderer:
   serializedVersion: 3
@@ -8938,6 +8955,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &1508974395
 SpriteRenderer:
   serializedVersion: 3
@@ -9312,6 +9330,7 @@ MonoBehaviour:
   cameraEffects: {fileID: 716901505}
   terrainSampler: {fileID: 813845827}
   battleMapMessenger: {fileID: 1759856669}
+  fieldArmyPrefab: {fileID: 0}
   battleEngagementDistance: 1
 --- !u!114 &1551888695
 MonoBehaviour:
@@ -9916,6 +9935,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &1631470973
 SpriteRenderer:
   serializedVersion: 3
@@ -10710,6 +10730,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &1690020058
 SpriteRenderer:
   serializedVersion: 3
@@ -11033,6 +11054,26 @@ MonoBehaviour:
     currentLocation: 
     coastalBattle: 0
   unitDeploymentCounts: []
+  returnSceneName: TestCampaign
+  playerArmyId: 
+  enemyArmyId: 
+  targetCityName: 
+  battleRegionCode: 
+  campaignSnapshot:
+    turnCount: 0
+    playerFactionTag: 
+    savedFactions: []
+    savedRegions: []
+    savedCities: []
+    savedArmies: []
+  battleOutcome:
+    hasOutcome: 0
+    playerVictory: 0
+    prisonersCaptured: 0
+    playerCasualties: 0
+    enemyCasualties: 0
+    survivingPlayerUnits: []
+    survivingEnemyUnits: []
 --- !u!1 &1762860537
 GameObject:
   m_ObjectHideFlags: 0
@@ -12277,6 +12318,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
+  garrison: []
 --- !u!212 &1976968097
 SpriteRenderer:
   serializedVersion: 3

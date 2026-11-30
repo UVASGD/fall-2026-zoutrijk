@@ -69,6 +69,8 @@ public class ProceduralCityGenerator : MonoBehaviour
 
     [Header("Buildings")]
     [SerializeField] bool walledCity = true;
+    [Tooltip("If enabled, generates a city at the inspector bounds even when no city origin pixel (terrainType == 3) is sampled.")]
+    [SerializeField] bool forceCityWithoutOrigin = false;
     public List<StructureData> buildingPrefabs;
     [Tooltip("How many times to attempt placing a building before giving up.")]
     public int placementAttemptsPerBuilding = 50;
@@ -77,6 +79,17 @@ public class ProceduralCityGenerator : MonoBehaviour
     private StructurePlacer placer;
     private CellType[,] cityGrid;
     private BiomePalette seedBiome;
+    private bool hasCityOrigin; //true when terrainType == 3 is present in the sampled terrain
+    private Vector2Int detectedCityOriginMacro; //centroid of sampled city origin macro cells (4x4)
+    private int activeCityMinX;
+    private int activeCityMaxX;
+    private int activeCityMinY;
+    private int activeCityMaxY;
+
+    public bool HasCityOrigin => hasCityOrigin;
+    public Vector2Int DetectedCityOriginMacro => detectedCityOriginMacro;
+    public CellType[,] CityGrid => cityGrid;
+    public RectInt ActiveCityBounds => new RectInt(activeCityMinX, activeCityMinY, activeCityMaxX - activeCityMinX, activeCityMaxY - activeCityMinY);
 
     [SerializeField] private MapSeedObject testSeed;
 
@@ -120,27 +133,45 @@ public class ProceduralCityGenerator : MonoBehaviour
         placementQueue.Clear();
 
         // Clear existing tilemaps before generating
-        foreach (var tm in placer.targetTilemaps)
+        if (placer != null && placer.targetTilemaps != null)
         {
-            if (tm != null) tm.ClearAllTiles();
+            foreach (var tm in placer.targetTilemaps)
+            {
+                if (tm != null) tm.ClearAllTiles();
+            }
         }
 
-        // Terrain must claim water before walls, roads, and buildings are generated.
+        // Terrain must claim water and detect any city origin before walls, roads, and buildings are generated.
         GenerateTerrain(seedData);
 
-        // Generate Layout Math
-        if (walledCity) GenerateWallsAndGates();
-
-        GenerateMainRoads();
-        GenerateBuildings();
-
-        // Execute Placements visually
-        foreach (PlacementJob job in placementQueue)
+        if (hasCityOrigin || forceCityWithoutOrigin)
         {
-            placer.PlaceStructure(job.data, job.position);
+            ComputeActiveCityBounds(seedData);
+
+            // Generate Layout Math
+            if (ShouldBuildWalls(seedData)) GenerateWallsAndGates();
+
+            GenerateMainRoads();
+            GenerateBuildings(seedData);
+        }
+        else
+        {
+            activeCityMinX = 0;
+            activeCityMaxX = 0;
+            activeCityMinY = 0;
+            activeCityMaxY = 0;
         }
 
-        Debug.Log($"City generated with {placementQueue.Count} total structures.");
+        // Execute Placements visually
+        if (placer != null && placer.targetTilemaps != null && placer.targetTilemaps.Count > 0)
+        {
+            foreach (PlacementJob job in placementQueue)
+            {
+                placer.PlaceStructure(job.data, job.position);
+            }
+        }
+
+        Debug.Log($"Map generated with {placementQueue.Count} total structures (hasCityOrigin={hasCityOrigin}).");
     }
 
     [ContextMenu("Test Current Map Seed Object")]
@@ -177,6 +208,11 @@ public class ProceduralCityGenerator : MonoBehaviour
         int chunkCountY = Mathf.CeilToInt(mapLength / 4f);
         int[,] terrainTypeGrid = new int[chunkCountX, chunkCountY];
         bool[,] waterChunkGrid = new bool[chunkCountX, chunkCountY];
+        hasCityOrigin = false;
+        detectedCityOriginMacro = Vector2Int.zero;
+        int cityOriginSumX = 0;
+        int cityOriginSumY = 0;
+        int cityOriginCount = 0;
 
         for (int chunkX = 0; chunkX < chunkCountX; chunkX++)
         {
@@ -188,7 +224,22 @@ public class ProceduralCityGenerator : MonoBehaviour
                     chunkY * 4, sampleScale, terrainSample.GetLength(1), sampleRegionCountY);
                 terrainTypeGrid[chunkX, chunkY] = terrainSample[sampleX, sampleY];
                 waterChunkGrid[chunkX, chunkY] = terrainTypeGrid[chunkX, chunkY] == 0;
+
+                if (terrainTypeGrid[chunkX, chunkY] == 3)
+                {
+                    cityOriginSumX += chunkX;
+                    cityOriginSumY += chunkY;
+                    cityOriginCount++;
+                }
             }
+        }
+
+        if (cityOriginCount > 0)
+        {
+            hasCityOrigin = true;
+            detectedCityOriginMacro = new Vector2Int(
+                Mathf.RoundToInt(cityOriginSumX / (float)cityOriginCount),
+                Mathf.RoundToInt(cityOriginSumY / (float)cityOriginCount));
         }
 
         if (waterChunks.Count == 0)
@@ -452,15 +503,76 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Computes the active city bounds for this generation pass, centered on the detected city origin when present.
+    /// </summary>
+    private void ComputeActiveCityBounds(BattleMapSeedData seedData)
+    {
+        int maximumX = Mathf.Max(8, mapWidth - (mapWidth % 4));
+        int maximumY = Mathf.Max(8, mapLength - (mapLength % 4));
+
+        int targetWidth;
+        int targetHeight;
+        if (seedData != null && seedData.city != null)
+        {
+            // Scale footprint from developmentLevel: 0=16, 1=20, 2=24, 3=28, 4=32, 5=36
+            int scaledSize = 16 + Mathf.Clamp(seedData.city.DevelopmentLevel, 0, 5) * 4;
+            targetWidth = Mathf.Clamp(scaledSize, 12, maximumX);
+            targetHeight = Mathf.Clamp(scaledSize, 12, maximumY);
+        }
+        else
+        {
+            int rawWidth = Mathf.Max(12, cityMaxX - cityMinX);
+            int rawHeight = Mathf.Max(12, cityMaxY - cityMinY);
+            targetWidth = Mathf.Clamp(rawWidth - (rawWidth % 4), 12, maximumX);
+            targetHeight = Mathf.Clamp(rawHeight - (rawHeight % 4), 12, maximumY);
+        }
+
+        if (hasCityOrigin)
+        {
+            int originTileX = detectedCityOriginMacro.x * 4 + 2;
+            int originTileY = detectedCityOriginMacro.y * 4 + 2;
+            int halfW = ((targetWidth / 2) / 4) * 4;
+            int halfH = ((targetHeight / 2) / 4) * 4;
+
+            int rawMinX = ((originTileX - halfW) / 4) * 4;
+            int rawMinY = ((originTileY - halfH) / 4) * 4;
+
+            activeCityMinX = Mathf.Clamp(rawMinX, 0, Mathf.Max(0, maximumX - targetWidth));
+            activeCityMaxX = activeCityMinX + targetWidth;
+            activeCityMinY = Mathf.Clamp(rawMinY, 0, Mathf.Max(0, maximumY - targetHeight));
+            activeCityMaxY = activeCityMinY + targetHeight;
+        }
+        else
+        {
+            int clampedMinX = Mathf.Clamp(cityMinX - cityMinX % 4, 0, Mathf.Max(0, maximumX - 4));
+            int clampedMaxX = Mathf.Clamp(cityMaxX - cityMaxX % 4, clampedMinX + 4, maximumX);
+            int clampedMinY = Mathf.Clamp(cityMinY - cityMinY % 4, 0, Mathf.Max(0, maximumY - 4));
+            int clampedMaxY = Mathf.Clamp(cityMaxY - cityMaxY % 4, clampedMinY + 4, maximumY);
+
+            activeCityMinX = clampedMinX;
+            activeCityMaxX = clampedMaxX;
+            activeCityMinY = clampedMinY;
+            activeCityMaxY = clampedMaxY;
+        }
+    }
+
+    private bool ShouldBuildWalls(BattleMapSeedData seedData)
+    {
+        if (!walledCity) return false;
+        if (seedData != null && seedData.city != null)
+        {
+            return seedData.city.DevelopmentLevel >= 2;
+        }
+        return true;
+    }
+
     private void GetCityBounds(out int minX, out int maxX, out int minY, out int maxY)
     {
-        int maximumX = Mathf.Max(4, mapWidth - 4);
-        int maximumY = Mathf.Max(4, mapLength - 4);
-
-        minX = Mathf.Clamp(cityMinX - cityMinX % 4, 0, maximumX - 4);
-        maxX = Mathf.Clamp(cityMaxX - cityMaxX % 4, minX + 4, maximumX);
-        minY = Mathf.Clamp(cityMinY - cityMinY % 4, 0, maximumY - 4);
-        maxY = Mathf.Clamp(cityMaxY - cityMaxY % 4, minY + 4, maximumY);
+        minX = activeCityMinX;
+        maxX = activeCityMaxX;
+        minY = activeCityMinY;
+        maxY = activeCityMaxY;
     }
 
     private void GenerateWallsAndGates()
@@ -746,12 +858,31 @@ public class ProceduralCityGenerator : MonoBehaviour
         return roadChunk;
     }
 
-    private void GenerateBuildings()
+    private void GenerateBuildings(BattleMapSeedData seedData)
     {
+        GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
+        int buildingsPlaced = 0;
+
+        // First place any specific buildings owned by the MapCity
+        if (seedData != null && seedData.city != null && seedData.city.buildings != null)
+        {
+            foreach (CityBuilding cityBuilding in seedData.city.buildings)
+            {
+                if (cityBuilding != null && cityBuilding.BuildingData != null)
+                {
+                    if (TryPlaceBuilding(cityBuilding.BuildingData, minX, maxX, minY, maxY))
+                    {
+                        buildingsPlaced++;
+                    }
+                }
+            }
+        }
+
         if (buildingPrefabs == null || buildingPrefabs.Count == 0) return;
 
         // Clean out any empty Inspector slots to prevent Null Reference Exceptions
         buildingPrefabs.RemoveAll(prefab => prefab == null);
+        if (buildingPrefabs.Count == 0) return;
 
         // Sort buildings from largest footprint to smallest. 
         // Placing big buildings first is the secret to good procedural generation!
@@ -762,33 +893,45 @@ public class ProceduralCityGenerator : MonoBehaviour
             return areaB.CompareTo(areaA);
         });
 
-        int buildingsPlaced = 0;
-
-        for (int i = 0; i < totalBuildingsToSpawn; i++)
+        for (int i = buildingsPlaced; i < totalBuildingsToSpawn; i++)
         {
-            // Pick a random building from our list
             StructureData building = buildingPrefabs[Random.Range(0, buildingPrefabs.Count)];
-            int w = (int)building.footprint.x;
-            int h = (int)building.footprint.y;
-
-            // Try to find a spot N times
-            for (int attempt = 0; attempt < placementAttemptsPerBuilding; attempt++)
+            if (TryPlaceBuilding(building, minX, maxX, minY, maxY))
             {
-                // Pick a random internal coordinate (inside the walls)
-                int x = Random.Range(cityMinX + 4, cityMaxX - 4 - w + 1);
-                int y = Random.Range(cityMinY + 4, cityMaxY - 4 - h + 1);
-
-                if (CheckAreaEmpty(x, y, w, h))
-                {
-                    // Success! It fits perfectly.
-                    MarkGridAndQueue(x, y, w, h, CellType.Building, building);
-                    buildingsPlaced++;
-                    break;
-                }
+                buildingsPlaced++;
             }
-
-            // If we couldn't place it after many attempts, the city might be getting full.
         }
+    }
+
+    /// <summary>
+    /// Attempts to place a single building StructureData within the active city bounds.
+    /// </summary>
+    private bool TryPlaceBuilding(StructureData building, int minX, int maxX, int minY, int maxY)
+    {
+        if (building == null) return false;
+
+        int w = (int)building.footprint.x;
+        int h = (int)building.footprint.y;
+        int innerMinX = minX + 4;
+        int innerMaxX = maxX - 4 - w + 1;
+        int innerMinY = minY + 4;
+        int innerMaxY = maxY - 4 - h + 1;
+
+        if (innerMaxX <= innerMinX || innerMaxY <= innerMinY) return false;
+
+        for (int attempt = 0; attempt < placementAttemptsPerBuilding; attempt++)
+        {
+            int x = Random.Range(innerMinX, innerMaxX);
+            int y = Random.Range(innerMinY, innerMaxY);
+
+            if (CheckAreaEmpty(x, y, w, h))
+            {
+                MarkGridAndQueue(x, y, w, h, CellType.Building, building);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

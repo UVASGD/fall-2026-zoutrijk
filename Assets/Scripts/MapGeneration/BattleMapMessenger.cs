@@ -14,6 +14,7 @@ public class BattleMapMessenger : MonoBehaviour
     public string returnSceneName = "TestCampaign";
     public string playerArmyId;
     public string enemyArmyId;
+    public string targetCityName;
     public string battleRegionCode;
     [HideInInspector] public CampaignStateCapture campaignSnapshot;
     [HideInInspector] public BattleOutcomeData battleOutcome;
@@ -25,6 +26,7 @@ public class BattleMapMessenger : MonoBehaviour
         campaignSnapshot = null;
         playerArmyId = null;
         enemyArmyId = null;
+        targetCityName = null;
         battleRegionCode = null;
     }
 
@@ -94,6 +96,22 @@ public class BattleArmyData
         }
 
         foreach (CampaignUnit unit in source.units)
+        {
+            if (unit != null)
+            {
+                units.Add(unit.DeepClone());
+            }
+        }
+    }
+
+    public BattleArmyData(IReadOnlyList<CampaignUnit> sourceUnits)
+    {
+        if (sourceUnits == null)
+        {
+            return;
+        }
+
+        foreach (CampaignUnit unit in sourceUnits)
         {
             if (unit != null)
             {

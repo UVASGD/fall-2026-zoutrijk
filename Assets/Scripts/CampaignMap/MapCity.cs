@@ -12,6 +12,7 @@ public class MapCity : MonoBehaviour
 
     [Tooltip("Level of development. 0 = hamlet, 1 = town, 2 = manor, 3 = castle, 4 = fortress, 5 = city")]
     [SerializeField] int developmentLevel;
+    public int DevelopmentLevel => developmentLevel; //public getter for map generation scaling
 
     [Tooltip("If occupation of this settlement leads to a flip in the political ownership of the entire region. Conquering a capital also leads to a progressive occupation of bordering towns.")]
     [SerializeField] bool regionalCapital;
@@ -20,8 +21,10 @@ public class MapCity : MonoBehaviour
     [SerializeField] public List<CityBuilding> buildings;
     [SerializeField] public List<CityBuilding> availableToBuildBuildings; //determined by a turnEndEffect from the previous turn.
     [SerializeField] public List<UnitRecruitmentCapability> recruitableUnits; //determined by another turnEndEffect.
-    private List<Unit> garrison; //town watch that defends the city under siege.
-    public List<Unit> Garrison => garrison;
+    [SerializeField] private List<CampaignUnit> garrison = new List<CampaignUnit>(); //town watch / stationed troops that defend the city under siege.
+    public IReadOnlyList<CampaignUnit> Garrison => garrison;
+    public bool HasGarrison => garrison != null && garrison.Count > 0;
+    public int GarrisonUnitCount => garrison != null ? garrison.Count : 0;
     private Noble governor;
     public Noble Governor => governor;
     private List<Noble> boardingNobles; //nobles currently staying in this city
@@ -40,7 +43,8 @@ public class MapCity : MonoBehaviour
         HomeRegion = CampaignMapManager.i.getRegionByCode(homeRegionCode); //assign its home region
         owner = HomeRegion != null ? HomeRegion.owner : null;
         if (buildings == null) buildings = new List<CityBuilding>();
-        if (garrison == null) garrison = new List<Unit>();
+        if (garrison == null) garrison = new List<CampaignUnit>();
+        if (boardingNobles == null) boardingNobles = new List<Noble>();
         constructionQueue = new List<BuildingConstruction>();
         recruitmentQueue = new List<UnitRecruiment>();
         availableToBuildBuildings = new List<CityBuilding>();
@@ -66,7 +70,7 @@ public class MapCity : MonoBehaviour
                 //same logic as buildings, just adding multiple copies of the unit we just added using a for-loop
                 for (int i = 0; i < recruitmentQueue[0].batchSize; i++)
                 {
-                    garrison.Add(recruitmentQueue[0].unitToRecruit);
+                    AddToGarrison(recruitmentQueue[0].unitToRecruit);
                 }
                 recruitmentQueue.Remove(recruitmentQueue[0]);
             }
@@ -89,16 +93,37 @@ public class MapCity : MonoBehaviour
             Debug.LogError("Development Level for this city is out of range 0-5.");
             return;
         }
-        if (regionalCapital)
+
+        owner = occupier;
+        garrison ??= new List<CampaignUnit>();
+        garrison.Clear(); //conquered cities start garrison-less until the new owner stations troops
+
+        if (regionalCapital && HomeRegion != null)
         {
             //flip regional ownership to the new overlord
             HomeRegion.UpdateOwner(occupier);
         }
     }
 
+    public void AddToGarrison(CampaignUnit newUnit)
+    {
+        if (newUnit == null || newUnit.UnitBase == null)
+        {
+            return;
+        }
+
+        garrison ??= new List<CampaignUnit>();
+        garrison.Add(newUnit);
+    }
+
     public void AddToGarrison(Unit newUnit)
     {
-        garrison.Add(newUnit);
+        if (newUnit == null || newUnit._base == null)
+        {
+            return;
+        }
+
+        AddToGarrison(new CampaignUnit(new UnitArmor(0, 0, 0), newUnit._base));
     }
 
     private void AddToBuildingQueue(CityBuilding building)
@@ -138,11 +163,130 @@ public class MapCity : MonoBehaviour
     }
 
     /// <summary>
-    /// Turns a field army into a list of units that are added to the garrison list, and adds the general to boarding nobles.
+    /// Turns a field army into garrisoned units inside this city and boards its general.
     /// </summary>
-    public void GarrisonArmy()
+    public bool GarrisonArmy(FieldArmy army)
     {
-        
+        if (army == null || army.units == null)
+        {
+            return false;
+        }
+
+        if (owner != null && army.owner != null && army.owner != owner)
+        {
+            return false;
+        }
+
+        garrison ??= new List<CampaignUnit>();
+        boardingNobles ??= new List<Noble>();
+
+        foreach (CampaignUnit unit in army.units)
+        {
+            if (unit != null && unit.UnitBase != null)
+            {
+                garrison.Add(unit.DeepClone());
+            }
+        }
+
+        if (army.General != null && army.General.noble != null && !boardingNobles.Contains(army.General.noble))
+        {
+            boardingNobles.Add(army.General.noble);
+        }
+
+        army.units.Clear();
+        return true;
+    }
+
+    /// <summary>
+    /// Transfers specific garrison units out into a field army, which may leave the city garrison-less.
+    /// </summary>
+    public int DetachGarrisonUnits(List<CampaignUnit> unitsToDetach, FieldArmy targetArmy)
+    {
+        if (garrison == null || unitsToDetach == null || targetArmy == null)
+        {
+            return 0;
+        }
+
+        targetArmy.units ??= new List<CampaignUnit>();
+        int moved = 0;
+
+        foreach (CampaignUnit unit in unitsToDetach)
+        {
+            if (unit != null && garrison.Remove(unit))
+            {
+                targetArmy.units.Add(unit);
+                moved++;
+            }
+        }
+
+        return moved;
+    }
+
+    /// <summary>
+    /// Transfers the entire garrison into a field army, leaving the city garrison-less.
+    /// </summary>
+    public int DetachAllGarrisonToArmy(FieldArmy targetArmy)
+    {
+        if (garrison == null || garrison.Count == 0 || targetArmy == null)
+        {
+            return 0;
+        }
+
+        return DetachGarrisonUnits(new List<CampaignUnit>(garrison), targetArmy);
+    }
+
+    /// <summary>
+    /// Updates surviving garrison units after a siege defense battle.
+    /// </summary>
+    public void ApplySurvivingGarrison(List<UnitSurvivalData> survivingUnits)
+    {
+        if (garrison == null)
+        {
+            return;
+        }
+
+        Dictionary<string, int> remainingByUnitType = new Dictionary<string, int>();
+        if (survivingUnits != null)
+        {
+            foreach (UnitSurvivalData item in survivingUnits)
+            {
+                if (!string.IsNullOrEmpty(item.unitBaseAssetName) && item.survivingCount > 0)
+                {
+                    remainingByUnitType[item.unitBaseAssetName] = item.survivingCount;
+                }
+            }
+        }
+
+        List<CampaignUnit> updatedGarrison = new List<CampaignUnit>();
+        foreach (CampaignUnit unit in garrison)
+        {
+            if (unit == null || unit.UnitBase == null)
+            {
+                continue;
+            }
+
+            string assetName = unit.UnitBase.name;
+            if (!remainingByUnitType.TryGetValue(assetName, out int remaining) || remaining <= 0)
+            {
+                continue;
+            }
+
+            int unitCount = Mathf.Max(1, Mathf.RoundToInt(unit.UnitHealth));
+            if (unit.UnitHealth > 1f)
+            {
+                int kept = Mathf.Min(unitCount, remaining);
+                unit.updateUnitHealth(kept);
+                remainingByUnitType[assetName] = remaining - kept;
+                updatedGarrison.Add(unit);
+            }
+            else
+            {
+                remainingByUnitType[assetName] = remaining - 1;
+                updatedGarrison.Add(unit);
+            }
+        }
+
+        garrison = updatedGarrison;
     }
 
     public CitySaveData CaptureSaveData()
@@ -172,11 +316,11 @@ public class MapCity : MonoBehaviour
 
         if (garrison != null)
         {
-            foreach (Unit unit in garrison)
+            foreach (CampaignUnit unit in garrison)
             {
-                if (unit != null && unit._base != null)
+                if (unit != null && unit.UnitBase != null)
                 {
-                    data.garrisonedUnits.Add(unit._base.name);
+                    data.garrisonedUnits.Add(unit.UnitBase.name);
                 }
             }
         }
@@ -247,7 +391,7 @@ public class MapCity : MonoBehaviour
             }
         }
 
-        garrison ??= new List<Unit>();
+        garrison ??= new List<CampaignUnit>();
         garrison.Clear();
         if (data.garrisonedUnits != null)
         {
@@ -256,7 +400,7 @@ public class MapCity : MonoBehaviour
                 UnitBase unitBase = UnitDB.GetObjectByName(unitName);
                 if (unitBase != null)
                 {
-                    garrison.Add(new Unit(unitBase));
+                    garrison.Add(new CampaignUnit(new UnitArmor(0, 0, 0), unitBase));
                 }
             }
         }

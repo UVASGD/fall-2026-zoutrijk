@@ -50,6 +50,26 @@ public class BattlePreviewScreen : MonoBehaviour
         defenderManpower.text = $"{defenderManpowerValue} men";
     }
 
+    /// <summary>
+    /// Populates the preview screen UI for a siege against a garrisoned city.
+    /// </summary>
+    public void PopulateSiegePreviewScreen(FieldArmy attacker, MapCity targetCity)
+    {
+        headerText.text = $"Siege of {targetCity.cityName}";
+
+        attackerGeneral.sprite = attacker.General != null && attacker.General.noble != null
+            ? attacker.General.noble.Portrait
+            : null;
+        defenderGeneral.sprite = targetCity.Governor != null ? targetCity.Governor.Portrait : null;
+        atkGenName.text = attacker.General != null ? attacker.General.FullName : attacker.name;
+        defGenName.text = targetCity.Governor != null ? targetCity.Governor.NobleName : $"{targetCity.cityName} Garrison";
+
+        float attackerManpowerValue = attacker.units.Sum(unit => unit.UnitHealth);
+        float defenderManpowerValue = targetCity.Garrison.Sum(unit => unit.UnitHealth);
+        attackerManpower.text = $"{attackerManpowerValue} men";
+        defenderManpower.text = $"{defenderManpowerValue} men";
+    }
+
     public void ToggleBattleUI(bool enable)
     {
         GraphicsParent.SetActive(enable);

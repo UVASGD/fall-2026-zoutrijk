@@ -16,6 +16,8 @@ public class CityPanel : MonoBehaviour
     [SerializeField] GameObject constructionOptionsParent;
 
     private MapCity currentCity;
+    public MapCity CurrentCity => currentCity;
+    public bool IsOpen => graphicsParent != null && graphicsParent.activeSelf;
 
     void OnEnable()
     {

@@ -13,7 +13,8 @@ public class FieldArmy : MonoBehaviour
     [SerializeField] private General general;
     public General General => general; //for read-only UI purposes
     private float remainingMovement;
-    private float movementRange => ZUtilities.BASE_MOVEMENT_RANGE + (ZUtilities.DISCIPLINE_MOVEMENT_RANGE_MULTIPLIER * ZUtilities.BASE_MOVEMENT_RANGE * general.GetStatType(StatType.Discipline));  //movement range is derived from base range, plus 5% for each point of discipline the general has.
+    public float RemainingMovement => remainingMovement;
+    private float movementRange => ZUtilities.BASE_MOVEMENT_RANGE + (ZUtilities.DISCIPLINE_MOVEMENT_RANGE_MULTIPLIER * ZUtilities.BASE_MOVEMENT_RANGE * (general != null ? general.GetStatType(StatType.Discipline) : 0));  //movement range is derived from base range, plus 5% for each point of discipline the general has.
 
     [SerializeField] private string armyId;
     public string ArmyId => EnsureArmyId();
@@ -68,6 +69,27 @@ public class FieldArmy : MonoBehaviour
             this.owner.fieldArmies.Add(this);
         }
         this.currentRegion = CampaignMapManager.i.getRegionByCode(startingRegion);
+        OnTurnStart();
+    }
+
+    /// <summary>
+    /// Initializes a FieldArmy spawned at runtime (for example, when deploying a city's garrison).
+    /// </summary>
+    public void InitializeSpawnedArmy(MapFaction ownerFaction, Region region, string newArmyId, General assignedGeneral = null)
+    {
+        armyId = string.IsNullOrEmpty(newArmyId) ? System.Guid.NewGuid().ToString("N") : newArmyId;
+        owner = ownerFaction;
+        startingOwner = ownerFaction != null && ownerFaction.fBase != null ? ownerFaction.fBase.FactionTag : string.Empty;
+        currentRegion = region;
+        startingRegion = region != null ? region.RegionCode : string.Empty;
+        general = assignedGeneral;
+        units ??= new List<CampaignUnit>();
+
+        if (owner != null && !owner.fieldArmies.Contains(this))
+        {
+            owner.fieldArmies.Add(this);
+        }
+
         OnTurnStart();
     }
 
