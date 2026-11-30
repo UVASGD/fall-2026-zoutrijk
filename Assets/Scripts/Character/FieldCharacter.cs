@@ -64,6 +64,9 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     private static Vector2 positionalOffset = new Vector2(0, 0.25f); //change to make it so character positions reflect properly on the isometric grid
     private const float collisionSquareSize = 0.5f;
     private static readonly HashSet<FieldCharacter> activeCharacters = new HashSet<FieldCharacter>();
+    public static IReadOnlyCollection<FieldCharacter> ActiveCharacters => activeCharacters;
+    public static int EnemiesKilled => enemiesKilled;
+    public static int FriendlyUnitsKilled => friendlyUnitsKilled;
     [SerializeField] private float idleTargetCheckInterval = 0.2f;
     [SerializeField] private int playerPathThreatRange = 10;
     [SerializeField] private int playerAutoAttackRange = 5;
@@ -541,12 +544,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         //deactivate health bar so it no longer shows onscreen
         healthBar.CancelHealthbar();
 
-        if (!PlayerControlled && !victoryAnnounced && EnemyDeathCheck())
-        {
-            victoryAnnounced = true;
-            BattlefieldAnnouncer.i?.BattlefieldAnnouncement(
-                $"Victory! Enemies killed: {enemiesKilled}. Friendly units dead: {friendlyUnitsKilled}.");
-        }
+        BattleManager.i?.OnUnitDied(this);
 
         foreach (FieldCharacter unitTargetingThis in unitsTargetingThis)
         {

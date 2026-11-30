@@ -9,5 +9,6 @@ public class DBParent : MonoBehaviour
         BuildingDB.Init();
         TraitDB.Init();
         SnippetDB.Init();
+        GeneralDB.Init();
     }
 }

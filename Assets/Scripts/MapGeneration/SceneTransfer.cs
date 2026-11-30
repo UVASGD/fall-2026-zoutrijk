@@ -28,4 +28,9 @@ public static class SceneTransfer
             SceneManager.MoveGameObjectToScene(PassedObject, scene);
         }
     }
+
+    public static void ClearPassedObject()
+    {
+        PassedObject = null;
+    }
 }

@@ -38,6 +38,7 @@ public class CampaignMapManager : MonoBehaviour
     [SerializeField] CameraEffects cameraEffects;
     [SerializeField] TerrainSampler terrainSampler;
     [SerializeField] BattleMapMessenger battleMapMessenger;
+    [SerializeField] FieldArmy fieldArmyPrefab;
     [SerializeField, Min(0.1f)] float battleEngagementDistance = 1f;
     #endregion
 
@@ -56,11 +57,42 @@ public class CampaignMapManager : MonoBehaviour
         inputActions = new InputSystem_Actions();
         inputActions.Player.TestLoadMap.performed += OnTestLoadMap;
         inputActions.Player.Enable();
+    }
 
+    void Start()
+    {
         SetupCampaign("BRE");
 
+        BattleMapMessenger incomingMessenger = SceneTransfer.PassedObject != null
+            ? SceneTransfer.PassedObject.GetComponent<BattleMapMessenger>()
+            : null;
+
+        if (incomingMessenger != null)
+        {
+            if (incomingMessenger.campaignSnapshot != null)
+            {
+                RestoreCampaignState(incomingMessenger.campaignSnapshot);
+            }
+
+            if (incomingMessenger.battleOutcome != null && incomingMessenger.battleOutcome.hasOutcome)
+            {
+                ApplyBattleOutcome(incomingMessenger);
+            }
+
+            Destroy(incomingMessenger.gameObject);
+            SceneTransfer.ClearPassedObject();
+        }
+
+        RefreshCampaignHUD();
+    }
+
+    private void RefreshCampaignHUD()
+    {
         campaignUI.UpdateTurncountText(turnCount);
-        campaignUI.UpdateCurrencyText(playerFaction.CurrentCurrency);
+        if (playerFaction != null)
+        {
+            campaignUI.UpdateCurrencyText(playerFaction.CurrentCurrency);
+        }
     }
 
     private void OnTestLoadMap(InputAction.CallbackContext context)
@@ -203,6 +235,12 @@ public class CampaignMapManager : MonoBehaviour
             return;
         }
 
+        battleMapMessenger.ResetForNewBattle();
+        battleMapMessenger.returnSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        battleMapMessenger.playerArmyId = playerArmy.ArmyId;
+        battleMapMessenger.enemyArmyId = enemyArmy.ArmyId;
+        battleMapMessenger.battleRegionCode = battleRegion.RegionCode;
+
         battleMapMessenger.playerArmy = new BattleArmyData(playerArmy);
         
         battleMapMessenger.enemyArmy = new BattleArmyData(enemyArmy);
@@ -229,6 +267,10 @@ public class CampaignMapManager : MonoBehaviour
         {
             return;
         }
+
+        CampaignStateCapture snapshot = CaptureCampaignState();
+        battleMapMessenger.campaignSnapshot = snapshot;
+        CampaignSaveSystem.SaveToFile(snapshot, CampaignSaveSystem.AutosaveSlot);
 
         campaignUI.HideBattleDecision();
         battleMapTransitionCoroutine = StartCoroutine(BattleMapTransitionToBattle());
@@ -526,5 +568,265 @@ public class CampaignMapManager : MonoBehaviour
     {
         turnCount++;
         return turnCount;
+    }
+
+    public bool SaveCampaign(string slotName = CampaignSaveSystem.AutosaveSlot)
+    {
+        CampaignStateCapture snapshot = CaptureCampaignState();
+        return CampaignSaveSystem.SaveToFile(snapshot, slotName);
+    }
+
+    public bool LoadCampaign(string slotName = CampaignSaveSystem.AutosaveSlot)
+    {
+        if (!CampaignSaveSystem.TryLoadFromFile(slotName, out CampaignStateCapture state))
+        {
+            return false;
+        }
+
+        RestoreCampaignState(state);
+        RefreshCampaignHUD();
+        return true;
+    }
+
+    public CampaignStateCapture CaptureCampaignState()
+    {
+        CampaignStateCapture state = new CampaignStateCapture
+        {
+            turnCount = turnCount,
+            playerFactionTag = playerFaction != null && playerFaction.fBase != null ? playerFaction.fBase.FactionTag : "BRE"
+        };
+
+        if (factions != null)
+        {
+            foreach (MapFaction faction in factions)
+            {
+                if (faction == null || faction.fBase == null)
+                {
+                    continue;
+                }
+
+                FactionSaveData factionData = new FactionSaveData
+                {
+                    factionTag = faction.fBase.FactionTag,
+                    currentMoney = faction.CurrentCurrency,
+                    ownedRegions = new List<string>()
+                };
+
+                foreach (Region region in faction.ownedRegions)
+                {
+                    if (region != null)
+                    {
+                        factionData.ownedRegions.Add(region.RegionCode);
+                    }
+                }
+
+                state.savedFactions.Add(factionData);
+            }
+        }
+
+        if (regions != null)
+        {
+            foreach (Region region in regions)
+            {
+                if (region == null)
+                {
+                    continue;
+                }
+
+                state.savedRegions.Add(new RegionSaveData
+                {
+                    regionCode = region.RegionCode,
+                    ownerFactionTag = region.owner != null && region.owner.fBase != null ? region.owner.fBase.FactionTag : string.Empty,
+                    currentPopulation = region.currentPopulation
+                });
+            }
+        }
+
+        if (cities != null)
+        {
+            foreach (MapCity city in cities)
+            {
+                if (city != null)
+                {
+                    state.savedCities.Add(city.CaptureSaveData());
+                }
+            }
+        }
+
+        if (fieldArmies != null)
+        {
+            foreach (FieldArmy army in fieldArmies)
+            {
+                if (army != null)
+                {
+                    state.savedArmies.Add(army.CaptureSaveData());
+                }
+            }
+        }
+
+        return state;
+    }
+
+    public void RestoreCampaignState(CampaignStateCapture state)
+    {
+        if (state == null)
+        {
+            return;
+        }
+
+        turnCount = state.turnCount;
+
+        if (!string.IsNullOrEmpty(state.playerFactionTag))
+        {
+            MapFaction restoredPlayer = getFactionByCode(state.playerFactionTag);
+            if (restoredPlayer != null)
+            {
+                playerFaction = restoredPlayer;
+            }
+        }
+
+        if (state.savedFactions != null)
+        {
+            foreach (FactionSaveData factionData in state.savedFactions)
+            {
+                MapFaction faction = getFactionByCode(factionData.factionTag);
+                if (faction == null)
+                {
+                    continue;
+                }
+
+                faction.SetCurrency(factionData.currentMoney);
+                if (factionData.ownedRegions != null)
+                {
+                    foreach (string regionCode in factionData.ownedRegions)
+                    {
+                        Region region = getRegionByCode(regionCode);
+                        if (region != null && region.owner != faction)
+                        {
+                            faction.OccupyRegion(region);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.savedRegions != null)
+        {
+            foreach (RegionSaveData regionData in state.savedRegions)
+            {
+                Region region = getRegionByCode(regionData.regionCode);
+                if (region == null)
+                {
+                    continue;
+                }
+
+                region.currentPopulation = regionData.currentPopulation;
+                if (!string.IsNullOrEmpty(regionData.ownerFactionTag))
+                {
+                    MapFaction ownerFaction = getFactionByCode(regionData.ownerFactionTag);
+                    if (ownerFaction != null && region.owner != ownerFaction)
+                    {
+                        ownerFaction.OccupyRegion(region);
+                    }
+                }
+            }
+        }
+
+        if (state.savedCities != null && cities != null)
+        {
+            foreach (CitySaveData cityData in state.savedCities)
+            {
+                MapCity city = cities.Find(c => c != null && c.HomeRegionCode == cityData.homeRegionCode);
+                city?.RestoreFromSaveData(cityData);
+            }
+        }
+
+        if (state.savedArmies != null && fieldArmies != null)
+        {
+            HashSet<string> savedIds = new HashSet<string>();
+            foreach (ArmySaveData armyData in state.savedArmies)
+            {
+                if (!string.IsNullOrEmpty(armyData.armyId))
+                {
+                    savedIds.Add(armyData.armyId);
+                }
+            }
+
+            for (int idx = fieldArmies.Count - 1; idx >= 0; idx--)
+            {
+                FieldArmy existingArmy = fieldArmies[idx];
+                if (existingArmy == null || !savedIds.Contains(existingArmy.ArmyId))
+                {
+                    RemoveArmy(existingArmy);
+                }
+            }
+
+            foreach (ArmySaveData armyData in state.savedArmies)
+            {
+                FieldArmy army = fieldArmies.Find(a => a != null && a.ArmyId == armyData.armyId);
+                if (army == null && fieldArmyPrefab != null)
+                {
+                    army = Instantiate(fieldArmyPrefab, unitParent);
+                    fieldArmies.Add(army);
+                }
+
+                army?.ApplySaveData(armyData);
+            }
+        }
+    }
+
+    private void ApplyBattleOutcome(BattleMapMessenger messenger)
+    {
+        if (messenger == null || messenger.battleOutcome == null || !messenger.battleOutcome.hasOutcome)
+        {
+            return;
+        }
+
+        BattleOutcomeData outcome = messenger.battleOutcome;
+        FieldArmy pArmy = fieldArmies.Find(a => a != null && a.ArmyId == messenger.playerArmyId);
+        FieldArmy eArmy = fieldArmies.Find(a => a != null && a.ArmyId == messenger.enemyArmyId);
+
+        if (pArmy != null)
+        {
+            pArmy.ApplySurvivingUnits(outcome.survivingPlayerUnits);
+            if (pArmy.units == null || pArmy.units.Count == 0)
+            {
+                RemoveArmy(pArmy);
+            }
+        }
+
+        if (eArmy != null)
+        {
+            eArmy.ApplySurvivingUnits(outcome.survivingEnemyUnits);
+            if (eArmy.units == null || eArmy.units.Count == 0)
+            {
+                RemoveArmy(eArmy);
+            }
+        }
+
+        if (outcome.playerVictory && playerFaction != null && outcome.prisonersCaptured > 0)
+        {
+            const int prisonerRansomValue = 25;
+            playerFaction.IncrementMoney(outcome.prisonersCaptured * prisonerRansomValue);
+        }
+
+        CampaignSaveSystem.SaveToFile(CaptureCampaignState(), CampaignSaveSystem.AutosaveSlot);
+    }
+
+    private void RemoveArmy(FieldArmy army)
+    {
+        if (army == null)
+        {
+            return;
+        }
+
+        if (selectedArmy == army)
+        {
+            ClearSelectedObject();
+        }
+
+        army.owner?.fieldArmies.Remove(army);
+        fieldArmies.Remove(army);
+        Destroy(army.gameObject);
     }
 }

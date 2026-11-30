@@ -23,6 +23,11 @@ public class BattleUI : MonoBehaviour
     [SerializeField] private float movementPathWidth = 0.12f;
     [SerializeField] private int movementPathSortingOrder = 10; 
     [SerializeField] TMP_Text prisonerCount;
+    [Header("Post-Battle Results UI")]
+    [SerializeField] private GameObject battleResultsPanel;
+    [SerializeField] private TMP_Text battleResultsTitleText;
+    [SerializeField] private TMP_Text battleResultsSummaryText;
+    [SerializeField] private Button returnToCampaignButton;
     private readonly List<LineRenderer> activeMovementLines = new List<LineRenderer>();
 
     public List<FieldCharacter> HighlightedUnits => highlightedUnits;
@@ -109,5 +114,34 @@ public class BattleUI : MonoBehaviour
     public void UpdatePrisonerCount(int newCount)
     {
         prisonerCount.text = $"{newCount} prisoners captured";
+    }
+
+    public void ShowBattleResults(BattleOutcomeData outcome)
+    {
+        if (outcome == null || battleResultsPanel == null)
+        {
+            return;
+        }
+
+        if (battleResultsTitleText != null)
+        {
+            battleResultsTitleText.text = outcome.playerVictory ? "Victory!" : "Defeat";
+        }
+
+        if (battleResultsSummaryText != null)
+        {
+            battleResultsSummaryText.text =
+                $"Enemy casualties: {outcome.enemyCasualties}\n" +
+                $"Friendly casualties: {outcome.playerCasualties}\n" +
+                $"Prisoners captured: {outcome.prisonersCaptured}";
+        }
+
+        if (returnToCampaignButton != null)
+        {
+            returnToCampaignButton.onClick.RemoveAllListeners();
+            returnToCampaignButton.onClick.AddListener(() => BattleManager.i?.ReturnToCampaign());
+        }
+
+        battleResultsPanel.SetActive(true);
     }
 }

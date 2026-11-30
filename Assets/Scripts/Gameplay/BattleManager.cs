@@ -63,9 +63,158 @@ public class BattleManager : MonoBehaviour
         SpeedButton.onSpeedButtonClicked -= SetBattleSpeed;
     }
 
+    private bool isReturningToCampaign;
+
     void Update()
     {
+        if (battleState == BattleState.BattleEnded)
+        {
+            return;
+        }
+
         MouseController.i.HandleUpdate(battleState);
+    }
+
+    public void OnUnitDied(FieldCharacter deadUnit)
+    {
+        if (battleState == BattleState.Deployment || battleState == BattleState.BattleEnded)
+        {
+            return;
+        }
+
+        int livingPlayers = 0;
+        int livingEnemies = 0;
+
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || character == deadUnit || character.Unit == null || character.IsDead)
+            {
+                continue;
+            }
+
+            if (character.PlayerControlled)
+            {
+                livingPlayers++;
+            }
+            else
+            {
+                livingEnemies++;
+            }
+        }
+
+        if (livingEnemies == 0)
+        {
+            EndBattle(true, deadUnit);
+        }
+        else if (livingPlayers == 0)
+        {
+            EndBattle(false, deadUnit);
+        }
+    }
+
+    public void EndBattle(bool playerVictory, FieldCharacter lastDeadUnit = null)
+    {
+        if (battleState == BattleState.BattleEnded)
+        {
+            return;
+        }
+
+        currentStates.Clear();
+        currentStates.Push(BattleState.BattleEnded);
+        battleState = BattleState.BattleEnded;
+        SetBattleSpeed(0);
+
+        BattleOutcomeData outcome = BuildBattleOutcome(playerVictory, lastDeadUnit);
+
+        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        if (messenger != null)
+        {
+            messenger.battleOutcome = outcome;
+        }
+
+        string announcement = playerVictory
+            ? $"Victory! Enemies killed: {outcome.enemyCasualties}. Friendly units dead: {outcome.playerCasualties}."
+            : $"Defeat! Friendly units dead: {outcome.playerCasualties}. Enemies killed: {outcome.enemyCasualties}.";
+        BattlefieldAnnouncer.i?.BattlefieldAnnouncement(announcement);
+
+        BattleUI.i?.ShowBattleResults(outcome);
+    }
+
+    private BattleOutcomeData BuildBattleOutcome(bool playerVictory, FieldCharacter lastDeadUnit)
+    {
+        BattleOutcomeData outcome = new BattleOutcomeData
+        {
+            hasOutcome = true,
+            playerVictory = playerVictory,
+            prisonersCaptured = prisoners.Count,
+            playerCasualties = FieldCharacter.FriendlyUnitsKilled,
+            enemyCasualties = FieldCharacter.EnemiesKilled
+        };
+
+        Dictionary<string, int> playerCounts = new Dictionary<string, int>();
+        Dictionary<string, int> enemyCounts = new Dictionary<string, int>();
+
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || character == lastDeadUnit || character.Unit == null || character.Unit._base == null || character.IsDead)
+            {
+                continue;
+            }
+
+            string unitAssetName = character.Unit._base.name;
+            Dictionary<string, int> targetMap = character.PlayerControlled ? playerCounts : enemyCounts;
+            targetMap[unitAssetName] = targetMap.TryGetValue(unitAssetName, out int count) ? count + 1 : 1;
+        }
+
+        foreach (KeyValuePair<string, int> entry in playerCounts)
+        {
+            outcome.survivingPlayerUnits.Add(new UnitSurvivalData
+            {
+                unitBaseAssetName = entry.Key,
+                survivingCount = entry.Value
+            });
+        }
+
+        foreach (KeyValuePair<string, int> entry in enemyCounts)
+        {
+            outcome.survivingEnemyUnits.Add(new UnitSurvivalData
+            {
+                unitBaseAssetName = entry.Key,
+                survivingCount = entry.Value
+            });
+        }
+
+        return outcome;
+    }
+
+    public void ReturnToCampaign()
+    {
+        if (isReturningToCampaign)
+        {
+            return;
+        }
+
+        isReturningToCampaign = true;
+        StartCoroutine(ReturnToCampaignRoutine());
+    }
+
+    private IEnumerator ReturnToCampaignRoutine()
+    {
+        if (Fader.i != null)
+        {
+            yield return Fader.i.FadeImage(0.25f, true, Color.black);
+        }
+
+        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        if (messenger != null)
+        {
+            string targetScene = string.IsNullOrEmpty(messenger.returnSceneName) ? "TestCampaign" : messenger.returnSceneName;
+            SceneTransfer.LoadSceneWithObject(targetScene, messenger.gameObject);
+        }
+        else
+        {
+            UnityEngine.SceneManagement.SceneManager.LoadScene("TestCampaign", UnityEngine.SceneManagement.LoadSceneMode.Single);
+        }
     }
 
     public void SetBattleSpeed(int speed)
@@ -170,7 +319,8 @@ public enum BattleState
     Deployment,
     SelectUnit,
     UnitSelected,
-    CheckingLOS //checking ranged line of sight
+    CheckingLOS, //checking ranged line of sight
+    BattleEnded
 }
 /// <summary>
 /// Whether or not an attack from a Unit is melee or ranged.

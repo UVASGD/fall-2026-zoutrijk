@@ -10,12 +10,27 @@ public class BattleMapMessenger : MonoBehaviour
     [HideInInspector] public BattleContext battleContext;
     public List<UnitDeploymentCount> unitDeploymentCounts = new List<UnitDeploymentCount>();
 
+    [Header("Campaign Round-Trip State")]
+    public string returnSceneName = "TestCampaign";
+    public string playerArmyId;
+    public string enemyArmyId;
+    public string battleRegionCode;
+    [HideInInspector] public CampaignStateCapture campaignSnapshot;
+    [HideInInspector] public BattleOutcomeData battleOutcome;
+
+    public void ResetForNewBattle()
+    {
+        unitDeploymentCounts.Clear();
+        battleOutcome = null;
+        campaignSnapshot = null;
+        playerArmyId = null;
+        enemyArmyId = null;
+        battleRegionCode = null;
+    }
+
     public void SetUnitDeploymentCounts(BattleArmyData army)
     {
-        if (unitDeploymentCounts.Count > 0)
-        {
-            return;
-        }
+        unitDeploymentCounts.Clear();
 
         if (army == null)
         {
@@ -29,19 +44,39 @@ public class BattleMapMessenger : MonoBehaviour
                 continue;
             }
 
+            int unitCount = Mathf.Max(1, Mathf.RoundToInt(campaignUnit.UnitHealth));
             UnitDeploymentCount deploymentCount = unitDeploymentCounts.Find(
                 item => item.unitBase == campaignUnit.UnitBase);
 
             if (deploymentCount == null)
             {
-                unitDeploymentCounts.Add(new UnitDeploymentCount(campaignUnit.UnitBase, (int)campaignUnit.UnitHealth));
+                unitDeploymentCounts.Add(new UnitDeploymentCount(campaignUnit.UnitBase, unitCount));
             }
             else
             {
-                deploymentCount.count ++;
+                deploymentCount.count += unitCount;
             }
         }
     }
+}
+
+[System.Serializable]
+public class BattleOutcomeData
+{
+    public bool hasOutcome;
+    public bool playerVictory;
+    public int prisonersCaptured;
+    public int playerCasualties;
+    public int enemyCasualties;
+    public List<UnitSurvivalData> survivingPlayerUnits = new List<UnitSurvivalData>();
+    public List<UnitSurvivalData> survivingEnemyUnits = new List<UnitSurvivalData>();
+}
+
+[System.Serializable]
+public class UnitSurvivalData
+{
+    public string unitBaseAssetName;
+    public int survivingCount;
 }
 
 [System.Serializable]

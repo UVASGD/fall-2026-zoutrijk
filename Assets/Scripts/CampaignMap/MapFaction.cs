@@ -43,10 +43,17 @@ public class MapFaction
     {
         currentCurrency += change;
     }
+
+    public void SetCurrency(int amount)
+    {
+        currentCurrency = amount;
+    }
 }
 
+[System.Serializable]
 public class FactionSaveData
 {
-    public List<string> ownedRegions;
+    public string factionTag;
+    public List<string> ownedRegions = new List<string>();
     public int currentMoney;
 }

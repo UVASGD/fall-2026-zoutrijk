@@ -33,10 +33,14 @@ public class MapCity : MonoBehaviour
     /// <summary>
     /// Sets up a city for use on the campaign map
     /// </summary>
+    public string HomeRegionCode => homeRegionCode;
+
     public void InitCity()
     {
         HomeRegion = CampaignMapManager.i.getRegionByCode(homeRegionCode); //assign its home region
-        owner = HomeRegion.owner;
+        owner = HomeRegion != null ? HomeRegion.owner : null;
+        if (buildings == null) buildings = new List<CityBuilding>();
+        if (garrison == null) garrison = new List<Unit>();
         constructionQueue = new List<BuildingConstruction>();
         recruitmentQueue = new List<UnitRecruiment>();
         availableToBuildBuildings = new List<CityBuilding>();
@@ -140,11 +144,182 @@ public class MapCity : MonoBehaviour
     {
         
     }
+
+    public CitySaveData CaptureSaveData()
+    {
+        CitySaveData data = new CitySaveData
+        {
+            cityName = cityName,
+            homeRegionCode = homeRegionCode,
+            ownerFactionTag = owner != null && owner.fBase != null ? owner.fBase.FactionTag : string.Empty,
+            recruitablePopulation = recruitablePopulation,
+            builtBuildings = new List<string>(),
+            garrisonedUnits = new List<string>(),
+            constructionQueue = new List<BuildingConstructionSaveData>(),
+            recruitmentQueue = new List<UnitRecruitmentSaveData>()
+        };
+
+        if (buildings != null)
+        {
+            foreach (CityBuilding building in buildings)
+            {
+                if (building != null)
+                {
+                    data.builtBuildings.Add(building.name);
+                }
+            }
+        }
+
+        if (garrison != null)
+        {
+            foreach (Unit unit in garrison)
+            {
+                if (unit != null && unit._base != null)
+                {
+                    data.garrisonedUnits.Add(unit._base.name);
+                }
+            }
+        }
+
+        if (constructionQueue != null)
+        {
+            foreach (BuildingConstruction construction in constructionQueue)
+            {
+                if (construction != null && construction.buildingToConstruct != null)
+                {
+                    data.constructionQueue.Add(new BuildingConstructionSaveData
+                    {
+                        buildingAssetName = construction.buildingToConstruct.name,
+                        turnsRemaining = construction.turnsRemaining
+                    });
+                }
+            }
+        }
+
+        if (recruitmentQueue != null)
+        {
+            foreach (UnitRecruiment recruitment in recruitmentQueue)
+            {
+                if (recruitment != null && recruitment.unitToRecruit != null && recruitment.unitToRecruit._base != null)
+                {
+                    data.recruitmentQueue.Add(new UnitRecruitmentSaveData
+                    {
+                        unitBaseAssetName = recruitment.unitToRecruit._base.name,
+                        turnsRemaining = recruitment.turnsRemaining,
+                        batchSize = recruitment.batchSize
+                    });
+                }
+            }
+        }
+
+        return data;
+    }
+
+    public void RestoreFromSaveData(CitySaveData data)
+    {
+        if (data == null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(data.homeRegionCode))
+        {
+            HomeRegion = CampaignMapManager.i.getRegionByCode(data.homeRegionCode);
+        }
+
+        owner = !string.IsNullOrEmpty(data.ownerFactionTag)
+            ? CampaignMapManager.i.getFactionByCode(data.ownerFactionTag)
+            : (HomeRegion != null ? HomeRegion.owner : null);
+
+        recruitablePopulation = data.recruitablePopulation;
+
+        buildings ??= new List<CityBuilding>();
+        buildings.Clear();
+        if (data.builtBuildings != null)
+        {
+            foreach (string buildingName in data.builtBuildings)
+            {
+                CityBuilding building = BuildingDB.GetObjectByName(buildingName);
+                if (building != null)
+                {
+                    buildings.Add(building);
+                }
+            }
+        }
+
+        garrison ??= new List<Unit>();
+        garrison.Clear();
+        if (data.garrisonedUnits != null)
+        {
+            foreach (string unitName in data.garrisonedUnits)
+            {
+                UnitBase unitBase = UnitDB.GetObjectByName(unitName);
+                if (unitBase != null)
+                {
+                    garrison.Add(new Unit(unitBase));
+                }
+            }
+        }
+
+        constructionQueue ??= new List<BuildingConstruction>();
+        constructionQueue.Clear();
+        if (data.constructionQueue != null)
+        {
+            foreach (BuildingConstructionSaveData item in data.constructionQueue)
+            {
+                CityBuilding building = BuildingDB.GetObjectByName(item.buildingAssetName);
+                if (building != null)
+                {
+                    BuildingConstruction construction = new BuildingConstruction(building);
+                    construction.turnsRemaining = item.turnsRemaining;
+                    constructionQueue.Add(construction);
+                }
+            }
+        }
+
+        recruitmentQueue ??= new List<UnitRecruiment>();
+        recruitmentQueue.Clear();
+        if (data.recruitmentQueue != null)
+        {
+            foreach (UnitRecruitmentSaveData item in data.recruitmentQueue)
+            {
+                UnitBase unitBase = UnitDB.GetObjectByName(item.unitBaseAssetName);
+                if (unitBase != null)
+                {
+                    UnitRecruiment recruitment = new UnitRecruiment(new Unit(unitBase), item.batchSize);
+                    recruitment.turnsRemaining = item.turnsRemaining;
+                    recruitmentQueue.Add(recruitment);
+                }
+            }
+        }
+    }
 }
 
+[System.Serializable]
 public class CitySaveData
 {
-    public List<string> builtBuildings;
+    public string cityName;
+    public string homeRegionCode;
+    public string ownerFactionTag;
+    public int recruitablePopulation;
+    public List<string> builtBuildings = new List<string>();
     public int urbanPopulation;
-    public List<string> garrisonedUnits; //dependent on a UnitDB
+    public List<string> garrisonedUnits = new List<string>(); //dependent on a UnitDB
+    public List<BuildingConstructionSaveData> constructionQueue = new List<BuildingConstructionSaveData>();
+    public List<UnitRecruitmentSaveData> recruitmentQueue = new List<UnitRecruitmentSaveData>();
+}
+
+[System.Serializable]
+public class BuildingConstructionSaveData
+{
+    public string buildingAssetName;
+    public int turnsRemaining;
+}
+
+[System.Serializable]
+public class UnitRecruitmentSaveData
+{
+    public string unitBaseAssetName;
+    public int turnsRemaining;
+    public int batchSize;
 }

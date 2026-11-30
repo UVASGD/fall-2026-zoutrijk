@@ -15,10 +15,21 @@ public class FieldArmy : MonoBehaviour
     private float remainingMovement;
     private float movementRange => ZUtilities.BASE_MOVEMENT_RANGE + (ZUtilities.DISCIPLINE_MOVEMENT_RANGE_MULTIPLIER * ZUtilities.BASE_MOVEMENT_RANGE * general.GetStatType(StatType.Discipline));  //movement range is derived from base range, plus 5% for each point of discipline the general has.
 
+    [SerializeField] private string armyId;
+    public string ArmyId => EnsureArmyId();
     [SerializeField] string startingRegion;
     [SerializeField] string startingOwner;
     public string StartingOwner => startingOwner;
     [SerializeField] GameObject movementRangeIndicator; //the aura that indicates remaining movement
+
+    private string EnsureArmyId()
+    {
+        if (string.IsNullOrEmpty(armyId))
+        {
+            armyId = gameObject.name;
+        }
+        return armyId;
+    }
     /// <summary>
     /// updates the current region the unit is in.
     /// </summary>
@@ -50,7 +61,12 @@ public class FieldArmy : MonoBehaviour
     /// <param name="owner"></param>
     public void InitializeArmy()
     {
+        EnsureArmyId();
         this.owner = CampaignMapManager.i.getFactionByCode(startingOwner);
+        if (this.owner != null && !this.owner.fieldArmies.Contains(this))
+        {
+            this.owner.fieldArmies.Add(this);
+        }
         this.currentRegion = CampaignMapManager.i.getRegionByCode(startingRegion);
         OnTurnStart();
     }
@@ -122,6 +138,151 @@ public class FieldArmy : MonoBehaviour
     {
         float indicatorScale = remainingMovement * 2; //because of a circle's radius
         movementRangeIndicator.transform.localScale = new Vector3(indicatorScale, indicatorScale, 1f);
+    }
+
+    public ArmySaveData CaptureSaveData()
+    {
+        ArmySaveData data = new ArmySaveData
+        {
+            armyId = EnsureArmyId(),
+            ownerFactionTag = owner != null && owner.fBase != null ? owner.fBase.FactionTag : startingOwner,
+            currentRegionCode = currentRegion != null ? currentRegion.RegionCode : startingRegion,
+            generalAssetName = general != null ? general.name : string.Empty,
+            posX = transform.position.x,
+            posY = transform.position.y,
+            remainingMovement = remainingMovement,
+            units = new List<CampaignUnitSaveData>()
+        };
+
+        if (units != null)
+        {
+            foreach (CampaignUnit unit in units)
+            {
+                if (unit == null || unit.UnitBase == null)
+                {
+                    continue;
+                }
+
+                data.units.Add(new CampaignUnitSaveData
+                {
+                    unitBaseAssetName = unit.UnitBase.name,
+                    unitHealth = unit.UnitHealth,
+                    plating = unit.Armor != null ? unit.Armor.plating : 0,
+                    padding = unit.Armor != null ? unit.Armor.padding : 0,
+                    mail = unit.Armor != null ? unit.Armor.mail : 0
+                });
+            }
+        }
+
+        return data;
+    }
+
+    public void ApplySaveData(ArmySaveData data)
+    {
+        if (data == null)
+        {
+            return;
+        }
+
+        armyId = data.armyId;
+        if (!string.IsNullOrEmpty(data.ownerFactionTag))
+        {
+            owner = CampaignMapManager.i.getFactionByCode(data.ownerFactionTag);
+            startingOwner = data.ownerFactionTag;
+            if (owner != null && !owner.fieldArmies.Contains(this))
+            {
+                owner.fieldArmies.Add(this);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(data.currentRegionCode))
+        {
+            currentRegion = CampaignMapManager.i.getRegionByCode(data.currentRegionCode);
+        }
+
+        if (!string.IsNullOrEmpty(data.generalAssetName))
+        {
+            General loadedGeneral = GeneralDB.GetObjectByName(data.generalAssetName);
+            if (loadedGeneral != null)
+            {
+                general = loadedGeneral;
+            }
+        }
+
+        transform.position = new Vector3(data.posX, data.posY, transform.position.z);
+        remainingMovement = data.remainingMovement;
+
+        units ??= new List<CampaignUnit>();
+        units.Clear();
+        if (data.units != null)
+        {
+            foreach (CampaignUnitSaveData unitData in data.units)
+            {
+                UnitBase unitBase = UnitDB.GetObjectByName(unitData.unitBaseAssetName);
+                if (unitBase == null)
+                {
+                    continue;
+                }
+
+                UnitArmor armor = new UnitArmor(unitData.plating, unitData.padding, unitData.mail);
+                CampaignUnit restoredUnit = new CampaignUnit(armor, unitBase);
+                restoredUnit.updateUnitHealth(unitData.unitHealth);
+                units.Add(restoredUnit);
+            }
+        }
+
+        RefreshMovementIndicator();
+    }
+
+    public void ApplySurvivingUnits(List<UnitSurvivalData> survivingUnits)
+    {
+        if (units == null)
+        {
+            return;
+        }
+
+        Dictionary<string, int> remainingByUnitType = new Dictionary<string, int>();
+        if (survivingUnits != null)
+        {
+            foreach (UnitSurvivalData item in survivingUnits)
+            {
+                if (!string.IsNullOrEmpty(item.unitBaseAssetName) && item.survivingCount > 0)
+                {
+                    remainingByUnitType[item.unitBaseAssetName] = item.survivingCount;
+                }
+            }
+        }
+
+        List<CampaignUnit> updatedUnits = new List<CampaignUnit>();
+        foreach (CampaignUnit unit in units)
+        {
+            if (unit == null || unit.UnitBase == null)
+            {
+                continue;
+            }
+
+            string assetName = unit.UnitBase.name;
+            if (!remainingByUnitType.TryGetValue(assetName, out int remaining) || remaining <= 0)
+            {
+                continue;
+            }
+
+            int unitCount = Mathf.Max(1, Mathf.RoundToInt(unit.UnitHealth));
+            if (unit.UnitHealth > 1f)
+            {
+                int kept = Mathf.Min(unitCount, remaining);
+                unit.updateUnitHealth(kept);
+                remainingByUnitType[assetName] = remaining - kept;
+                updatedUnits.Add(unit);
+            }
+            else
+            {
+                remainingByUnitType[assetName] = remaining - 1;
+                updatedUnits.Add(unit);
+            }
+        }
+
+        units = updatedUnits;
     }
 }
 
