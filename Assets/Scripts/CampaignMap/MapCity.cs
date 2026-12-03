@@ -32,6 +32,8 @@ public class MapCity : MonoBehaviour
     //queues for buildings and unit recruitment
     private List<BuildingConstruction> constructionQueue;//not done in a C# Queue due to serialization limitations
     private List<UnitRecruiment> recruitmentQueue; //as unit recruitment is done in batches, no queue needed
+    public IReadOnlyList<BuildingConstruction> ConstructionQueue => constructionQueue;
+    public IReadOnlyList<UnitRecruiment> RecruitmentQueue => recruitmentQueue;
 
     /// <summary>
     /// Sets up a city for use on the campaign map
@@ -53,17 +55,18 @@ public class MapCity : MonoBehaviour
     public void OnEndTurn()
     {
         //progress the construction queue
-        if (constructionQueue.Count > 0)
+        if (constructionQueue != null && constructionQueue.Count > 0)
         {
             if (constructionQueue[0].CheckConstructionProgress())
             {
+                buildings ??= new List<CityBuilding>();
                 buildings.Add(constructionQueue[0].buildingToConstruct); //add the building
                 constructionQueue.Remove(constructionQueue[0]);//now remove it from the front of the list
             }
         }
 
         //now do the recruitment queue
-        if (recruitmentQueue.Count > 0)
+        if (recruitmentQueue != null && recruitmentQueue.Count > 0)
         {
             if (recruitmentQueue[0].CheckRecruitmentProgress())
             {
@@ -76,9 +79,12 @@ public class MapCity : MonoBehaviour
             }
         }
 
-        foreach (var building in buildings)
+        if (buildings != null)
         {
-            building.EndTurnImpact(this);
+            foreach (var building in buildings)
+            {
+                building.EndTurnImpact(this);
+            }
         }
 
     }
@@ -143,23 +149,49 @@ public class MapCity : MonoBehaviour
     /// <param name="quantity"></param>
     public bool RequestAdditionToRecruitmentQueue(UnitBase unitBase, int quantity)
     {
-        //check if the player has enough money, and recruitable population.
-        if (CampaignMapManager.i.PlayerFaction.CurrentCurrency > unitBase.RecruitmentCost * quantity && recruitablePopulation > quantity)
+        if (unitBase == null || quantity <= 0) return false;
+        recruitmentQueue ??= new List<UnitRecruiment>();
+
+        int totalCost = unitBase.RecruitmentCost * quantity;
+        MapFaction playerFaction = CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null;
+        if (playerFaction != null && playerFaction.CurrentCurrency < totalCost)
         {
-            AddToRecruitmentQueue(unitBase, quantity);
-            return true;
+            return false;
         }
-        else return false; //unit recruitment could not be completed
+
+        if (recruitablePopulation < quantity)
+        {
+            return false;
+        }
+
+        playerFaction?.IncrementMoney(-totalCost);
+        recruitablePopulation -= quantity;
+        AddToRecruitmentQueue(unitBase, quantity);
+        return true;
     }
 
     public bool RequestAdditionToBuildingQueue(CityBuilding building)
     {
-        if (CampaignMapManager.i.PlayerFaction.CurrentCurrency > building.ConstructionCost)
+        if (building == null) return false;
+        constructionQueue ??= new List<BuildingConstruction>();
+
+        MapFaction playerFaction = CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null;
+        if (playerFaction != null && playerFaction.CurrentCurrency < building.ConstructionCost)
         {
-            AddToBuildingQueue(building);
             return false;
         }
-        else return false;
+
+        playerFaction?.IncrementMoney(-building.ConstructionCost);
+        AddToBuildingQueue(building);
+        return true;
+    }
+
+    /// <summary>
+    /// Sets the recruitable population directly (useful for initialization and tests).
+    /// </summary>
+    public void SetRecruitablePopulation(int amount)
+    {
+        recruitablePopulation = Mathf.Max(0, amount);
     }
 
     /// <summary>

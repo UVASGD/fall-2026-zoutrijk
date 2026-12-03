@@ -239,7 +239,7 @@ public class CampaignMapManager : MonoBehaviour
         battleMapMessenger.battleContext = new BattleContext(playerArmy.General, enemyArmy.General, playerArmy.units.Count, enemyArmy.units.Count, true); //TODO: make variable depending on if the battle is player-attacker or not.
         
         battleMapMessenger.seedData = new BattleMapSeedData(
-            terrainSampler.TestTerrainSampleAtPosition(enemyArmy.transform.position, 32),
+            terrainSampler.TestTerrainSampleAtPosition(enemyArmy.transform.position, 64),
             battleRegion.BiomePalette,
             battleRegion.RegionCapital);
 
@@ -413,9 +413,10 @@ public class CampaignMapManager : MonoBehaviour
         battleMapMessenger.SetUnitDeploymentCounts(battleMapMessenger.playerArmy);
         battleMapMessenger.battleContext = new BattleContext(playerArmy.General, null, playerArmy.units.Count, targetCity.GarrisonUnitCount, true);
         battleMapMessenger.seedData = new BattleMapSeedData(
-            terrainSampler.TestTerrainSampleAtPosition(targetCity.transform.position, 32),
+            terrainSampler.TestTerrainSampleAtPosition(targetCity.transform.position, 64),
             battleRegion.BiomePalette,
-            targetCity);
+            targetCity,
+            true);
 
         pendingPlayerArmy = playerArmy;
         pendingEnemyArmy = null;

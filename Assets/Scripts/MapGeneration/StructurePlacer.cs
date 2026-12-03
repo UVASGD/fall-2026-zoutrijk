@@ -12,9 +12,63 @@ public class StructurePlacer : MonoBehaviour
     [Header("Tilemaps")]
     [Tooltip("Place the scene tilemaps here, where index 0 is structure layer 0, etc.")]
     [SerializeField] public List<Tilemap> targetTilemaps;
+    [Tooltip("Optional explicit reference to the walkable tilemap layer (defaults to targetTilemaps[3] when present).")]
+    [SerializeField] private Tilemap walkableTilemap;
 
     //A dictionary for mapping sprites to Unity tiles quickly.
     private Dictionary<Sprite, Tile> tileCache = new Dictionary<Sprite, Tile>();
+
+    // Optional batch buffers to flush all tilemap writes in one Tilemap.SetTiles call per layer.
+    private bool isBatching;
+    private readonly Dictionary<Tilemap, Dictionary<Vector3Int, TileBase>> batchBuffers =
+        new Dictionary<Tilemap, Dictionary<Vector3Int, TileBase>>();
+
+    /// <summary>
+    /// Begins batching PlaceStructure and ClearWalkableTiles calls into per-Tilemap buffers.
+    /// </summary>
+    public void BeginBatch()
+    {
+        isBatching = true;
+        foreach (var buffer in batchBuffers.Values)
+        {
+            buffer.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Flushes all buffered tile changes to their respective Tilemaps in a single SetTiles call per layer.
+    /// </summary>
+    public void EndBatch()
+    {
+        if (!isBatching) return;
+        isBatching = false;
+
+        foreach (KeyValuePair<Tilemap, Dictionary<Vector3Int, TileBase>> entry in batchBuffers)
+        {
+            Tilemap tilemap = entry.Key;
+            Dictionary<Vector3Int, TileBase> writes = entry.Value;
+            if (tilemap == null || writes.Count == 0) continue;
+
+            Vector3Int[] positions = new Vector3Int[writes.Count];
+            TileBase[] tiles = new TileBase[writes.Count];
+            int idx = 0;
+            foreach (KeyValuePair<Vector3Int, TileBase> write in writes)
+            {
+                positions[idx] = write.Key;
+                tiles[idx] = write.Value;
+                idx++;
+            }
+
+            tilemap.SetTiles(positions, tiles);
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                UnityEditor.EditorUtility.SetDirty(tilemap);
+            }
+#endif
+            writes.Clear();
+        }
+    }
 
     /// <summary>
     /// Places a baked structure onto a scene's tilemaps.
@@ -22,6 +76,14 @@ public class StructurePlacer : MonoBehaviour
     /// <param name="structure">The StructureData that is to be converted onto the tilemap</param>
     /// <param name="origin">The point that is assigned to the StructureData's (0,0) position.</param>
     public void PlaceStructure(StructureData structure, Vector3Int origin)
+    {
+        PlaceStructure(structure, origin, false);
+    }
+
+    /// <summary>
+    /// Places a baked structure onto a scene's tilemaps, optionally clearing the walkable layer underneath its footprint.
+    /// </summary>
+    public void PlaceStructure(StructureData structure, Vector3Int origin, bool clearWalkableLayer)
     {
         //quick null check before things get messy
         if (structure == null)
@@ -63,16 +125,88 @@ public class StructurePlacer : MonoBehaviour
                         // Calculate absolute world grid position
                         Vector3Int targetPos = new Vector3Int(origin.x + x, origin.y + y, 0);
 
-                        currentMap.SetTile(targetPos, tileToPlace);
+                        if (isBatching)
+                        {
+                            GetBatchBuffer(currentMap)[targetPos] = tileToPlace;
+                        }
+                        else
+                        {
+                            currentMap.SetTile(targetPos, tileToPlace);
+                        }
                     }
                 }
             }
 
 #if UNITY_EDITOR
-            //marking dirty so ctrl+z can be used to undo progress
-            UnityEditor.EditorUtility.SetDirty(currentMap);
+            if (!isBatching && !Application.isPlaying)
+            {
+                //marking dirty so ctrl+z can be used to undo progress
+                UnityEditor.EditorUtility.SetDirty(currentMap);
+            }
 #endif
         }
+
+        if (clearWalkableLayer)
+        {
+            int w = Mathf.Max(1, Mathf.RoundToInt(structure.footprint.x));
+            int h = Mathf.Max(1, Mathf.RoundToInt(structure.footprint.y));
+            ClearWalkableTiles(origin, w, h);
+        }
+    }
+
+    /// <summary>
+    /// Removes tiles from the walkable layer within the given rectangular footprint.
+    /// </summary>
+    public void ClearWalkableTiles(Vector3Int origin, int width, int height)
+    {
+        Tilemap walkable = ResolveWalkableTilemap();
+        if (walkable == null) return;
+
+        if (isBatching)
+        {
+            Dictionary<Vector3Int, TileBase> buffer = GetBatchBuffer(walkable);
+            for (int x = 0; x < width; x++)
+            {
+                for (int y = 0; y < height; y++)
+                {
+                    buffer[new Vector3Int(origin.x + x, origin.y + y, 0)] = null;
+                }
+            }
+            return;
+        }
+
+        for (int x = 0; x < width; x++)
+        {
+            for (int y = 0; y < height; y++)
+            {
+                walkable.SetTile(new Vector3Int(origin.x + x, origin.y + y, 0), null);
+            }
+        }
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying)
+        {
+            UnityEditor.EditorUtility.SetDirty(walkable);
+        }
+#endif
+    }
+
+    private Dictionary<Vector3Int, TileBase> GetBatchBuffer(Tilemap tilemap)
+    {
+        if (!batchBuffers.TryGetValue(tilemap, out Dictionary<Vector3Int, TileBase> buffer))
+        {
+            buffer = new Dictionary<Vector3Int, TileBase>();
+            batchBuffers[tilemap] = buffer;
+        }
+        return buffer;
+    }
+
+    private Tilemap ResolveWalkableTilemap()
+    {
+        if (walkableTilemap != null) return walkableTilemap;
+        if (MapManager.i != null && MapManager.i.WalkableMap != null) return MapManager.i.WalkableMap;
+        if (targetTilemaps != null && targetTilemaps.Count > 3) return targetTilemaps[3];
+        return null;
     }
 
     /// <summary>

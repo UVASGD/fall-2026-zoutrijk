@@ -134,7 +134,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483647
   m_IsActive: 0
 --- !u!212 &45956028
 SpriteRenderer:
@@ -771,7 +771,7 @@ Transform:
   m_GameObject: {fileID: 132039596}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 9.09, y: 20.79, z: 0}
+  m_LocalPosition: {x: 7.938, y: 20.587, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1388,7 +1388,7 @@ Transform:
   m_GameObject: {fileID: 227937322}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 26.55, y: 23.09, z: 0}
+  m_LocalPosition: {x: 26.52, y: 23.666, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1460,7 +1460,13 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
-  garrison: []
+  garrison:
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 3
+    attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
 --- !u!212 &227937326
 SpriteRenderer:
   serializedVersion: 3
@@ -1549,7 +1555,7 @@ Transform:
   m_GameObject: {fileID: 229425211}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 16.5, y: 14.75, z: 0}
+  m_LocalPosition: {x: 16.45, y: 15.3, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1627,7 +1633,7 @@ MonoBehaviour:
       padding: 0
       mail: 0
     unitHealth: 3
-    attachedUnit: {fileID: 11400000, guid: 1093c494ed07fba40ae7e34e25d46fbb, type: 2}
+    attachedUnit: {fileID: 11400000, guid: b2aac64e9b57beb4b98059fc3a69caea, type: 2}
 --- !u!212 &229425215
 SpriteRenderer:
   serializedVersion: 3
@@ -2147,7 +2153,7 @@ Transform:
   m_GameObject: {fileID: 389537586}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 33.97, y: 10.3, z: 0}
+  m_LocalPosition: {x: 33.462, y: 9.016, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2219,7 +2225,13 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
-  garrison: []
+  garrison:
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 3
+    attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
 --- !u!212 &389537590
 SpriteRenderer:
   serializedVersion: 3
@@ -2871,7 +2883,7 @@ Transform:
   m_GameObject: {fileID: 512791916}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 33.41, y: 18.03, z: 0}
+  m_LocalPosition: {x: 33.022, y: 18.286, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2943,7 +2955,13 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
-  garrison: []
+  garrison:
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 3
+    attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
 --- !u!212 &512791920
 SpriteRenderer:
   serializedVersion: 3
@@ -4558,7 +4576,7 @@ Transform:
   m_GameObject: {fileID: 803544365}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 17.04, y: 20.29, z: 0}
+  m_LocalPosition: {x: 15.532, y: 19.382, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4720,7 +4738,7 @@ Transform:
   m_GameObject: {fileID: 808724760}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 31.06, y: 26.58, z: 0}
+  m_LocalPosition: {x: 31.532, y: 27.455, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4792,7 +4810,13 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
-  garrison: []
+  garrison:
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 3
+    attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
 --- !u!212 &808724764
 SpriteRenderer:
   serializedVersion: 3
@@ -5324,6 +5348,7 @@ MonoBehaviour:
   contextualHighlightText: {fileID: 956912531}
   regionDetails: {fileID: 1325298587}
   characterViewer: {fileID: 888536184}
+  armyContentsViewer: {fileID: 0}
   yearText: {fileID: 151057489}
   startingYear: 1000
   moneyText: {fileID: 99685759}
@@ -6322,7 +6347,7 @@ Transform:
   m_GameObject: {fileID: 969153455}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 7.3, y: 17.16, z: 0.5}
+  m_LocalPosition: {x: 31.14, y: 23.94, z: 0.5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -6533,6 +6558,12 @@ MonoBehaviour:
   graphicsParent: {fileID: 57026185}
   optionPrefab: {fileID: 2587012985213160131, guid: c9bc778101142b34cb8a49d264c5d30e, type: 3}
   constructionOptionsParent: {fileID: 1762860537}
+  activeConstructionQueueParent: {fileID: 0}
+  recruitmentOptionPrefab: {fileID: 0}
+  recruitmentOptionsParent: {fileID: 0}
+  activeRecruitmentQueueParent: {fileID: 0}
+  garrisonViewer: {fileID: 0}
+  garrisonIconParent: {fileID: 0}
 --- !u!1 &1014307873
 GameObject:
   m_ObjectHideFlags: 0
@@ -7346,7 +7377,7 @@ Transform:
   m_GameObject: {fileID: 1129372304}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 8.03, y: 12.37, z: 0}
+  m_LocalPosition: {x: 8.47, y: 14.68, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -7552,7 +7583,7 @@ Transform:
   m_GameObject: {fileID: 1199112579}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 23.7, y: 10.14, z: 0}
+  m_LocalPosition: {x: 22.073, y: 11.138, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -8883,7 +8914,7 @@ Transform:
   m_GameObject: {fileID: 1508974391}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 25.67, y: 5.04, z: 0}
+  m_LocalPosition: {x: 26.887, y: 5.548, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -9863,7 +9894,7 @@ Transform:
   m_GameObject: {fileID: 1631470969}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 13.34, y: 9.86, z: 0}
+  m_LocalPosition: {x: 14.16, y: 5.85, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -10658,7 +10689,7 @@ Transform:
   m_GameObject: {fileID: 1690020054}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 29.5, y: 10.06, z: 0}
+  m_LocalPosition: {x: 29.105, y: 9.851, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -11041,6 +11072,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BattleMapMessenger
   seedData:
     biome: {fileID: 0}
+    hasCitySnapshot: 0
+    cityName: 
+    cityDevelopmentLevel: 0
+    isSiegeBattle: 0
+    cityBuildingStructures: []
   playerArmy:
     units: []
   enemyArmy:
@@ -12246,7 +12282,7 @@ Transform:
   m_GameObject: {fileID: 1976968093}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 33.05, y: 12.95, z: 0}
+  m_LocalPosition: {x: 31.29, y: 14.16, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []

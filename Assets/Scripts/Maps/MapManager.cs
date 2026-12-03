@@ -12,6 +12,7 @@ public class MapManager : MonoBehaviour
     public GameObject overlayParent;
 
     [SerializeField] Tilemap walkableMap;
+    public Tilemap WalkableMap => walkableMap;
 
     [SerializeField] GameObject pathArrowHead;
     [SerializeField] Transform arrowParent;
@@ -29,33 +30,52 @@ public class MapManager : MonoBehaviour
     void Start()
     {
         BoundsInt bounds = walkableMap.cellBounds;
-        Debug.Log("Looping through all tiles");
+        int capacity = Mathf.Max(16, bounds.size.x * bounds.size.y);
+        map = new Dictionary<Vector2Int, OverlayTile>(capacity);
 
-        map = new Dictionary<Vector2Int, OverlayTile>();
+        TileBase[] allTiles = walkableMap.GetTilesBlock(bounds);
+        Grid layoutGrid = walkableMap.layoutGrid;
+        Transform parentTransform = overlayParent != null ? overlayParent.transform : null;
+        int floorHighlightLayerId = SortingLayer.NameToID("Floor Highlight");
 
-        //loop through all tiles
-        for (int z = bounds.min.z; z < bounds.max.z; z++)
+        int sizeX = bounds.size.x;
+        int sizeY = bounds.size.y;
+        int sizeZ = bounds.size.z;
+
+        // Loop through all tiles using the bulk GetTilesBlock array
+        for (int z = 0; z < sizeZ; z++)
         {
-            for (int y = bounds.min.y; y < bounds.max.y; y++)
+            int zOffset = z * sizeX * sizeY;
+            for (int y = 0; y < sizeY; y++)
             {
-                for (int x = bounds.min.x; x < bounds.max.x; x++)
+                int rowOffset = zOffset + y * sizeX;
+                int worldY = bounds.min.y + y;
+                for (int x = 0; x < sizeX; x++)
                 {
-                    var tileLocation = new Vector3Int(x, y, z); //store the location of that tile
-                    var tileKey = new Vector2Int(x,y);
-                    if (walkableMap.HasTile(tileLocation) && !map.ContainsKey(tileKey))
-                    {
-                        var overlayTile = Instantiate(overlayTilePrefab, overlayParent.transform);
-                        var cellWorldPosition = walkableMap.layoutGrid.GetCellCenterWorld(tileLocation);
+                    if (allTiles[rowOffset + x] == null) continue;
 
-                        overlayTile.transform.position = new Vector3(cellWorldPosition.x, cellWorldPosition.y - 0.125f, cellWorldPosition.z);
-                        overlayTile.name = $"{x},{y}"; //for ease of viewing in the inspector
-                        overlayTile.GetComponent<SpriteRenderer>().sortingLayerName = "Floor Highlight";
-                        overlayTile.gridLocation = new Vector2Int(x,y); //insert the X and Y location
+                    int worldX = bounds.min.x + x;
+                    var tileKey = new Vector2Int(worldX, worldY);
+                    if (map.ContainsKey(tileKey)) continue;
 
-                        map.Add(tileKey, overlayTile);
-                    }
+                    var tileLocation = new Vector3Int(worldX, worldY, bounds.min.z + z);
+                    var cellWorldPosition = layoutGrid.GetCellCenterWorld(tileLocation);
+                    var overlayTile = Instantiate(
+                        overlayTilePrefab,
+                        new Vector3(cellWorldPosition.x, cellWorldPosition.y - 0.125f, cellWorldPosition.z),
+                        Quaternion.identity,
+                        parentTransform);
+                    overlayTile.InitializeOverlay(tileKey, floorHighlightLayerId);
+
+                    map.Add(tileKey, overlayTile);
                 }
             }
+        }
+
+        ProceduralCityGenerator cityGenerator = FindAnyObjectByType<ProceduralCityGenerator>();
+        if (cityGenerator != null)
+        {
+            cityGenerator.ApplyTacticalTileData(this);
         }
     }
 
@@ -180,7 +200,7 @@ public class MapManager : MonoBehaviour
             {
                 lineTiles.Add(currentTile);
 
-                if (!isFirstTile && currentKey != end && currentTile.RestingObject != null)
+                if (!isFirstTile && currentKey != end && (currentTile.RestingObject != null || currentTile.blocksLineOfSight))
                 {
                     CursorHandler.i.UpdateCursor(CursorState.LOSX);
                     break;

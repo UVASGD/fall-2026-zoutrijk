@@ -25,4 +25,13 @@ public struct UnitRecruitmentCapability
 {
     [SerializeField] UnitBase unitBase;
     [SerializeField] int recruitmentCap; //how many can be recruited per turn
+
+    public UnitBase UnitBase => unitBase;
+    public int RecruitmentCap => recruitmentCap;
+
+    public UnitRecruitmentCapability(UnitBase unitBase, int recruitmentCap)
+    {
+        this.unitBase = unitBase;
+        this.recruitmentCap = recruitmentCap;
+    }
 }

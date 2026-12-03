@@ -17,10 +17,24 @@ public class DestructibleObject : MonoBehaviour, ObjectHP
     [SerializeField] Vector2 positionalOffset;
     [SerializeField] bool canWalkThrough; //if an object can be walked through in pathfinding
     private OverlayTile tilePosition;
+    private bool isInitialized;
     void Start()
     {
         currentHealth = maxHealth;
-        PlaceObjectOnGrid(startingPosition);
+        if (!isInitialized)
+        {
+            PlaceObjectOnGrid(startingPosition);
+        }
+    }
+
+    /// <summary>
+    /// Places a procedurally spawned destructible object onto a specific grid tile.
+    /// </summary>
+    public void InitializeAtTile(Vector2 tilePos)
+    {
+        currentHealth = maxHealth;
+        isInitialized = true;
+        PlaceObjectOnGrid(tilePos);
     }
     public void onLeftClick()
     {
@@ -33,8 +47,17 @@ public class DestructibleObject : MonoBehaviour, ObjectHP
         if (currentHealth == 0)
         {
             Debug.Log("Destructible object destroyed");
+            if (tilePosition != null)
+            {
+                tilePosition.ClearRestingObject();
+                tilePosition.isBlocked = false;
+                tilePosition.blocksLineOfSight = false;
+            }
             //cause the destruction effect to take place on this sprite only
-            yield return destructionEffect.RunSpriteEffect(spriteRenderer);
+            if (destructionEffect != null)
+            {
+                yield return destructionEffect.RunSpriteEffect(spriteRenderer);
+            }
 
             //destroy the object
             Destroy(this.gameObject);
@@ -51,7 +74,13 @@ public class DestructibleObject : MonoBehaviour, ObjectHP
         this.tilePosition = currentTile;
 
         if (currentTile != null)
+        {
             currentTile.SetRestingObject(this); //set the current tile as its resting object
+            if (!canWalkThrough)
+            {
+                currentTile.isBlocked = true;
+            }
+        }
 
         transform.position = (Vector2)currentTile.transform.position + positionalOffset;
     }

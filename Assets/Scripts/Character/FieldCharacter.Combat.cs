@@ -101,6 +101,19 @@ public partial class FieldCharacter
                     continue;
                 }
 
+                if (tileDistanceToTarget > bestTargetDistance)
+                {
+                    continue;
+                }
+
+                int approxSteps = Mathf.Max(
+                    Mathf.Abs(tile.gridLocation.x - TilePosition.gridLocation.x),
+                    Mathf.Abs(tile.gridLocation.y - TilePosition.gridLocation.y));
+                if (tileDistanceToTarget == bestTargetDistance && approxSteps >= bestPathLength)
+                {
+                    continue;
+                }
+
                 List<OverlayTile> path = pathFinder.FindPath(TilePosition, tile);
                 if (path == null || (path.Count == 0 && tile != TilePosition))
                 {

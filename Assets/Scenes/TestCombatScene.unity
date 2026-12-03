@@ -250,6 +250,10 @@ MonoBehaviour:
     mail: 0
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 1
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 0, y: 4}
   baseMoveSpeed: 15
   enemyAggroRange: 6
@@ -696,6 +700,10 @@ MonoBehaviour:
     mail: 1
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 1
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 4, y: 4}
   baseMoveSpeed: 15
   enemyAggroRange: 6
@@ -1235,6 +1243,10 @@ MonoBehaviour:
     mail: 1
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 0
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 32, y: 32}
   baseMoveSpeed: 6
   enemyAggroRange: 6
@@ -1520,6 +1532,10 @@ MonoBehaviour:
     mail: 1
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 0
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 33, y: 32}
   baseMoveSpeed: 6
   enemyAggroRange: 6
@@ -2116,6 +2132,10 @@ MonoBehaviour:
     mail: 1
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 0
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 34, y: 32}
   baseMoveSpeed: 6
   enemyAggroRange: 6
@@ -2401,6 +2421,10 @@ MonoBehaviour:
     mail: 1
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 1
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 3, y: 4}
   baseMoveSpeed: 15
   enemyAggroRange: 6
@@ -2609,6 +2633,10 @@ MonoBehaviour:
     mail: 0
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 1
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 2, y: 4}
   baseMoveSpeed: 15
   enemyAggroRange: 6
@@ -2905,6 +2933,63 @@ Tilemap:
     e31: 0
     e32: 0
     e33: 1
+--- !u!1001 &1374845613
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 1.3315735
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 16.970854
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8610022537753192893, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8821162236931069671, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
+      propertyPath: m_Name
+      value: PixelFireEffect
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: f5c459e56226aee40b70db4dafd3a4fb, type: 3}
 --- !u!1 &1432960548
 GameObject:
   m_ObjectHideFlags: 0
@@ -168041,6 +168126,7 @@ MonoBehaviour:
   fieldCharacterPrefab: {fileID: 2049030921493629436, guid: a12d1b5c685bce34aaa67b0d9c3655b2, type: 3}
   deploymentPhaseUI: {fileID: 3613185175562289777}
   speechStitcher: {fileID: 0}
+  enemyDeploymentDistance: 50
 --- !u!1 &1901633905
 GameObject:
   m_ObjectHideFlags: 0
@@ -168203,6 +168289,10 @@ MonoBehaviour:
     mail: 0
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 1
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 1, y: 4}
   baseMoveSpeed: 15
   enemyAggroRange: 6
@@ -332961,6 +333051,10 @@ MonoBehaviour:
     mail: 1
   unitWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   PlayerControlled: 1
+  facingDirection: {x: 1, y: -1}
+  idleTargetCheckInterval: 0.2
+  playerPathThreatRange: 10
+  playerAutoAttackRange: 5
   defaultTilePosition: {x: 5, y: 4}
   baseMoveSpeed: 15
   enemyAggroRange: 6
@@ -333080,6 +333174,7 @@ MonoBehaviour:
   - {fileID: 453594152}
   - {fileID: 1571972302}
   - {fileID: 2085966048}
+  walkableTilemap: {fileID: 0}
   testStructure: {fileID: 11400000, guid: 3086e1e01dd6b8946bc3fde056f11c07, type: 2}
   testOrigin: {x: 3, y: 0, z: 0}
 --- !u!114 &9032263105616284352
@@ -333094,8 +333189,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bf7a71197b2bdaa46a76433b64ccc306, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MapGenerator
-  mapWidth: 128
-  mapLength: 128
+  mapWidth: 256
+  mapLength: 256
   cityMinX: 16
   cityMaxX: 16
   cityMinY: 16
@@ -333139,8 +333234,26 @@ MonoBehaviour:
   - {fileID: 0}
   sideRoadChunk: {fileID: 11400000, guid: 2f3b6c63ebbffe845b5fbb64c19e4654, type: 2}
   bridgeChunk: {fileID: 11400000, guid: 4cf8a6423920a21429a3df127c996c31, type: 2}
+  plazaChunk: {fileID: 0}
+  landmarkChunk: {fileID: 0}
+  barricadeChunk: {fileID: 0}
+  destructibleBarricadePrefab: {fileID: 0}
+  treeChunk: {fileID: 0}
+  mainRoadLayout: 0
+  windingDeviation: 2
+  enableSideRoads: 1
+  enableAlleyways: 1
+  maxAlleyLength: 16
+  enablePlazas: 1
+  enableBarricades: 1
+  maxBarricades: 5
+  enableCityTrees: 1
+  maxCityTrees: 10
   towerSpacing: 16
   enableIncrementalTowers: 0
+  roundedWalls: 1
+  wallRoundness: 0.78
+  wallOrganicWobble: 2
   enableOutcroppings: 0
   numOutcroppings: 9
   minOutcroppingLength: 10
@@ -333148,9 +333261,11 @@ MonoBehaviour:
   minOutcroppingDepth: 4
   maxOutcroppingDepth: 8
   walledCity: 0
+  forceCityWithoutOrigin: 0
   buildingPrefabs: []
   placementAttemptsPerBuilding: 50
-  totalBuildingsToSpawn: 62
+  totalBuildingsToSpawn: 120
+  minBuildingSpacing: 1
   testSeed: {fileID: 11400000, guid: 2be7363a7969a0d419b5fb15eb79776b, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
@@ -333166,3 +333281,4 @@ SceneRoots:
   - {fileID: 922054093}
   - {fileID: 1225166080}
   - {fileID: 1578661429}
+  - {fileID: 1374845613}

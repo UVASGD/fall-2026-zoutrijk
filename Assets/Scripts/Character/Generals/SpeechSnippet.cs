@@ -57,10 +57,12 @@ public class SpeechSnippet : ScriptableObject
         {
             //replace the variables via string.format like so
             string formattedLine = String.Format(
-            line,
-            battleContext.enemyGeneral.noble.House.HouseName, battleContext.playerGeneral.noble.House.HouseName,
-            battleContext.enemyGeneral.FullName, battleContext.playerGeneral.FullName,
-            battleContext.currentLocation
+            line ?? string.Empty,
+            battleContext != null && battleContext.enemyGeneral != null && battleContext.enemyGeneral.noble != null && battleContext.enemyGeneral.noble.House != null ? battleContext.enemyGeneral.noble.House.HouseName : string.Empty,
+            battleContext != null && battleContext.playerGeneral != null && battleContext.playerGeneral.noble != null && battleContext.playerGeneral.noble.House != null ? battleContext.playerGeneral.noble.House.HouseName : string.Empty,
+            battleContext != null && battleContext.enemyGeneral != null ? battleContext.enemyGeneral.FullName : string.Empty,
+            battleContext != null && battleContext.playerGeneral != null ? battleContext.playerGeneral.FullName : string.Empty,
+            battleContext != null ? battleContext.currentLocation : string.Empty
             );
 
             exportString.Add(formattedLine);

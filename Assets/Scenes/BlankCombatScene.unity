@@ -3830,6 +3830,7 @@ MonoBehaviour:
   - {fileID: 453594152}
   - {fileID: 1571972302}
   - {fileID: 2085966048}
+  walkableTilemap: {fileID: 0}
   testStructure: {fileID: 11400000, guid: 3086e1e01dd6b8946bc3fde056f11c07, type: 2}
   testOrigin: {x: 3, y: 0, z: 0}
 --- !u!114 &9032263105616284352
@@ -3844,8 +3845,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bf7a71197b2bdaa46a76433b64ccc306, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MapGenerator
-  mapWidth: 128
-  mapLength: 128
+  mapWidth: 256
+  mapLength: 256
   cityMinX: 16
   cityMaxX: 16
   cityMinY: 16
@@ -3859,7 +3860,7 @@ MonoBehaviour:
   coastlineTerrainChunks:
   - {fileID: 11400000, guid: 2185df0bd3417214a8d39883000523f8, type: 2}
   landTerrainChunks:
-  - {fileID: 11400000, guid: e5714b6df7ce54340ad6db4573d46621, type: 2}
+  - {fileID: 11400000, guid: 38eecff1b4b1d0043ae58f53ed03c3f1, type: 2}
   farmTerrainChunks:
   - {fileID: 11400000, guid: 95c01823f92bf9c4aa180894bfa84984, type: 2}
   mountainTerrainChunks:
@@ -3873,37 +3874,45 @@ MonoBehaviour:
   gatehouseChunk: {fileID: 11400000, guid: 2deea364ac2a5a44dbc79f8293cdf0a5, type: 2}
   invertedGatehouseChunk: {fileID: 11400000, guid: 44e32053cdf8d2d46bcbdc94c3b733f3, type: 2}
   roadChunk: {fileID: 11400000, guid: d8a94cc2014879144911bc5c6822300c, type: 2}
-  roadChunksByMask:
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  sideRoadChunk: {fileID: 11400000, guid: d8a94cc2014879144911bc5c6822300c, type: 2}
+  roadChunksByMask: []
+  sideRoadChunk: {fileID: 11400000, guid: 0b23aa8812364d741b7237fad169a582, type: 2}
   bridgeChunk: {fileID: 11400000, guid: d8a94cc2014879144911bc5c6822300c, type: 2}
+  plazaChunk: {fileID: 11400000, guid: d8a94cc2014879144911bc5c6822300c, type: 2}
+  landmarkChunk: {fileID: 11400000, guid: 5bc0d341e6fdad443aa59d6d83031baf, type: 2}
+  barricadeChunk: {fileID: 11400000, guid: 0c1b9759cf37d9b4994c599ab10c8609, type: 2}
+  destructibleBarricadePrefab: {fileID: 0}
+  treeChunks: []
+  treeChunk: {fileID: 11400000, guid: bbe49a5014b4da44cbb8ec3da2de9585, type: 2}
+  mainRoadLayout: 0
+  windingDeviation: 2
+  enableSideRoads: 1
+  enableAlleyways: 1
+  maxAlleyLength: 16
+  enablePlazas: 1
+  enableBarricades: 1
+  maxBarricades: 5
+  enableCityTrees: 1
+  maxCityTrees: 10
   towerSpacing: 16
-  enableIncrementalTowers: 0
-  enableOutcroppings: 0
+  enableIncrementalTowers: 1
+  roundedWalls: 1
+  wallRoundness: 0.78
+  wallOrganicWobble: 2
+  enableOutcroppings: 1
   numOutcroppings: 9
   minOutcroppingLength: 10
   maxOutcroppingLength: 32
   minOutcroppingDepth: 4
   maxOutcroppingDepth: 8
-  walledCity: 0
-  buildingPrefabs: []
-  placementAttemptsPerBuilding: 0
-  totalBuildingsToSpawn: 0
+  walledCity: 1
+  forceCityWithoutOrigin: 0
+  buildingPrefabs:
+  - {fileID: 11400000, guid: 045dda92f0ac9cf4a8fd379f6fc31aff, type: 2}
+  - {fileID: 11400000, guid: 9b2209945811ba14ab72d6fe0c4f9f54, type: 2}
+  - {fileID: 11400000, guid: 5bc0d341e6fdad443aa59d6d83031baf, type: 2}
+  placementAttemptsPerBuilding: 50
+  totalBuildingsToSpawn: 20
+  minBuildingSpacing: 1
   testSeed: {fileID: 11400000, guid: 03dd41eeb73bf6646bba1af9a28283cf, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

@@ -64,6 +64,11 @@ public class MouseController : MonoBehaviour
             return;
         }
 
+        if (Mouse.current.leftButton.wasPressedThisFrame)
+        {
+            OverlayTile.HideAllVisibleTiles();
+        }
+
         if (Mouse.current.rightButton.wasPressedThisFrame && selectedCharacters.Count > 1 && hoveredTile != null)
         {
             formationDragOrigin = hoveredTile;

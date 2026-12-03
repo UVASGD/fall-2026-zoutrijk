@@ -4,6 +4,8 @@ using UnityEngine;
 
 public class PathFinder
 {
+    private const int DefaultMaxSearchNodes = 15000;
+
     private static readonly Vector2Int[] directions =
     {
         new Vector2Int(0, 1),
@@ -29,30 +31,41 @@ public class PathFinder
             return new List<OverlayTile>();
         }
 
-        List<OverlayTile> openList = new List<OverlayTile>(); //tiles we want to check in the next loop iteration
-        HashSet<OverlayTile> closedList = new HashSet<OverlayTile>(); //tiles we do not need to recheck
+        if (source == target)
+        {
+            return new List<OverlayTile>();
+        }
+
+        bool targetIgnored = ignoredTiles != null && ignoredTiles.Contains(target);
+        if (!targetIgnored && target.isBlocked)
+        {
+            return new List<OverlayTile>();
+        }
+
+        List<OverlayTile> openHeap = new List<OverlayTile>();
+        HashSet<OverlayTile> openSet = new HashSet<OverlayTile>();
+        HashSet<OverlayTile> closedList = new HashSet<OverlayTile>();
         HashSet<OverlayTile> discoveredTiles = new HashSet<OverlayTile>();
         List<OverlayTile> searchedTiles = new List<OverlayTile>();
-        
-        openList.Add(source);
+
+        source.G = 0;
+        source.H = GetDistance(target, source);
+        source.previous = null;
+
+        HeapPush(openHeap, source);
+        openSet.Add(source);
         discoveredTiles.Add(source);
         searchedTiles.Add(source);
 
-        while(openList.Count > 0)
+        int expandedNodes = 0;
+        while (openHeap.Count > 0 && expandedNodes < DefaultMaxSearchNodes)
         {
-            OverlayTile currentOverlayTile = openList[0];
-            for (int i = 1; i < openList.Count; i++)
-            {
-                if (openList[i].F < currentOverlayTile.F)
-                {
-                    currentOverlayTile = openList[i];
-                }
-            }
-
-            openList.Remove(currentOverlayTile);
+            OverlayTile currentOverlayTile = HeapPopMin(openHeap);
+            openSet.Remove(currentOverlayTile);
             closedList.Add(currentOverlayTile);
+            expandedNodes++;
 
-            if(currentOverlayTile == target)
+            if (currentOverlayTile == target)
             {
                 //found target tile, finalize path
                 List<OverlayTile> finishedPath = GetFinishedList(source, target);
@@ -92,9 +105,13 @@ public class PathFinder
                     neighbor.H = GetDistance(target, neighbor);
                     neighbor.previous = currentOverlayTile;
 
-                    if (!openList.Contains(neighbor))
+                    if (openSet.Add(neighbor))
                     {
-                        openList.Add(neighbor);
+                        HeapPush(openHeap, neighbor);
+                    }
+                    else if (neighbor.heapIndex >= 0)
+                    {
+                        HeapSiftUp(openHeap, neighbor.heapIndex);
                     }
                 }
             }
@@ -102,6 +119,66 @@ public class PathFinder
 
         ResetSearchState(searchedTiles);
         return new List<OverlayTile>();
+    }
+
+    private static void HeapPush(List<OverlayTile> heap, OverlayTile tile)
+    {
+        tile.heapIndex = heap.Count;
+        heap.Add(tile);
+        HeapSiftUp(heap, tile.heapIndex);
+    }
+
+    private static OverlayTile HeapPopMin(List<OverlayTile> heap)
+    {
+        OverlayTile min = heap[0];
+        min.heapIndex = -1;
+        int lastIndex = heap.Count - 1;
+        if (lastIndex > 0)
+        {
+            heap[0] = heap[lastIndex];
+            heap[0].heapIndex = 0;
+        }
+        heap.RemoveAt(lastIndex);
+        if (heap.Count > 0)
+        {
+            HeapSiftDown(heap, 0);
+        }
+        return min;
+    }
+
+    private static void HeapSiftUp(List<OverlayTile> heap, int index)
+    {
+        while (index > 0)
+        {
+            int parent = (index - 1) >> 1;
+            if (heap[index].F >= heap[parent].F) break;
+            HeapSwap(heap, index, parent);
+            index = parent;
+        }
+    }
+
+    private static void HeapSiftDown(List<OverlayTile> heap, int index)
+    {
+        int count = heap.Count;
+        while (true)
+        {
+            int left = (index << 1) + 1;
+            if (left >= count) break;
+
+            int right = left + 1;
+            int smallest = (right < count && heap[right].F < heap[left].F) ? right : left;
+            if (heap[index].F <= heap[smallest].F) break;
+
+            HeapSwap(heap, index, smallest);
+            index = smallest;
+        }
+    }
+
+    private static void HeapSwap(List<OverlayTile> heap, int a, int b)
+    {
+        (heap[a], heap[b]) = (heap[b], heap[a]);
+        heap[a].heapIndex = a;
+        heap[b].heapIndex = b;
     }
 
     private bool IsTileBlocked(OverlayTile tile, OverlayTile target)
@@ -167,6 +244,7 @@ public class PathFinder
             tile.G = 0;
             tile.H = 0;
             tile.previous = null;
+            tile.heapIndex = -1;
         }
     }
 
@@ -183,7 +261,9 @@ public class PathFinder
         int dx = Mathf.Abs(source.gridLocation.x - neighbor.gridLocation.x);
         int dy = Mathf.Abs(source.gridLocation.y - neighbor.gridLocation.y);
 
-        return dx == 1 && dy == 1 ? 14 : 10;
+        int baseCost = dx == 1 && dy == 1 ? 14 : 10;
+        int multiplier = neighbor != null && neighbor.movementCostMultiplier > 0 ? neighbor.movementCostMultiplier : 100;
+        return Mathf.Max(1, Mathf.RoundToInt(baseCost * (multiplier / 100f)));
     }
 
 }

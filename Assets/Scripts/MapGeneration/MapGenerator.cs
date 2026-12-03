@@ -6,10 +6,24 @@ using UnityEngine.Tilemaps;
 /// <summary>
 /// Generates a procedural city layout on a virtual grid, then uses StructurePlacer to build it.
 /// </summary>
+[DefaultExecutionOrder(-10)]
 [RequireComponent(typeof(StructurePlacer))]
 public class ProceduralCityGenerator : MonoBehaviour
 {
-    public enum CellType { Empty, River, Wall, Gate, Road, Building, Tower }
+    public enum CellType { Empty, River, Wall, Gate, Road, SideRoad, Building, Tower, Plaza, Barricade, Landmark, Tree }
+
+    /// <summary>
+    /// Controls the macro-level shape of the city's main arterial road network.
+    /// </summary>
+    public enum MainRoadLayout
+    {
+        Auto,
+        Crossroads,
+        Winding,
+        RingRoad,
+        CentralPlaza,
+        StaggeredGrid
+    }
 
     [Header("Map Dimensions (Must be multiples of 4)")]
     [FormerlySerializedAs("cityWidth")] public int mapWidth = 64;
@@ -51,6 +65,49 @@ public class ProceduralCityGenerator : MonoBehaviour
     public StructureData sideRoadChunk; //1x1 chunk that connects the main roads to placed structures.
     [Tooltip("4x4 chunk used where roads cross rivers.")]
     public StructureData bridgeChunk;
+    [Tooltip("Optional 4x4 or 1x1 paved chunk for central plazas and market squares. Falls back to roadChunk if null.")]
+    public StructureData plazaChunk;
+    [Tooltip("Optional centerpiece structure placed in the middle of a central plaza (e.g. fountain or monument).")]
+    public StructureData landmarkChunk;
+    [Tooltip("Optional 1x1 structure chunk for defensive street barricades.")]
+    public StructureData barricadeChunk;
+    [Tooltip("Optional DestructibleObject prefab spawned at barricade positions for combat interaction.")]
+    public DestructibleObject destructibleBarricadePrefab;
+    [Tooltip("Optional tree/park StructureData variants scattered in open pockets.")]
+    public List<StructureData> treeChunks = new List<StructureData>();
+    [Tooltip("Optional single tree/park StructureData fallback when treeChunks is empty.")]
+    public StructureData treeChunk;
+
+    [Header("Road & Alleyway Generation")]
+    [Tooltip("Shape of the main 4x4 arterial road network. Auto chooses based on city development level.")]
+    public MainRoadLayout mainRoadLayout = MainRoadLayout.Auto;
+    [Tooltip("Maximum lateral macro-cell deviation for Winding roads.")]
+    [Range(1, 4)] public int windingDeviation = 2;
+    [Tooltip("Generates 1x1 side roads connecting buildings to the main road network.")]
+    public bool enableSideRoads = true;
+    [Tooltip("Connects dead-end side roads and threads 1-tile alleyways between buildings.")]
+    public bool enableAlleyways = true;
+    [Tooltip("Maximum BFS search length for an alleyway connection.")]
+    [Range(4, 32)] public int maxAlleyLength = 16;
+
+    [Header("City Tactical Features")]
+    [Tooltip("Carves a paved plaza/market square at the city center or road hub.")]
+    public bool enablePlazas = true;
+    [Tooltip("Places destructible barricades at strategic alleyway/side-road chokepoints in fortified cities.")]
+    public bool enableBarricades = true;
+    [Range(0, 12)] public int maxBarricades = 5;
+    [Tooltip("Scatters trees in open pockets inside/around the city for line-of-sight breaks.")]
+    public bool enableCityTrees = true;
+    [Range(0, 24)] public int maxCityTrees = 10;
+
+    [Header("Forests")]
+    [Tooltip("Generates clustered forests outside the city at a minimum distance from the walls/bounds.")]
+    public bool enableForests = true;
+    [Min(2)] public int minForestDistanceFromCity = 10;
+    [Min(4)] public int maxForestDistanceFromCity = 64;
+    [Range(1, 20)] public int forestClusterCount = 6;
+    [Range(3, 50)] public int treesPerForestCluster = 18;
+    [Range(3, 24)] public int forestClusterRadius = 11;
 
     [Tooltip("How many tiles to skip between wall tower placements. Values are snapped to the 4x4 grid.")]
     [Min(4)] public int towerSpacing = 16;
@@ -59,6 +116,11 @@ public class ProceduralCityGenerator : MonoBehaviour
     public bool enableIncrementalTowers = true;
 
     [Header("Wall Outcroppings")]
+    public bool roundedWalls = true;
+    [Tooltip("0 = rectangular, 1 = full oval/circle. ~0.75 gives an organic medieval perimeter.")]
+    [Range(0f, 1f)] public float wallRoundness = 0.78f;
+    [Tooltip("Subtle radial Perlin wobble along the curved wall between gates.")]
+    [Range(0f, 4f)] public float wallOrganicWobble = 2.0f;
     public bool enableOutcroppings = true;
     [Tooltip("How many outcroppings to attempt to place across all walls.")]
     [Range(0, 10)] public int numOutcroppings = 8;
@@ -75,6 +137,8 @@ public class ProceduralCityGenerator : MonoBehaviour
     [Tooltip("How many times to attempt placing a building before giving up.")]
     public int placementAttemptsPerBuilding = 50;
     public int totalBuildingsToSpawn = 30;
+    [Tooltip("Minimum 1-tile gap between buildings so alleyways can thread between them.")]
+    [Range(0, 2)] public int minBuildingSpacing = 1;
 
     private StructurePlacer placer;
     private CellType[,] cityGrid;
@@ -85,11 +149,20 @@ public class ProceduralCityGenerator : MonoBehaviour
     private int activeCityMaxX;
     private int activeCityMinY;
     private int activeCityMaxY;
+    private readonly List<RectInt> placedBuildings = new List<RectInt>();
+    private readonly List<Vector2Int> barricadePositions = new List<Vector2Int>();
+    private readonly List<DestructibleObject> spawnedBarricades = new List<DestructibleObject>();
+    private MainRoadLayout resolvedRoadLayout;
+    private float wallNoiseSeedX;
+    private float wallNoiseSeedY;
 
     public bool HasCityOrigin => hasCityOrigin;
     public Vector2Int DetectedCityOriginMacro => detectedCityOriginMacro;
     public CellType[,] CityGrid => cityGrid;
     public RectInt ActiveCityBounds => new RectInt(activeCityMinX, activeCityMinY, activeCityMaxX - activeCityMinX, activeCityMaxY - activeCityMinY);
+    public MainRoadLayout ResolvedRoadLayout => resolvedRoadLayout;
+    public IReadOnlyList<RectInt> PlacedBuildings => placedBuildings;
+    public IReadOnlyList<Vector2Int> BarricadePositions => barricadePositions;
 
     [SerializeField] private MapSeedObject testSeed;
 
@@ -99,7 +172,10 @@ public class ProceduralCityGenerator : MonoBehaviour
         if (bMessenger != null)
         {
             //if there is a battle map messenger at all
-            StartCoroutine(Fader.i.FadeImage(1f, false, Color.black));
+            if (Fader.i != null)
+            {
+                StartCoroutine(Fader.i.FadeImage(1f, false, Color.black));
+            }
             GenerateCity(bMessenger.seedData);
         }
     }
@@ -109,6 +185,7 @@ public class ProceduralCityGenerator : MonoBehaviour
     {
         public StructureData data;
         public Vector3Int position;
+        public bool clearWalkableLayer;
     }
     private List<PlacementJob> placementQueue = new List<PlacementJob>();
 
@@ -131,6 +208,11 @@ public class ProceduralCityGenerator : MonoBehaviour
         // Initialize empty grid
         cityGrid = new CellType[mapWidth, mapLength];
         placementQueue.Clear();
+        placedBuildings.Clear();
+        barricadePositions.Clear();
+        ClearSpawnedBarricades();
+        wallNoiseSeedX = Random.Range(0f, 1000f);
+        wallNoiseSeedY = Random.Range(0f, 1000f);
 
         // Clear existing tilemaps before generating
         if (placer != null && placer.targetTilemaps != null)
@@ -144,15 +226,19 @@ public class ProceduralCityGenerator : MonoBehaviour
         // Terrain must claim water and detect any city origin before walls, roads, and buildings are generated.
         GenerateTerrain(seedData);
 
-        if (hasCityOrigin || forceCityWithoutOrigin)
+        if (hasCityOrigin || forceCityWithoutOrigin || (seedData != null && seedData.isSiegeBattle))
         {
             ComputeActiveCityBounds(seedData);
 
             // Generate Layout Math
             if (ShouldBuildWalls(seedData)) GenerateWallsAndGates();
 
-            GenerateMainRoads();
+            GenerateMainRoads(seedData);
             GenerateBuildings(seedData);
+            if (enableSideRoads) GenerateSmallRoads(placedBuildings);
+            if (enableBarricades && ShouldBuildWalls(seedData)) GenerateBarricades();
+            if (enableCityTrees) GenerateCityTrees();
+            if (enableForests) GenerateForests();
         }
         else
         {
@@ -160,15 +246,24 @@ public class ProceduralCityGenerator : MonoBehaviour
             activeCityMaxX = 0;
             activeCityMinY = 0;
             activeCityMaxY = 0;
+            if (enableForests) GenerateForests();
         }
 
-        // Execute Placements visually
+        // Execute Placements visually in batched Tilemap.SetTiles calls
         if (placer != null && placer.targetTilemaps != null && placer.targetTilemaps.Count > 0)
         {
+            placer.BeginBatch();
             foreach (PlacementJob job in placementQueue)
             {
-                placer.PlaceStructure(job.data, job.position);
+                placer.PlaceStructure(job.data, job.position, job.clearWalkableLayer);
             }
+            placer.EndBatch();
+        }
+
+        SpawnBarricadeObjects();
+        if (MapManager.i != null && MapManager.i.map != null && MapManager.i.map.Count > 0)
+        {
+            ApplyTacticalTileData(MapManager.i);
         }
 
         Debug.Log($"Map generated with {placementQueue.Count} total structures (hasCityOrigin={hasCityOrigin}).");
@@ -296,7 +391,8 @@ public class ProceduralCityGenerator : MonoBehaviour
                         placementQueue.Add(new PlacementJob
                         {
                             data = terrainChunk,
-                            position = new Vector3Int(x, y, 0)
+                            position = new Vector3Int(x, y, 0),
+                            clearWalkableLayer = true
                         });
                     }
                 }
@@ -308,7 +404,8 @@ public class ProceduralCityGenerator : MonoBehaviour
                         placementQueue.Add(new PlacementJob
                         {
                             data = terrainChunk,
-                            position = new Vector3Int(x, y, 0)
+                            position = new Vector3Int(x, y, 0),
+                            clearWalkableLayer = false
                         });
                     }
                 }
@@ -317,7 +414,8 @@ public class ProceduralCityGenerator : MonoBehaviour
                     placementQueue.Add(new PlacementJob
                     {
                         data = terrainChunk,
-                        position = new Vector3Int(x, y, 0)
+                        position = new Vector3Int(x, y, 0),
+                        clearWalkableLayer = terrainType == 5
                     });
                 }
             }
@@ -513,10 +611,12 @@ public class ProceduralCityGenerator : MonoBehaviour
 
         int targetWidth;
         int targetHeight;
-        if (seedData != null && seedData.city != null)
+        int mapScale = Mathf.Max(1, mapWidth / 64);
+        if (seedData != null && seedData.HasCityData)
         {
-            // Scale footprint from developmentLevel: 0=16, 1=20, 2=24, 3=28, 4=32, 5=36
-            int scaledSize = 16 + Mathf.Clamp(seedData.city.DevelopmentLevel, 0, 5) * 4;
+            // Scale footprint from developmentLevel: 0=16, 1=20, 2=24, 3=28, 4=32, 5=36 (scaled by map size)
+            int baseSize = 16 + Mathf.Clamp(seedData.CityDevelopmentLevel, 0, 5) * 4;
+            int scaledSize = baseSize * mapScale;
             targetWidth = Mathf.Clamp(scaledSize, 12, maximumX);
             targetHeight = Mathf.Clamp(scaledSize, 12, maximumY);
         }
@@ -524,6 +624,8 @@ public class ProceduralCityGenerator : MonoBehaviour
         {
             int rawWidth = Mathf.Max(12, cityMaxX - cityMinX);
             int rawHeight = Mathf.Max(12, cityMaxY - cityMinY);
+            if (rawWidth < 16 * mapScale) rawWidth = 24 * mapScale;
+            if (rawHeight < 16 * mapScale) rawHeight = 24 * mapScale;
             targetWidth = Mathf.Clamp(rawWidth - (rawWidth % 4), 12, maximumX);
             targetHeight = Mathf.Clamp(rawHeight - (rawHeight % 4), 12, maximumY);
         }
@@ -560,9 +662,9 @@ public class ProceduralCityGenerator : MonoBehaviour
     private bool ShouldBuildWalls(BattleMapSeedData seedData)
     {
         if (!walledCity) return false;
-        if (seedData != null && seedData.city != null)
+        if (seedData != null && seedData.HasCityData)
         {
-            return seedData.city.DevelopmentLevel >= 2;
+            return seedData.CityDevelopmentLevel >= 2;
         }
         return true;
     }
@@ -588,6 +690,12 @@ public class ProceduralCityGenerator : MonoBehaviour
         int midX = ((minMacroX + maxMacroX) / 2) * 4;
         int midY = ((minMacroY + maxMacroY) / 2) * 4;
 
+        if (roundedWalls && (maxX - minX) >= 16 && (maxY - minY) >= 16)
+        {
+            GenerateRoundedWallsAndGates(minX, maxX, minY, maxY, midX, midY);
+            return;
+        }
+
         //Generate the Offset Arrays for the dynamic bastions/outcroppings
         int[] topOffsets = new int[maxX - minX + 1];
         int[] bottomOffsets = new int[maxX - minX + 1];
@@ -599,8 +707,12 @@ public class ProceduralCityGenerator : MonoBehaviour
             for (int i = 0; i < numOutcroppings; i++)
             {
                 int side = Random.Range(0, 4); // 0=Bottom, 1=Top, 2=Left, 3=Right
+                int availableMargin = side == 0 ? minY : side == 1 ? (mapLength - 1 - maxY) : side == 2 ? minX : (mapWidth - 1 - maxX);
+                if (availableMargin < minOutcroppingDepth) continue;
+
+                int clampedMaxDepth = Mathf.Min(maxOutcroppingDepth, availableMargin);
                 int length = Random.Range(minOutcroppingLength, maxOutcroppingLength + 1);
-                int depth = Random.Range(minOutcroppingDepth, maxOutcroppingDepth + 1);
+                int depth = Random.Range(minOutcroppingDepth, clampedMaxDepth + 1);
 
                 int arrayLen = (side == 0 || side == 1) ? bottomOffsets.Length : leftOffsets.Length;
 
@@ -640,17 +752,17 @@ public class ProceduralCityGenerator : MonoBehaviour
             {
                 // Stepped outward (down)
                 for (int stepY = prevY_Bottom - 1; stepY >= currentY; stepY--)
-                    if (cityGrid[x - 1, stepY] != CellType.River) MarkGridAndQueue(x - 1, stepY, 1, 1, CellType.Wall, wallChunk);
+                    TryPlaceWallSegment(x - 1, stepY);
             }
             else if (currentY > prevY_Bottom)
             {
                 // Stepped inward (up)
                 for (int stepY = prevY_Bottom; stepY < currentY; stepY++)
-                    if (cityGrid[x, stepY] != CellType.River) MarkGridAndQueue(x, stepY, 1, 1, CellType.Wall, wallChunk);
+                    TryPlaceWallSegment(x, stepY);
             }
 
             // Draw horizontal wall segment
-            if (cityGrid[x, currentY] != CellType.River) MarkGridAndQueue(x, currentY, 1, 1, CellType.Wall, wallChunk);
+            TryPlaceWallSegment(x, currentY);
             prevY_Bottom = currentY;
         }
 
@@ -670,15 +782,15 @@ public class ProceduralCityGenerator : MonoBehaviour
             if (currentY > prevY_Top)
             {
                 for (int stepY = prevY_Top + 1; stepY <= currentY; stepY++)
-                    if (cityGrid[x - 1, stepY] != CellType.River) MarkGridAndQueue(x - 1, stepY, 1, 1, CellType.Wall, wallChunk);
+                    TryPlaceWallSegment(x - 1, stepY);
             }
             else if (currentY < prevY_Top)
             {
                 for (int stepY = prevY_Top; stepY > currentY; stepY--)
-                    if (cityGrid[x, stepY] != CellType.River) MarkGridAndQueue(x, stepY, 1, 1, CellType.Wall, wallChunk);
+                    TryPlaceWallSegment(x, stepY);
             }
 
-            if (cityGrid[x, currentY] != CellType.River) MarkGridAndQueue(x, currentY, 1, 1, CellType.Wall, wallChunk);
+            TryPlaceWallSegment(x, currentY);
             prevY_Top = currentY;
         }
 
@@ -698,15 +810,15 @@ public class ProceduralCityGenerator : MonoBehaviour
             if (currentX < prevX_Left)
             {
                 for (int stepX = prevX_Left - 1; stepX >= currentX; stepX--)
-                    if (cityGrid[stepX, y - 1] != CellType.River) MarkGridAndQueue(stepX, y - 1, 1, 1, CellType.Wall, wallChunk);
+                    TryPlaceWallSegment(stepX, y - 1);
             }
             else if (currentX > prevX_Left)
             {
                 for (int stepX = prevX_Left; stepX < currentX; stepX++)
-                    if (cityGrid[stepX, y] != CellType.River) MarkGridAndQueue(stepX, y, 1, 1, CellType.Wall, wallChunk);
+                    TryPlaceWallSegment(stepX, y);
             }
 
-            if (cityGrid[currentX, y] != CellType.River) MarkGridAndQueue(currentX, y, 1, 1, CellType.Wall, wallChunk);
+            TryPlaceWallSegment(currentX, y);
             prevX_Left = currentX;
         }
 
@@ -726,19 +838,216 @@ public class ProceduralCityGenerator : MonoBehaviour
             if (currentX > prevX_Right)
             {
                 for (int stepX = prevX_Right + 1; stepX <= currentX; stepX++)
-                    if (cityGrid[stepX, y - 1] != CellType.River) MarkGridAndQueue(stepX, y - 1, 1, 1, CellType.Wall, wallChunk);
+                    TryPlaceWallSegment(stepX, y - 1);
             }
             else if (currentX < prevX_Right)
             {
                 for (int stepX = prevX_Right; stepX > currentX; stepX--)
-                    if (cityGrid[stepX, y] != CellType.River) MarkGridAndQueue(stepX, y, 1, 1, CellType.Wall, wallChunk);
+                    TryPlaceWallSegment(stepX, y);
             }
 
-            if (cityGrid[currentX, y] != CellType.River) MarkGridAndQueue(currentX, y, 1, 1, CellType.Wall, wallChunk);
+            TryPlaceWallSegment(currentX, y);
             prevX_Right = currentX;
         }
 
         GenerateWallTowers(minX, maxX, minY, maxY, midX, midY);
+    }
+
+    private void TryPlaceWallSegment(int x, int y)
+    {
+        if (!IsInBounds(x, y)) return;
+        if (cityGrid[x, y] != CellType.River)
+        {
+            MarkGridAndQueue(x, y, 1, 1, CellType.Wall, wallChunk);
+        }
+    }
+
+    private void GenerateRoundedWallsAndGates(int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        // Place the 4 cardinal gatehouses at the exact midpoints where main roads enter.
+        MarkGridAndQueue(midX, minY, 4, 4, CellType.Gate, gatehouseChunk);
+        MarkGridAndQueue(midX, maxY, 4, 4, CellType.Gate, gatehouseChunk);
+        StructureData sideGate = invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk;
+        MarkGridAndQueue(minX, midY, 4, 4, CellType.Gate, sideGate);
+        MarkGridAndQueue(maxX, midY, 4, 4, CellType.Gate, sideGate);
+
+        float centerX = (minX + maxX) * 0.5f + 1.5f;
+        float centerY = (minY + maxY) * 0.5f + 1.5f;
+        float radiusX = (maxX - minX) * 0.5f;
+        float radiusY = (maxY - minY) * 0.5f;
+
+        int perimeterSteps = Mathf.Max(360, ((maxX - minX) + (maxY - minY)) * 4);
+        Vector2Int? prevPoint = null;
+        List<Vector2Int> towerCandidates = new List<Vector2Int>();
+
+        for (int i = 0; i <= perimeterSteps; i++)
+        {
+            float theta = (i / (float)perimeterSteps) * Mathf.PI * 2f;
+            Vector2 dir = EvaluateRoundedWallPoint(theta, radiusX, radiusY);
+            int wx = Mathf.Clamp(Mathf.RoundToInt(centerX + dir.x), 0, mapWidth - 1);
+            int wy = Mathf.Clamp(Mathf.RoundToInt(centerY + dir.y), 0, mapLength - 1);
+            Vector2Int pt = new Vector2Int(wx, wy);
+
+            if (prevPoint.HasValue)
+            {
+                DrawConnectedWallLine(prevPoint.Value, pt, minX, maxX, minY, maxY, midX, midY);
+            }
+
+            if (!IsNearGatehouse(wx, wy, minX, maxX, minY, maxY, midX, midY, 4))
+            {
+                towerCandidates.Add(pt);
+            }
+
+            prevPoint = pt;
+        }
+
+        if (towerChunk != null && towerCandidates.Count > 0)
+        {
+            int spacing = Mathf.Max(8, towerSpacing);
+            List<Vector2Int> placedTowers = new List<Vector2Int>();
+            foreach (Vector2Int candidate in towerCandidates)
+            {
+                int tx = candidate.x - 1;
+                int ty = candidate.y - 1;
+                if (!IsInBounds(tx, ty) || !IsInBounds(tx + 3, ty + 3)) continue;
+
+                bool tooClose = false;
+                foreach (Vector2Int existing in placedTowers)
+                {
+                    if (Vector2Int.Distance(existing, candidate) < spacing)
+                    {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose) continue;
+
+                if (CanPlaceTowerOnRoundedWall(tx, ty))
+                {
+                    MarkGridAndQueue(tx, ty, 4, 4, CellType.Tower, towerChunk);
+                    placedTowers.Add(candidate);
+                }
+            }
+        }
+    }
+
+    private Vector2 EvaluateRoundedWallPoint(float theta, float radiusX, float radiusY)
+    {
+        float cos = Mathf.Cos(theta);
+        float sin = Mathf.Sin(theta);
+
+        // Superellipse exponent: p=2 is a pure ellipse, higher p approaches a rectangle.
+        float p = Mathf.Lerp(10f, 2.0f, wallRoundness);
+        float absCos = Mathf.Abs(cos);
+        float absSin = Mathf.Abs(sin);
+        float superDenom = Mathf.Pow(Mathf.Pow(absCos, p) + Mathf.Pow(absSin, p), 1f / p);
+        float rNorm = superDenom > 0.0001f ? 1f / superDenom : 1f;
+
+        // Smooth Perlin wobble that fades to 0 at the 4 cardinal gates (sin^2(2*theta) == 0 at 0, 90, 180, 270 deg).
+        float gateMask = Mathf.Sin(2f * theta);
+        gateMask *= gateMask;
+        float noise = Mathf.PerlinNoise(cos * 1.8f + wallNoiseSeedX, sin * 1.8f + wallNoiseSeedY) - 0.5f;
+        float wobble = noise * 2f * wallOrganicWobble * gateMask;
+
+        return new Vector2(
+            cos * (radiusX * rNorm + wobble),
+            sin * (radiusY * rNorm + wobble));
+    }
+
+    private void DrawConnectedWallLine(Vector2Int a, Vector2Int b, int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        int x = a.x;
+        int y = a.y;
+        int dx = Mathf.Abs(b.x - a.x);
+        int dy = Mathf.Abs(b.y - a.y);
+        int sx = a.x < b.x ? 1 : -1;
+        int sy = a.y < b.y ? 1 : -1;
+        int err = dx - dy;
+
+        while (true)
+        {
+            if (!IsNearGatehouse(x, y, minX, maxX, minY, maxY, midX, midY, 0))
+            {
+                TryPlaceWallSegment(x, y);
+            }
+
+            if (x == b.x && y == b.y) break;
+            int e2 = 2 * err;
+            if (e2 > -dy)
+            {
+                err -= dy;
+                x += sx;
+                // Add orthogonal step to prevent diagonal gaps in the wall
+                if (!IsNearGatehouse(x, y - (e2 < dx ? 0 : 0), minX, maxX, minY, maxY, midX, midY, 0))
+                {
+                    TryPlaceWallSegment(x, y);
+                }
+            }
+            if (e2 < dx)
+            {
+                err += dx;
+                y += sy;
+            }
+        }
+    }
+
+    private bool IsNearGatehouse(int x, int y, int minX, int maxX, int minY, int maxY, int midX, int midY, int pad)
+    {
+        bool south = x >= midX - pad && x < midX + 4 + pad && y >= minY - pad && y < minY + 4 + pad;
+        bool north = x >= midX - pad && x < midX + 4 + pad && y >= maxY - pad && y < maxY + 4 + pad;
+        bool west = x >= minX - pad && x < minX + 4 + pad && y >= midY - pad && y < midY + 4 + pad;
+        bool east = x >= maxX - pad && x < maxX + 4 + pad && y >= midY - pad && y < midY + 4 + pad;
+        return south || north || west || east;
+    }
+
+    private bool CanPlaceTowerOnRoundedWall(int startX, int startY)
+    {
+        for (int x = startX; x < startX + 4; x++)
+        {
+            for (int y = startY; y < startY + 4; y++)
+            {
+                if (!IsInBounds(x, y)) return false;
+                CellType c = cityGrid[x, y];
+                if (c == CellType.River || c == CellType.Gate || c == CellType.Road || c == CellType.Building || c == CellType.Tower)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private bool IsInsideCityPerimeter(int x, int y, float inset = 0f)
+    {
+        GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
+        if (!roundedWalls || (maxX - minX) < 16 || (maxY - minY) < 16)
+        {
+            return x >= minX + inset && x <= maxX - inset && y >= minY + inset && y <= maxY - inset;
+        }
+
+        float centerX = (minX + maxX) * 0.5f + 1.5f;
+        float centerY = (minY + maxY) * 0.5f + 1.5f;
+        float dx = x - centerX;
+        float dy = y - centerY;
+        float theta = Mathf.Atan2(dy, dx);
+        float radiusX = Mathf.Max(2f, (maxX - minX) * 0.5f - inset);
+        float radiusY = Mathf.Max(2f, (maxY - minY) * 0.5f - inset);
+        Vector2 boundary = EvaluateRoundedWallPoint(theta, radiusX, radiusY);
+
+        return (dx * dx + dy * dy) <= (boundary.x * boundary.x + boundary.y * boundary.y);
+    }
+
+    private bool IsAreaInsideCityPerimeter(int startX, int startY, int width, int height, float inset = 2f)
+    {
+        return IsInsideCityPerimeter(startX, startY, inset) &&
+               IsInsideCityPerimeter(startX + width - 1, startY, inset) &&
+               IsInsideCityPerimeter(startX, startY + height - 1, inset) &&
+               IsInsideCityPerimeter(startX + width - 1, startY + height - 1, inset);
+    }
+
+    private bool IsInBounds(int x, int y)
+    {
+        return x >= 0 && y >= 0 && x < mapWidth && y < mapLength;
     }
 
     private void GenerateWallTowers(int minX, int maxX, int minY, int maxY, int midX, int midY)
@@ -791,59 +1100,293 @@ public class ProceduralCityGenerator : MonoBehaviour
         MarkGridAndQueue(startX, startY, 4, 4, CellType.Tower, towerChunk);
     }
 
-    private void GenerateMainRoads()
+    private void GenerateMainRoads(BattleMapSeedData seedData)
     {
         GetCityBounds(out int cityMin, out int cityMax, out int cityBottom, out int cityTop);
-        int midX = ((cityMin / 4 + cityMax / 4) / 2) * 4;
-        int midY = ((cityBottom / 4 + cityTop / 4) / 2) * 4;
+        int midMacroX = (cityMin / 4 + cityMax / 4) / 2;
+        int midMacroY = (cityBottom / 4 + cityTop / 4) / 2;
         int macroWidth = Mathf.CeilToInt(mapWidth / 4f);
         int macroHeight = Mathf.CeilToInt(mapLength / 4f);
         bool[,] roadCells = new bool[macroWidth, macroHeight];
+        bool[,] plazaCells = new bool[macroWidth, macroHeight];
 
         // Roads start just inside the gates
-        int minX = cityMin + 4;
-        int maxX = cityMax - 4;
-        int minY = cityBottom + 4;
-        int maxY = cityTop - 4;
+        int minMacroX = (cityMin + 4) / 4;
+        int maxMacroX = (cityMax - 4) / 4;
+        int minMacroY = (cityBottom + 4) / 4;
+        int maxMacroY = (cityTop - 4) / 4;
 
-        // First calculate the complete road network so every cell can see its neighbors.
-        for (int y = minY; y <= maxY; y += 4)
+        resolvedRoadLayout = ResolveMainRoadLayout(seedData);
+
+        switch (resolvedRoadLayout)
         {
-            if (cityGrid[midX, y] == CellType.River || cityGrid[midX, y] == CellType.Empty)
-                roadCells[midX / 4, y / 4] = true;
+            case MainRoadLayout.Winding:
+                BuildWindingRoads(roadCells, minMacroX, maxMacroX, minMacroY, maxMacroY, midMacroX, midMacroY);
+                break;
+            case MainRoadLayout.RingRoad:
+                BuildRingRoads(roadCells, minMacroX, maxMacroX, minMacroY, maxMacroY, midMacroX, midMacroY);
+                break;
+            case MainRoadLayout.CentralPlaza:
+                BuildCentralPlazaRoads(roadCells, plazaCells, minMacroX, maxMacroX, minMacroY, maxMacroY, midMacroX, midMacroY);
+                break;
+            case MainRoadLayout.StaggeredGrid:
+                BuildStaggeredGridRoads(roadCells, minMacroX, maxMacroX, minMacroY, maxMacroY, midMacroX, midMacroY);
+                break;
+            case MainRoadLayout.Crossroads:
+            default:
+                BuildCrossroads(roadCells, minMacroX, maxMacroX, minMacroY, maxMacroY, midMacroX, midMacroY);
+                break;
         }
 
-        for (int x = minX; x <= maxX; x += 4)
+        if (enablePlazas && resolvedRoadLayout != MainRoadLayout.CentralPlaza)
         {
-            if (cityGrid[x, midY] == CellType.River || cityGrid[x, midY] == CellType.Empty)
-                roadCells[x / 4, midY / 4] = true;
+            TryMarkMacroCell(plazaCells, midMacroX, midMacroY);
         }
 
         for (int macroX = 0; macroX < macroWidth; macroX++)
         {
             for (int macroY = 0; macroY < macroHeight; macroY++)
             {
-                if (!roadCells[macroX, macroY]) continue;
+                if (!roadCells[macroX, macroY] && !plazaCells[macroX, macroY]) continue;
 
-                int roadMask = GetRoadNeighborMask(roadCells, macroX, macroY);
                 int tileX = macroX * 4;
                 int tileY = macroY * 4;
-                StructureData roadData = cityGrid[tileX, tileY] == CellType.River
-                    ? bridgeChunk
-                    : GetRoadChunkForMask(roadMask);
+                int roadMask = GetRoadNeighborMask(roadCells, plazaCells, macroX, macroY);
+                bool isRiver = cityGrid[tileX, tileY] == CellType.River;
 
-                MarkGridAndQueue(tileX, tileY, 4, 4, CellType.Road, roadData);
+                if (plazaCells[macroX, macroY] && !isRiver)
+                {
+                    StructureData plazaData = plazaChunk != null ? plazaChunk : GetRoadChunkForMask(roadMask);
+                    MarkGridAndQueue(tileX, tileY, 4, 4, CellType.Plaza, plazaData);
+                }
+                else
+                {
+                    StructureData roadData = isRiver ? bridgeChunk : GetRoadChunkForMask(roadMask);
+                    MarkGridAndQueue(tileX, tileY, 4, 4, CellType.Road, roadData);
+                }
             }
+        }
+
+        if (enablePlazas && landmarkChunk != null)
+        {
+            TryPlaceCentralLandmark(midMacroX * 4, midMacroY * 4);
         }
     }
 
-    private int GetRoadNeighborMask(bool[,] roadCells, int macroX, int macroY)
+    private MainRoadLayout ResolveMainRoadLayout(BattleMapSeedData seedData)
+    {
+        if (mainRoadLayout != MainRoadLayout.Auto)
+        {
+            return mainRoadLayout;
+        }
+
+        int devLevel = seedData != null && seedData.HasCityData ? seedData.CityDevelopmentLevel : 3;
+        if (devLevel <= 1)
+        {
+            return Random.value < 0.5f ? MainRoadLayout.Crossroads : MainRoadLayout.Winding;
+        }
+        if (devLevel <= 3)
+        {
+            MainRoadLayout[] options = { MainRoadLayout.Winding, MainRoadLayout.CentralPlaza, MainRoadLayout.StaggeredGrid };
+            return options[Random.Range(0, options.Length)];
+        }
+
+        MainRoadLayout[] cityOptions = { MainRoadLayout.RingRoad, MainRoadLayout.CentralPlaza, MainRoadLayout.StaggeredGrid, MainRoadLayout.Winding };
+        return cityOptions[Random.Range(0, cityOptions.Length)];
+    }
+
+    private void BuildCrossroads(bool[,] roadCells, int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        CarveMacroLine(roadCells, midX, minY, midX, maxY);
+        CarveMacroLine(roadCells, minX, midY, maxX, midY);
+    }
+
+    private void BuildWindingRoads(bool[,] roadCells, int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        int hubX = Mathf.Clamp(midX + Random.Range(-1, 2), minX + 1, maxX - 1);
+        int hubY = Mathf.Clamp(midY + Random.Range(-1, 2), minY + 1, maxY - 1);
+        if (maxX - minX < 2) hubX = midX;
+        if (maxY - minY < 2) hubY = midY;
+
+        CarveWindingMacroPath(roadCells, new Vector2Int(midX, minY), new Vector2Int(hubX, hubY), true, minX, maxX, minY, maxY);
+        CarveWindingMacroPath(roadCells, new Vector2Int(hubX, hubY), new Vector2Int(midX, maxY), true, minX, maxX, minY, maxY);
+        CarveWindingMacroPath(roadCells, new Vector2Int(minX, midY), new Vector2Int(hubX, hubY), false, minX, maxX, minY, maxY);
+        CarveWindingMacroPath(roadCells, new Vector2Int(hubX, hubY), new Vector2Int(maxX, midY), false, minX, maxX, minY, maxY);
+    }
+
+    private void BuildRingRoads(bool[,] roadCells, int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        int ringMinX = (maxX - minX >= 4) ? minX + 1 : minX;
+        int ringMaxX = (maxX - minX >= 4) ? maxX - 1 : maxX;
+        int ringMinY = (maxY - minY >= 4) ? minY + 1 : minY;
+        int ringMaxY = (maxY - minY >= 4) ? maxY - 1 : maxY;
+
+        // Outer-inner ring boulevard
+        CarveMacroLine(roadCells, ringMinX, ringMinY, ringMaxX, ringMinY);
+        CarveMacroLine(roadCells, ringMinX, ringMaxY, ringMaxX, ringMaxY);
+        CarveMacroLine(roadCells, ringMinX, ringMinY, ringMinX, ringMaxY);
+        CarveMacroLine(roadCells, ringMaxX, ringMinY, ringMaxX, ringMaxY);
+
+        // Connect all 4 gates to the ring and add central cross-spokes
+        CarveMacroLine(roadCells, midX, minY, midX, maxY);
+        CarveMacroLine(roadCells, minX, midY, maxX, midY);
+    }
+
+    private void BuildCentralPlazaRoads(bool[,] roadCells, bool[,] plazaCells, int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        int plazaHalf = (maxX - minX >= 5 && maxY - minY >= 5) ? 1 : 0;
+        for (int px = midX - plazaHalf; px <= midX + (plazaHalf == 0 ? 0 : 1); px++)
+        {
+            for (int py = midY - plazaHalf; py <= midY + (plazaHalf == 0 ? 0 : 1); py++)
+            {
+                if (px >= minX && px <= maxX && py >= minY && py <= maxY)
+                {
+                    TryMarkMacroCell(plazaCells, px, py);
+                }
+            }
+        }
+
+        CarveMacroLine(roadCells, midX, minY, midX, maxY);
+        CarveMacroLine(roadCells, minX, midY, maxX, midY);
+    }
+
+    private void BuildStaggeredGridRoads(bool[,] roadCells, int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        // Primary gate-connected avenues with an offset central jog
+        int offsetX = (maxX - minX >= 4) ? (Random.value < 0.5f ? -1 : 1) : 0;
+        int offsetY = (maxY - minY >= 4) ? (Random.value < 0.5f ? -1 : 1) : 0;
+
+        int ave1X = Mathf.Clamp(midX + offsetX, minX + 1, maxX - 1);
+        int ave2X = Mathf.Clamp(midX - offsetX, minX + 1, maxX - 1);
+        int ave1Y = Mathf.Clamp(midY + offsetY, minY + 1, maxY - 1);
+        int ave2Y = Mathf.Clamp(midY - offsetY, minY + 1, maxY - 1);
+
+        // Connect gates to the staggered avenues
+        CarveMacroLine(roadCells, midX, minY, midX, ave1Y);
+        CarveMacroLine(roadCells, midX, ave1Y, ave1X, ave1Y);
+        CarveMacroLine(roadCells, ave1X, minY + 1, ave1X, maxY - 1);
+        CarveMacroLine(roadCells, ave2X, minY + 1, ave2X, maxY - 1);
+        CarveMacroLine(roadCells, midX, ave2Y, midX, maxY);
+
+        CarveMacroLine(roadCells, minX, midY, ave1X, midY);
+        CarveMacroLine(roadCells, minX + 1, ave1Y, maxX - 1, ave1Y);
+        CarveMacroLine(roadCells, minX + 1, ave2Y, maxX - 1, ave2Y);
+        CarveMacroLine(roadCells, ave2X, midY, maxX, midY);
+    }
+
+    private void CarveMacroLine(bool[,] roadCells, int x0, int y0, int x1, int y1)
+    {
+        int stepX = x0 == x1 ? 0 : (x1 > x0 ? 1 : -1);
+        int stepY = y0 == y1 ? 0 : (y1 > y0 ? 1 : -1);
+        int x = x0;
+        int y = y0;
+
+        TryMarkMacroCell(roadCells, x, y);
+        while (x != x1 || y != y1)
+        {
+            if (x != x1) x += stepX;
+            else if (y != y1) y += stepY;
+            TryMarkMacroCell(roadCells, x, y);
+        }
+    }
+
+    private void CarveWindingMacroPath(bool[,] roadCells, Vector2Int start, Vector2Int end, bool verticalPrimary, int minX, int maxX, int minY, int maxY)
+    {
+        Vector2Int current = start;
+        TryMarkMacroCell(roadCells, current.x, current.y);
+
+        int safety = 0;
+        int lateralOffset = 0;
+        while (current != end && safety < 64)
+        {
+            safety++;
+            int dx = end.x - current.x;
+            int dy = end.y - current.y;
+
+            bool stepPrimary = Random.value < 0.7f;
+            if (verticalPrimary)
+            {
+                if (dy != 0 && (stepPrimary || dx == 0))
+                {
+                    current.y += dy > 0 ? 1 : -1;
+                    if (Random.value < 0.45f && Mathf.Abs(lateralOffset) < windingDeviation)
+                    {
+                        int jog = Random.value < 0.5f ? -1 : 1;
+                        int candidateX = Mathf.Clamp(current.x + jog, minX, maxX);
+                        if (candidateX != current.x)
+                        {
+                            TryMarkMacroCell(roadCells, current.x, current.y);
+                            current.x = candidateX;
+                            lateralOffset += jog;
+                        }
+                    }
+                }
+                else if (dx != 0)
+                {
+                    current.x += dx > 0 ? 1 : -1;
+                }
+            }
+            else
+            {
+                if (dx != 0 && (stepPrimary || dy == 0))
+                {
+                    current.x += dx > 0 ? 1 : -1;
+                    if (Random.value < 0.45f && Mathf.Abs(lateralOffset) < windingDeviation)
+                    {
+                        int jog = Random.value < 0.5f ? -1 : 1;
+                        int candidateY = Mathf.Clamp(current.y + jog, minY, maxY);
+                        if (candidateY != current.y)
+                        {
+                            TryMarkMacroCell(roadCells, current.x, current.y);
+                            current.y = candidateY;
+                            lateralOffset += jog;
+                        }
+                    }
+                }
+                else if (dy != 0)
+                {
+                    current.y += dy > 0 ? 1 : -1;
+                }
+            }
+
+            TryMarkMacroCell(roadCells, current.x, current.y);
+        }
+    }
+
+    private void TryMarkMacroCell(bool[,] grid, int macroX, int macroY)
+    {
+        if (macroX < 0 || macroY < 0 || macroX >= grid.GetLength(0) || macroY >= grid.GetLength(1)) return;
+        int tileX = macroX * 4;
+        int tileY = macroY * 4;
+        if (!IsInBounds(tileX, tileY)) return;
+
+        if (cityGrid[tileX, tileY] == CellType.River || cityGrid[tileX, tileY] == CellType.Empty)
+        {
+            if (roundedWalls && !IsInsideCityPerimeter(tileX + 2, tileY + 2, 0f)) return;
+            grid[macroX, macroY] = true;
+        }
+    }
+
+    private void TryPlaceCentralLandmark(int startX, int startY)
+    {
+        if (landmarkChunk == null) return;
+
+        int w = Mathf.Max(1, (int)landmarkChunk.footprint.x);
+        int h = Mathf.Max(1, (int)landmarkChunk.footprint.y);
+        int placeX = startX + Mathf.Max(0, (4 - w) / 2);
+        int placeY = startY + Mathf.Max(0, (4 - h) / 2);
+
+        if (!IsInBounds(placeX, placeY) || !IsInBounds(placeX + w - 1, placeY + h - 1)) return;
+        MarkGridAndQueue(placeX, placeY, w, h, CellType.Landmark, landmarkChunk);
+    }
+
+    private int GetRoadNeighborMask(bool[,] roadCells, bool[,] plazaCells, int macroX, int macroY)
     {
         int mask = 0;
-        if (macroX > 0 && roadCells[macroX - 1, macroY]) mask |= 1;
-        if (macroX + 1 < roadCells.GetLength(0) && roadCells[macroX + 1, macroY]) mask |= 2;
-        if (macroY > 0 && roadCells[macroX, macroY - 1]) mask |= 4;
-        if (macroY + 1 < roadCells.GetLength(1) && roadCells[macroX, macroY + 1]) mask |= 8;
+        if (macroX > 0 && (roadCells[macroX - 1, macroY] || plazaCells[macroX - 1, macroY])) mask |= 1;
+        if (macroX + 1 < roadCells.GetLength(0) && (roadCells[macroX + 1, macroY] || plazaCells[macroX + 1, macroY])) mask |= 2;
+        if (macroY > 0 && (roadCells[macroX, macroY - 1] || plazaCells[macroX, macroY - 1])) mask |= 4;
+        if (macroY + 1 < roadCells.GetLength(1) && (roadCells[macroX, macroY + 1] || plazaCells[macroX, macroY + 1])) mask |= 8;
         return mask;
     }
 
@@ -863,25 +1406,34 @@ public class ProceduralCityGenerator : MonoBehaviour
         GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
         int buildingsPlaced = 0;
 
-        // First place any specific buildings owned by the MapCity
-        if (seedData != null && seedData.city != null && seedData.city.buildings != null)
+        // First place any specific buildings owned by the MapCity (live or snapshot)
+        if (seedData != null)
         {
-            foreach (CityBuilding cityBuilding in seedData.city.buildings)
+            IReadOnlyList<StructureData> cityStructures = seedData.GetCityBuildingStructures();
+            if (cityStructures != null)
             {
-                if (cityBuilding != null && cityBuilding.BuildingData != null)
+                foreach (StructureData buildingData in cityStructures)
                 {
-                    if (TryPlaceBuilding(cityBuilding.BuildingData, minX, maxX, minY, maxY))
+                    if (buildingData != null)
                     {
-                        buildingsPlaced++;
+                        if (TryPlaceBuilding(buildingData, minX, maxX, minY, maxY, minBuildingSpacing) ||
+                            TryPlaceBuilding(buildingData, minX, maxX, minY, maxY, 0))
+                        {
+                            buildingsPlaced++;
+                        }
                     }
                 }
             }
         }
 
-        if (buildingPrefabs == null || buildingPrefabs.Count == 0) return;
+        if (buildingPrefabs == null) buildingPrefabs = new List<StructureData>();
 
         // Clean out any empty Inspector slots to prevent Null Reference Exceptions
         buildingPrefabs.RemoveAll(prefab => prefab == null);
+        if (buildingPrefabs.Count == 0)
+        {
+            LoadFallbackBuildingPrefabs();
+        }
         if (buildingPrefabs.Count == 0) return;
 
         // Sort buildings from largest footprint to smallest. 
@@ -893,12 +1445,36 @@ public class ProceduralCityGenerator : MonoBehaviour
             return areaB.CompareTo(areaA);
         });
 
-        for (int i = buildingsPlaced; i < totalBuildingsToSpawn; i++)
+        int spawnTarget = totalBuildingsToSpawn > 0
+            ? totalBuildingsToSpawn
+            : Mathf.Max(12, (maxX - minX) / 2);
+
+        for (int i = buildingsPlaced; i < spawnTarget; i++)
         {
             StructureData building = buildingPrefabs[Random.Range(0, buildingPrefabs.Count)];
-            if (TryPlaceBuilding(building, minX, maxX, minY, maxY))
+            if (TryPlaceBuilding(building, minX, maxX, minY, maxY, minBuildingSpacing))
             {
                 buildingsPlaced++;
+            }
+        }
+    }
+
+    private void LoadFallbackBuildingPrefabs()
+    {
+        string[] candidatePaths =
+        {
+            "StructureData/Academy_Test_Data",
+            "StructureData/PrefabBuilder_Data",
+            "StructureData/Fountain_Data",
+            "StructureData/testslab"
+        };
+
+        foreach (string path in candidatePaths)
+        {
+            StructureData asset = Resources.Load<StructureData>(path);
+            if (asset != null)
+            {
+                buildingPrefabs.Add(asset);
             }
         }
     }
@@ -906,12 +1482,12 @@ public class ProceduralCityGenerator : MonoBehaviour
     /// <summary>
     /// Attempts to place a single building StructureData within the active city bounds.
     /// </summary>
-    private bool TryPlaceBuilding(StructureData building, int minX, int maxX, int minY, int maxY)
+    private bool TryPlaceBuilding(StructureData building, int minX, int maxX, int minY, int maxY, int spacing)
     {
         if (building == null) return false;
 
-        int w = (int)building.footprint.x;
-        int h = (int)building.footprint.y;
+        int w = Mathf.Max(1, (int)building.footprint.x);
+        int h = Mathf.Max(1, (int)building.footprint.y);
         int innerMinX = minX + 4;
         int innerMaxX = maxX - 4 - w + 1;
         int innerMinY = minY + 4;
@@ -919,14 +1495,18 @@ public class ProceduralCityGenerator : MonoBehaviour
 
         if (innerMaxX <= innerMinX || innerMaxY <= innerMinY) return false;
 
-        for (int attempt = 0; attempt < placementAttemptsPerBuilding; attempt++)
+        int attempts = Mathf.Max(25, placementAttemptsPerBuilding);
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
             int x = Random.Range(innerMinX, innerMaxX);
             int y = Random.Range(innerMinY, innerMaxY);
 
-            if (CheckAreaEmpty(x, y, w, h))
+            if (CheckAreaEmpty(x, y, w, h) &&
+                HasBuildingSpacing(x, y, w, h, spacing) &&
+                IsAreaInsideCityPerimeter(x, y, w, h, 2f))
             {
                 MarkGridAndQueue(x, y, w, h, CellType.Building, building);
+                placedBuildings.Add(new RectInt(x, y, w, h));
                 return true;
             }
         }
@@ -934,14 +1514,519 @@ public class ProceduralCityGenerator : MonoBehaviour
         return false;
     }
 
+    private bool HasBuildingSpacing(int startX, int startY, int width, int height, int spacing)
+    {
+        if (spacing <= 0) return true;
+
+        int checkMinX = Mathf.Max(0, startX - spacing);
+        int checkMaxX = Mathf.Min(mapWidth - 1, startX + width - 1 + spacing);
+        int checkMinY = Mathf.Max(0, startY - spacing);
+        int checkMaxY = Mathf.Min(mapLength - 1, startY + height - 1 + spacing);
+
+        for (int x = checkMinX; x <= checkMaxX; x++)
+        {
+            for (int y = checkMinY; y <= checkMaxY; y++)
+            {
+                if (x >= startX && x < startX + width && y >= startY && y < startY + height) continue;
+                if (cityGrid[x, y] == CellType.Building) return false;
+            }
+        }
+        return true;
+    }
+
+    private static readonly Vector2Int[] CardinalDirs =
+    {
+        new Vector2Int(1, 0),
+        new Vector2Int(-1, 0),
+        new Vector2Int(0, 1),
+        new Vector2Int(0, -1)
+    };
+
     /// <summary>
-    /// Generates side roads that connect to main and lead to buildings. May also connect to another side path, creating alleyways.
+    /// Generates 1-tile side roads connecting buildings to main roads, then threads alleyways between buildings.
     /// </summary>
     private void GenerateSmallRoads(List<RectInt> buildings)
     {
-        if (sideRoadChunk == null) return;
+        if (sideRoadChunk == null || sideRoadChunk.footprint.x > 1 || sideRoadChunk.footprint.y > 1)
+        {
+            StructureData fallbackSideRoad = Resources.Load<StructureData>("StructureData/Infrastructure/SideRoad_Data");
+            if (fallbackSideRoad != null) sideRoadChunk = fallbackSideRoad;
+        }
+        if (sideRoadChunk == null || buildings == null || buildings.Count == 0) return;
 
-        //foreach(RectInt)
+        GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
+        int innerMinX = minX + 1;
+        int innerMaxX = maxX - 1;
+        int innerMinY = minY + 1;
+        int innerMaxY = maxY - 1;
+
+        List<Vector2Int> sideRoadCells = new List<Vector2Int>();
+
+        // 1. Connect each building to the nearest main road, plaza, or existing side road.
+        foreach (RectInt building in buildings)
+        {
+            List<Vector2Int> starts = CollectBuildingPerimeterCandidates(building, innerMinX, innerMaxX, innerMinY, innerMaxY);
+            if (starts.Count == 0) continue;
+
+            // If the building already touches a road, plaza, or side road, no new stem is needed.
+            bool alreadyConnected = false;
+            foreach (Vector2Int s in starts)
+            {
+                if (IsRoadNetworkCell(cityGrid[s.x, s.y]))
+                {
+                    alreadyConnected = true;
+                    break;
+                }
+            }
+            if (alreadyConnected) continue;
+
+            List<Vector2Int> path = FindSideRoadPath(starts, innerMinX, innerMaxX, innerMinY, innerMaxY, 40, null);
+            if (path != null)
+            {
+                CarveSideRoadPath(path, sideRoadCells);
+            }
+        }
+
+        if (!enableAlleyways) return;
+
+        // 2. Connect dead-end side road tips to other road/side-road segments to form between-building alleyways.
+        foreach (Vector2Int tip in new List<Vector2Int>(sideRoadCells))
+        {
+            if (cityGrid[tip.x, tip.y] != CellType.SideRoad) continue;
+            if (CountRoadNetworkNeighbors(tip.x, tip.y) > 1) continue;
+
+            List<Vector2Int> alleyPath = FindSideRoadPath(
+                new List<Vector2Int> { tip },
+                innerMinX, innerMaxX, innerMinY, innerMaxY,
+                maxAlleyLength,
+                candidate => Mathf.Abs(candidate.x - tip.x) + Mathf.Abs(candidate.y - tip.y) >= 3);
+
+            if (alleyPath != null)
+            {
+                CarveSideRoadPath(alleyPath, sideRoadCells);
+            }
+        }
+    }
+
+    private List<Vector2Int> CollectBuildingPerimeterCandidates(RectInt building, int minX, int maxX, int minY, int maxY)
+    {
+        List<Vector2Int> candidates = new List<Vector2Int>();
+        for (int x = building.xMin; x < building.xMax; x++)
+        {
+            TryAddPerimeterCandidate(x, building.yMin - 1, minX, maxX, minY, maxY, candidates);
+            TryAddPerimeterCandidate(x, building.yMax, minX, maxX, minY, maxY, candidates);
+        }
+        for (int y = building.yMin; y < building.yMax; y++)
+        {
+            TryAddPerimeterCandidate(building.xMin - 1, y, minX, maxX, minY, maxY, candidates);
+            TryAddPerimeterCandidate(building.xMax, y, minX, maxX, minY, maxY, candidates);
+        }
+        return candidates;
+    }
+
+    private void TryAddPerimeterCandidate(int x, int y, int minX, int maxX, int minY, int maxY, List<Vector2Int> candidates)
+    {
+        if (x < minX || x > maxX || y < minY || y > maxY) return;
+        CellType cell = cityGrid[x, y];
+        if (cell == CellType.Empty || IsRoadNetworkCell(cell))
+        {
+            if (!IsInsideCityPerimeter(x, y, 1f)) return;
+            candidates.Add(new Vector2Int(x, y));
+        }
+    }
+
+    private List<Vector2Int> FindSideRoadPath(
+        List<Vector2Int> starts,
+        int minX, int maxX, int minY, int maxY,
+        int maxSteps,
+        System.Predicate<Vector2Int> targetFilter)
+    {
+        Queue<Vector2Int> queue = new Queue<Vector2Int>();
+        Dictionary<Vector2Int, Vector2Int> cameFrom = new Dictionary<Vector2Int, Vector2Int>();
+        Dictionary<Vector2Int, int> depth = new Dictionary<Vector2Int, int>();
+
+        foreach (Vector2Int start in starts)
+        {
+            if (cameFrom.ContainsKey(start)) continue;
+            queue.Enqueue(start);
+            cameFrom[start] = start;
+            depth[start] = 0;
+        }
+
+        while (queue.Count > 0)
+        {
+            Vector2Int current = queue.Dequeue();
+            int currentDepth = depth[current];
+            if (currentDepth >= maxSteps) continue;
+
+            // Prioritize neighbors adjacent to buildings so alleys naturally hug building edges.
+            List<Vector2Int> neighbors = new List<Vector2Int>(4);
+            foreach (Vector2Int dir in CardinalDirs)
+            {
+                Vector2Int next = current + dir;
+                if (next.x < minX || next.x > maxX || next.y < minY || next.y > maxY) continue;
+                if (cameFrom.ContainsKey(next)) continue;
+
+                CellType nextType = cityGrid[next.x, next.y];
+                if (IsRoadNetworkCell(nextType))
+                {
+                    if (targetFilter == null || targetFilter(next))
+                    {
+                        return ReconstructPath(cameFrom, current, starts);
+                    }
+                    continue;
+                }
+
+                if (nextType == CellType.Empty)
+                {
+                    neighbors.Add(next);
+                }
+            }
+
+            neighbors.Sort((a, b) => CountAdjacentBuildings(b.x, b.y).CompareTo(CountAdjacentBuildings(a.x, a.y)));
+            foreach (Vector2Int next in neighbors)
+            {
+                cameFrom[next] = current;
+                depth[next] = currentDepth + 1;
+                queue.Enqueue(next);
+            }
+        }
+
+        return null;
+    }
+
+    private List<Vector2Int> ReconstructPath(Dictionary<Vector2Int, Vector2Int> cameFrom, Vector2Int end, List<Vector2Int> starts)
+    {
+        List<Vector2Int> path = new List<Vector2Int>();
+        HashSet<Vector2Int> startSet = new HashSet<Vector2Int>(starts);
+        Vector2Int current = end;
+        int safety = 0;
+
+        while (safety < 256)
+        {
+            safety++;
+            path.Add(current);
+            if (startSet.Contains(current)) break;
+            current = cameFrom[current];
+        }
+
+        path.Reverse();
+        return path;
+    }
+
+    private void CarveSideRoadPath(List<Vector2Int> path, List<Vector2Int> sideRoadCells)
+    {
+        foreach (Vector2Int cell in path)
+        {
+            if (cityGrid[cell.x, cell.y] == CellType.Empty)
+            {
+                MarkGridAndQueue(cell.x, cell.y, 1, 1, CellType.SideRoad, sideRoadChunk);
+                sideRoadCells.Add(cell);
+            }
+        }
+    }
+
+    private bool IsRoadNetworkCell(CellType type)
+    {
+        return type == CellType.Road || type == CellType.SideRoad || type == CellType.Plaza;
+    }
+
+    private int CountRoadNetworkNeighbors(int x, int y)
+    {
+        int count = 0;
+        foreach (Vector2Int dir in CardinalDirs)
+        {
+            int nx = x + dir.x;
+            int ny = y + dir.y;
+            if (IsInBounds(nx, ny) && IsRoadNetworkCell(cityGrid[nx, ny])) count++;
+        }
+        return count;
+    }
+
+    private int CountAdjacentBuildings(int x, int y)
+    {
+        int count = 0;
+        foreach (Vector2Int dir in CardinalDirs)
+        {
+            int nx = x + dir.x;
+            int ny = y + dir.y;
+            if (IsInBounds(nx, ny) && cityGrid[nx, ny] == CellType.Building) count++;
+        }
+        return count;
+    }
+
+    private bool IsFlankedByBuildings(int x, int y)
+    {
+        bool horizFlank = IsInBounds(x - 1, y) && IsInBounds(x + 1, y) &&
+            (cityGrid[x - 1, y] == CellType.Building || cityGrid[x - 1, y] == CellType.Wall) &&
+            (cityGrid[x + 1, y] == CellType.Building || cityGrid[x + 1, y] == CellType.Wall);
+        bool vertFlank = IsInBounds(x, y - 1) && IsInBounds(x, y + 1) &&
+            (cityGrid[x, y - 1] == CellType.Building || cityGrid[x, y - 1] == CellType.Wall) &&
+            (cityGrid[x, y + 1] == CellType.Building || cityGrid[x, y + 1] == CellType.Wall);
+        return horizFlank || vertFlank;
+    }
+
+    /// <summary>
+    /// Places destructible barricades at alleyway chokepoints in fortified cities.
+    /// </summary>
+    private void GenerateBarricades()
+    {
+        if (maxBarricades <= 0) return;
+
+        GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
+        List<Vector2Int> candidates = new List<Vector2Int>();
+
+        for (int x = minX + 2; x < maxX - 2; x++)
+        {
+            for (int y = minY + 2; y < maxY - 2; y++)
+            {
+                if (cityGrid[x, y] != CellType.SideRoad) continue;
+                if (!IsFlankedByBuildings(x, y)) continue;
+                candidates.Add(new Vector2Int(x, y));
+            }
+        }
+
+        for (int i = 0; i < candidates.Count && barricadePositions.Count < maxBarricades; i++)
+        {
+            int pick = Random.Range(i, candidates.Count);
+            Vector2Int chosen = candidates[pick];
+            candidates[pick] = candidates[i];
+
+            bool tooClose = false;
+            foreach (Vector2Int existing in barricadePositions)
+            {
+                if (Mathf.Abs(existing.x - chosen.x) + Mathf.Abs(existing.y - chosen.y) < 5)
+                {
+                    tooClose = true;
+                    break;
+                }
+            }
+            if (tooClose) continue;
+
+            if (barricadeChunk != null)
+            {
+                MarkGridAndQueue(chosen.x, chosen.y, 1, 1, CellType.Barricade, barricadeChunk);
+            }
+            else
+            {
+                cityGrid[chosen.x, chosen.y] = CellType.Barricade;
+            }
+            barricadePositions.Add(chosen);
+        }
+    }
+
+    private void SpawnBarricadeObjects()
+    {
+        if (destructibleBarricadePrefab == null || barricadePositions.Count == 0) return;
+        if (MapManager.i == null || MapManager.i.map == null || MapManager.i.map.Count == 0) return;
+
+        foreach (Vector2Int pos in barricadePositions)
+        {
+            DestructibleObject instance = Instantiate(destructibleBarricadePrefab, transform);
+            instance.InitializeAtTile(pos);
+            spawnedBarricades.Add(instance);
+        }
+    }
+
+    private void ClearSpawnedBarricades()
+    {
+        for (int i = spawnedBarricades.Count - 1; i >= 0; i--)
+        {
+            if (spawnedBarricades[i] != null)
+            {
+                if (Application.isPlaying) Destroy(spawnedBarricades[i].gameObject);
+                else DestroyImmediate(spawnedBarricades[i].gameObject);
+            }
+        }
+        spawnedBarricades.Clear();
+    }
+
+    private List<StructureData> GetAvailableTreeChunks()
+    {
+        List<StructureData> availableTrees = new List<StructureData>();
+        if (treeChunks != null)
+        {
+            foreach (StructureData candidate in treeChunks)
+            {
+                if (candidate != null) availableTrees.Add(candidate);
+            }
+        }
+        if (availableTrees.Count == 0 && treeChunk != null)
+        {
+            availableTrees.Add(treeChunk);
+        }
+        return availableTrees;
+    }
+
+    /// <summary>
+    /// Scatters trees in open pockets inside the city, keeping roads and gates clear.
+    /// </summary>
+    private void GenerateCityTrees()
+    {
+        if (maxCityTrees <= 0) return;
+
+        List<StructureData> availableTrees = GetAvailableTreeChunks();
+        if (availableTrees.Count == 0) return;
+
+        GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
+        int placed = 0;
+
+        for (int attempt = 0; attempt < maxCityTrees * 10 && placed < maxCityTrees; attempt++)
+        {
+            StructureData chosenTree = availableTrees[Random.Range(0, availableTrees.Count)];
+            int w = Mathf.Max(1, (int)chosenTree.footprint.x);
+            int h = Mathf.Max(1, (int)chosenTree.footprint.y);
+
+            int x = Random.Range(minX + 4, Mathf.Max(minX + 5, maxX - 4 - w));
+            int y = Random.Range(minY + 4, Mathf.Max(minY + 5, maxY - 4 - h));
+            if (!IsInBounds(x, y) || !IsInBounds(x + w - 1, y + h - 1)) continue;
+            if (!IsAreaInsideCityPerimeter(x, y, w, h, 2f)) continue;
+            if (!CheckAreaEmpty(x, y, w, h)) continue;
+
+            // Keep 1 tile clear of main roads and gates
+            if (CountRoadNetworkNeighbors(x, y) > 0) continue;
+
+            MarkGridAndQueue(x, y, w, h, CellType.Tree, chosenTree);
+            placed++;
+        }
+    }
+
+    /// <summary>
+    /// Generates clustered forest groves outside the city at a configurable distance from the city bounds.
+    /// </summary>
+    private void GenerateForests()
+    {
+        List<StructureData> availableTrees = GetAvailableTreeChunks();
+        if (availableTrees.Count == 0 || forestClusterCount <= 0 || treesPerForestCluster <= 0) return;
+
+        bool hasCity = hasCityOrigin || forceCityWithoutOrigin;
+        int minDist = Mathf.Max(1, minForestDistanceFromCity);
+        int maxDist = Mathf.Max(minDist + 4, maxForestDistanceFromCity);
+
+        for (int cluster = 0; cluster < forestClusterCount; cluster++)
+        {
+            Vector2Int? clusterCenter = FindForestClusterCenter(hasCity, minDist, maxDist);
+            if (!clusterCenter.HasValue) continue;
+
+            Vector2Int center = clusterCenter.Value;
+            int placedInCluster = 0;
+            int maxAttempts = treesPerForestCluster * 6;
+
+            for (int attempt = 0; attempt < maxAttempts && placedInCluster < treesPerForestCluster; attempt++)
+            {
+                StructureData chosenTree = availableTrees[Random.Range(0, availableTrees.Count)];
+                int w = Mathf.Max(1, (int)chosenTree.footprint.x);
+                int h = Mathf.Max(1, (int)chosenTree.footprint.y);
+
+                float angle = Random.Range(0f, Mathf.PI * 2f);
+                // Bias toward the grove center for denser cores and tapered edges
+                float dist = ((Random.value + Random.value) * 0.5f) * forestClusterRadius;
+                int x = Mathf.RoundToInt(center.x + Mathf.Cos(angle) * dist);
+                int y = Mathf.RoundToInt(center.y + Mathf.Sin(angle) * dist);
+
+                if (!IsInBounds(x, y) || !IsInBounds(x + w - 1, y + h - 1)) continue;
+                if (hasCity && DistanceToActiveCityBounds(x, y, w, h) < minDist) continue;
+                if (!CheckAreaEmpty(x, y, w, h)) continue;
+                if (CountRoadNetworkNeighbors(x, y) > 0) continue;
+
+                MarkGridAndQueue(x, y, w, h, CellType.Tree, chosenTree);
+                placedInCluster++;
+            }
+        }
+    }
+
+    private Vector2Int? FindForestClusterCenter(bool hasCity, int minDist, int maxDist)
+    {
+        for (int attempt = 0; attempt < 60; attempt++)
+        {
+            int x = Random.Range(4, Mathf.Max(5, mapWidth - 4));
+            int y = Random.Range(4, Mathf.Max(5, mapLength - 4));
+            if (!IsInBounds(x, y) || cityGrid[x, y] != CellType.Empty) continue;
+
+            if (hasCity)
+            {
+                int dist = DistanceToActiveCityBounds(x, y, 1, 1);
+                if (dist < minDist || dist > maxDist) continue;
+            }
+
+            return new Vector2Int(x, y);
+        }
+        return null;
+    }
+
+    private int DistanceToActiveCityBounds(int startX, int startY, int width, int height)
+    {
+        GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
+        int endX = startX + width - 1;
+        int endY = startY + height - 1;
+
+        int dx = 0;
+        if (endX < minX) dx = minX - endX;
+        else if (startX > maxX) dx = startX - maxX;
+
+        int dy = 0;
+        if (endY < minY) dy = minY - endY;
+        else if (startY > maxY) dy = startY - maxY;
+
+        return Mathf.Max(dx, dy);
+    }
+
+    /// <summary>
+    /// Applies road speed bonuses, alleyway cover, and line-of-sight blocking to MapManager's OverlayTiles.
+    /// </summary>
+    public void ApplyTacticalTileData(MapManager mapManager)
+    {
+        if (mapManager == null || mapManager.map == null || cityGrid == null) return;
+
+        foreach (KeyValuePair<Vector2Int, OverlayTile> kvp in mapManager.map)
+        {
+            OverlayTile tile = kvp.Value;
+            if (tile == null) continue;
+
+            Vector2Int pos = kvp.Key;
+            if (!IsInBounds(pos.x, pos.y)) continue;
+
+            CellType cellType = cityGrid[pos.x, pos.y];
+            tile.cityCellType = cellType;
+
+            switch (cellType)
+            {
+                case CellType.Road:
+                    tile.movementCostMultiplier = 75;
+                    tile.coverBonus = 0;
+                    tile.blocksLineOfSight = false;
+                    break;
+                case CellType.Plaza:
+                    tile.movementCostMultiplier = 85;
+                    tile.coverBonus = 0;
+                    tile.blocksLineOfSight = false;
+                    break;
+                case CellType.SideRoad:
+                    tile.movementCostMultiplier = 90;
+                    tile.coverBonus = IsFlankedByBuildings(pos.x, pos.y) ? 15 : 5;
+                    tile.blocksLineOfSight = false;
+                    break;
+                case CellType.Barricade:
+                    tile.movementCostMultiplier = 100;
+                    tile.coverBonus = 25;
+                    tile.blocksLineOfSight = true;
+                    if (destructibleBarricadePrefab == null) tile.isBlocked = true;
+                    break;
+                case CellType.Building:
+                case CellType.Wall:
+                case CellType.Tower:
+                case CellType.Landmark:
+                    tile.movementCostMultiplier = 100;
+                    tile.coverBonus = 0;
+                    tile.blocksLineOfSight = true;
+                    break;
+                default:
+                    tile.movementCostMultiplier = 100;
+                    tile.coverBonus = 0;
+                    tile.blocksLineOfSight = false;
+                    break;
+            }
+        }
     }
 
     /// <summary>
@@ -982,7 +2067,18 @@ public class ProceduralCityGenerator : MonoBehaviour
         placementQueue.Add(new PlacementJob
         {
             data = data,
-            position = new Vector3Int(startX, startY, 0)
+            position = new Vector3Int(startX, startY, 0),
+            clearWalkableLayer = ShouldClearWalkableLayer(type)
         });
+    }
+
+    private bool ShouldClearWalkableLayer(CellType type)
+    {
+        return type == CellType.Building ||
+               type == CellType.Wall ||
+               type == CellType.Tower ||
+               type == CellType.Landmark ||
+               type == CellType.Tree ||
+               type == CellType.River;
     }
 }

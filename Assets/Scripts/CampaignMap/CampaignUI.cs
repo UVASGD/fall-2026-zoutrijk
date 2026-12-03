@@ -11,6 +11,7 @@ public class CampaignUI : MonoBehaviour
     [SerializeField] TMP_Text contextualHighlightText;
     [SerializeField] RegionDetailsMenu regionDetails;
     [SerializeField] CharacterViewer characterViewer;
+    [SerializeField] ArmyContentsViewer armyContentsViewer;
     [SerializeField] TMP_Text yearText;
     [SerializeField] int startingYear;
     [SerializeField] TMP_Text moneyText; //displays the player's current currency
@@ -88,6 +89,11 @@ public class CampaignUI : MonoBehaviour
     {
         characterViewer.OpenMenu(true);
         characterViewer.ViewCharacter(army.General);
+        if (armyContentsViewer != null)
+        {
+            armyContentsViewer.OpenMenu(true);
+            armyContentsViewer.ViewArmy(army);
+        }
     }
 
     /// <summary>
@@ -96,6 +102,10 @@ public class CampaignUI : MonoBehaviour
     public void HideGeneralDetails()
     {
         characterViewer.OpenMenu(false);
+        if (armyContentsViewer != null)
+        {
+            armyContentsViewer.OpenMenu(false);
+        }
     }
 
     /// <summary>
