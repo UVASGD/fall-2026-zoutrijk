@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine.Tilemaps;
 using System.Collections.Generic;
 using System.IO;
@@ -9,6 +10,117 @@ using System.IO;
 /// </summary>
 public class StructureBaker
 {
+    /// <summary>
+    /// Rotates every tile in the selected structure prefab by 90 degrees around the grid origin (0, 0).
+    /// </summary>
+    [MenuItem("Assets/Rotate 90 Degrees By Origin")]
+    public static void RotateSelectedPrefab90Degrees()
+    {
+        GameObject selectedPrefab = Selection.activeGameObject;
+        if (selectedPrefab == null)
+        {
+            Debug.LogWarning("No Prefab Selected");
+            return;
+        }
+
+        string assetPath = AssetDatabase.GetAssetPath(selectedPrefab);
+        PrefabStage currentStage = PrefabStageUtility.GetCurrentPrefabStage();
+
+        if (currentStage != null && (string.IsNullOrEmpty(assetPath) || currentStage.assetPath == assetPath))
+        {
+            int rotatedTiles = RotateTilemapsInHierarchy(currentStage.prefabContentsRoot, recordUndo: true);
+            EditorSceneManager.MarkSceneDirty(currentStage.scene);
+            Debug.Log($"Rotated open prefab '{currentStage.prefabContentsRoot.name}' ({rotatedTiles} tiles) 90 degrees around origin (0, 0).");
+            return;
+        }
+
+        if (string.IsNullOrEmpty(assetPath))
+        {
+            int rotatedTiles = RotateTilemapsInHierarchy(selectedPrefab, recordUndo: true);
+            Debug.Log($"Rotated scene object '{selectedPrefab.name}' ({rotatedTiles} tiles) 90 degrees around origin (0, 0).");
+            return;
+        }
+
+        GameObject prefabRoot = PrefabUtility.LoadPrefabContents(assetPath);
+        try
+        {
+            int rotatedTiles = RotateTilemapsInHierarchy(prefabRoot, recordUndo: false);
+            PrefabUtility.SaveAsPrefabAsset(prefabRoot, assetPath);
+            Debug.Log($"Rotated '{selectedPrefab.name}' ({rotatedTiles} tiles) 90 degrees around origin (0, 0).");
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(prefabRoot);
+        }
+    }
+
+    private static int RotateTilemapsInHierarchy(GameObject root, bool recordUndo)
+    {
+        Tilemap[] tilemaps = root.GetComponentsInChildren<Tilemap>(true);
+        int totalRotated = 0;
+
+        foreach (Tilemap tilemap in tilemaps)
+        {
+            if (recordUndo)
+            {
+                Undo.RecordObject(tilemap, "Rotate 90 Degrees By Origin");
+            }
+
+            tilemap.CompressBounds();
+            BoundsInt bounds = tilemap.cellBounds;
+            if (bounds.size.x == 0 || bounds.size.y == 0) continue;
+
+            List<(Vector3Int pos, TileBase tile, Matrix4x4 matrix, Color color)> entries =
+                new List<(Vector3Int, TileBase, Matrix4x4, Color)>();
+
+            int layerHeight = GetLayerHeightOffset(tilemap.gameObject.name);
+
+            for (int z = bounds.min.z; z < bounds.max.z; z++)
+            {
+                for (int y = bounds.min.y; y < bounds.max.y; y++)
+                {
+                    for (int x = bounds.min.x; x < bounds.max.x; x++)
+                    {
+                        Vector3Int pos = new Vector3Int(x, y, z);
+                        TileBase tile = tilemap.GetTile(pos);
+                        if (tile == null) continue;
+
+                        // Un-shift the isometric height offset (+h, +h), rotate the base 90 deg, then re-apply (+h, +h).
+                        int baseX = x - layerHeight;
+                        int baseY = y - layerHeight;
+                        Vector3Int rotatedPos = new Vector3Int(-baseY + layerHeight, baseX + layerHeight, z);
+                        entries.Add((rotatedPos, tile, tilemap.GetTransformMatrix(pos), tilemap.GetColor(pos)));
+                    }
+                }
+            }
+
+            tilemap.ClearAllTiles();
+            foreach (var entry in entries)
+            {
+                tilemap.SetTile(entry.pos, entry.tile);
+                tilemap.SetTransformMatrix(entry.pos, entry.matrix);
+                tilemap.SetColor(entry.pos, entry.color);
+                totalRotated++;
+            }
+
+            tilemap.CompressBounds();
+            EditorUtility.SetDirty(tilemap);
+        }
+
+        return totalRotated;
+    }
+
+    private static int GetLayerHeightOffset(string layerName)
+    {
+        if (string.IsNullOrWhiteSpace(layerName)) return 0;
+        string trimmed = layerName.Trim();
+        if ((trimmed.StartsWith("+") || trimmed.StartsWith("-")) && int.TryParse(trimmed, out int height))
+        {
+            return height;
+        }
+        return 0;
+    }
+
     /// <summary>
     /// Bakes the highlighted tilemap prefab into a palette and 3d integer array for easier use in procedural battlemap generation.
     /// </summary>
@@ -127,16 +239,29 @@ public class StructureBaker
                 structureData.layers.Add(layerData);
             }
 
-            //finally, save the asset in the game files.
-            string defaultPath = "Assets/Resources/StructureData/" + selectedPrefab.name + "_Data.asset";
-            string uniquePath = AssetDatabase.GenerateUniqueAssetPath(defaultPath); //create a unique path for the asset
+            //finally, save the asset in the game files (overwriting any existing asset with the same name to preserve GUID references).
+            string assetPath = "Assets/Resources/StructureData/" + selectedPrefab.name + "_Data.asset";
+            StructureData existingData = AssetDatabase.LoadAssetAtPath<StructureData>(assetPath);
+            Sprite bakedIcon = CreateStructureIcon(tempInstance, assetPath);
 
-            structureData.icon = CreateStructureIcon(tempInstance, uniquePath);
+            if (existingData != null)
+            {
+                existingData.tilePalette = structureData.tilePalette;
+                existingData.layers = structureData.layers;
+                existingData.footprint = structureData.footprint;
+                existingData.icon = bakedIcon;
+                EditorUtility.SetDirty(existingData);
+                Object.DestroyImmediate(structureData);
+            }
+            else
+            {
+                structureData.icon = bakedIcon;
+                AssetDatabase.CreateAsset(structureData, assetPath);
+            }
 
-            AssetDatabase.CreateAsset(structureData, uniquePath);
             AssetDatabase.SaveAssets();
 
-            Debug.Log($"Successfully baked {width}x{length} building with {structureData.layers.Count} layers and {structureData.tilePalette.Count} unique sprites");
+            Debug.Log($"Successfully baked {width}x{length} building with {tilemaps.Length} layers and { (existingData != null ? existingData.tilePalette.Count : structureData.tilePalette.Count) } unique sprites at {assetPath}");
         }
         finally
         {

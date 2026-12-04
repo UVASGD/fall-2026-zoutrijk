@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.Serialization;
 using UnityEngine.Tilemaps;
 
@@ -58,6 +59,10 @@ public class ProceduralCityGenerator : MonoBehaviour
     public StructureData towerChunk; //4x4 chunk used for wall towers
     public StructureData gatehouseChunk; //chunk used for the gatehouse structure
     public StructureData invertedGatehouseChunk; //chunk used on the left/right gatehouses.
+    [Tooltip("Grid offset applied to top/bottom gatehouseChunk placement (isometric +Y = up-left).")]
+    public Vector2Int gatehouseOffset = new Vector2Int(0, 1);
+    [Tooltip("Grid offset applied to left/right invertedGatehouseChunk placement (isometric +X = up-right).")]
+    public Vector2Int invertedGatehouseOffset = new Vector2Int(1, 0);
     [Tooltip("4x4 chunk used for regular road tiles.")]
     public StructureData roadChunk;
     [Tooltip("Road variants indexed by neighbor mask: left=1, right=2, down=4, up=8. Assign straight, corner, endpoint, T-junction, and cross variants as needed.")]
@@ -104,10 +109,33 @@ public class ProceduralCityGenerator : MonoBehaviour
     [Tooltip("Generates clustered forests outside the city at a minimum distance from the walls/bounds.")]
     public bool enableForests = true;
     [Min(2)] public int minForestDistanceFromCity = 10;
-    [Min(4)] public int maxForestDistanceFromCity = 64;
-    [Range(1, 20)] public int forestClusterCount = 6;
-    [Range(3, 50)] public int treesPerForestCluster = 18;
+    [Min(0)] public int minForestDistanceFromSea = 8;
+    [Min(4)] public int maxForestDistanceFromCity = 128;
+    [Range(1, 20)] public int forestClusterCount = 12;
+    [Range(3, 128)] public int treesPerForestCluster = 18;
     [Range(3, 24)] public int forestClusterRadius = 11;
+
+    [Header("Coastal Docks")]
+    [Tooltip("Generates a road-chunk dock into adjacent major oceans (ignoring rivers) when a city overlaps the coastline.")]
+    public bool enableCoastalDocks = true;
+    [Tooltip("Minimum connected water macro-cells (4x4) required to classify water as a major ocean instead of a river.")]
+    [Min(8)] public int minOceanMacroCells = 24;
+    [Range(1, 5)] public int dockLengthMacroCells = 3;
+    public bool dockHasTHead = true;
+
+    [Header("Shadows")]
+    [Tooltip("Projects height-based isometric shadows onto FloorDecal from +1..+10 structure layers.")]
+    public bool enableShadows = true;
+    [Tooltip("Adds subtle ambient-occlusion grounding shadows along the front base edges of buildings, walls, and trees.")]
+    public bool enableAmbientOcclusion = true;
+    public Color shadowColor = new Color(0.06f, 0.07f, 0.16f, 0.38f);
+    [Tooltip("Isometric grid direction per unit of height (e.g. (0.55, -0.45) casts down-right).")]
+    public Vector2 shadowDirection = new Vector2(0.55f, -0.45f);
+    [Tooltip("Spawns warm brazier Point Light2Ds at city gatehouses and central landmarks.")]
+    public bool enableGatehouseLights = true;
+    public Color brazierLightColor = new Color(1f, 0.68f, 0.34f, 1f);
+    public float brazierLightIntensity = 0.9f;
+    public float brazierLightRadius = 6.5f;
 
     [Tooltip("How many tiles to skip between wall tower placements. Values are snapped to the 4x4 grid.")]
     [Min(4)] public int towerSpacing = 16;
@@ -152,9 +180,12 @@ public class ProceduralCityGenerator : MonoBehaviour
     private readonly List<RectInt> placedBuildings = new List<RectInt>();
     private readonly List<Vector2Int> barricadePositions = new List<Vector2Int>();
     private readonly List<DestructibleObject> spawnedBarricades = new List<DestructibleObject>();
+    private readonly List<GameObject> spawnedCityLights = new List<GameObject>();
     private MainRoadLayout resolvedRoadLayout;
     private float wallNoiseSeedX;
     private float wallNoiseSeedY;
+    private bool[,] oceanChunkGrid;
+    private bool[,] oceanCoastlineChunkGrid;
 
     public bool HasCityOrigin => hasCityOrigin;
     public Vector2Int DetectedCityOriginMacro => detectedCityOriginMacro;
@@ -186,6 +217,7 @@ public class ProceduralCityGenerator : MonoBehaviour
         public StructureData data;
         public Vector3Int position;
         public bool clearWalkableLayer;
+        public bool populateWalkableLayer;
     }
     private List<PlacementJob> placementQueue = new List<PlacementJob>();
 
@@ -211,6 +243,7 @@ public class ProceduralCityGenerator : MonoBehaviour
         placedBuildings.Clear();
         barricadePositions.Clear();
         ClearSpawnedBarricades();
+        ClearSpawnedCityLights();
         wallNoiseSeedX = Random.Range(0f, 1000f);
         wallNoiseSeedY = Random.Range(0f, 1000f);
 
@@ -234,6 +267,7 @@ public class ProceduralCityGenerator : MonoBehaviour
             if (ShouldBuildWalls(seedData)) GenerateWallsAndGates();
 
             GenerateMainRoads(seedData);
+            if (enableCoastalDocks) GenerateCoastalDocks();
             GenerateBuildings(seedData);
             if (enableSideRoads) GenerateSmallRoads(placedBuildings);
             if (enableBarricades && ShouldBuildWalls(seedData)) GenerateBarricades();
@@ -255,12 +289,21 @@ public class ProceduralCityGenerator : MonoBehaviour
             placer.BeginBatch();
             foreach (PlacementJob job in placementQueue)
             {
-                placer.PlaceStructure(job.data, job.position, job.clearWalkableLayer);
+                placer.PlaceStructure(job.data, job.position, job.clearWalkableLayer, job.populateWalkableLayer);
+            }
+            if (enableShadows)
+            {
+                GenerateProjectedShadows();
             }
             placer.EndBatch();
         }
 
         SpawnBarricadeObjects();
+        if (enableGatehouseLights)
+        {
+            SpawnCityBrazierLights();
+        }
+        EnsureBattleLightingController();
         if (MapManager.i != null && MapManager.i.map != null && MapManager.i.map.Count > 0)
         {
             ApplyTacticalTileData(MapManager.i);
@@ -337,6 +380,8 @@ public class ProceduralCityGenerator : MonoBehaviour
                 Mathf.RoundToInt(cityOriginSumY / (float)cityOriginCount));
         }
 
+        BuildOceanMask(waterChunkGrid, chunkCountX, chunkCountY);
+
         if (waterChunks.Count == 0)
         {
             Debug.LogWarning("No water terrain chunks are assigned. Assign waterTerrainChunks or riverChunk.");
@@ -392,7 +437,8 @@ public class ProceduralCityGenerator : MonoBehaviour
                         {
                             data = terrainChunk,
                             position = new Vector3Int(x, y, 0),
-                            clearWalkableLayer = true
+                            clearWalkableLayer = false,
+                            populateWalkableLayer = true
                         });
                     }
                 }
@@ -405,17 +451,20 @@ public class ProceduralCityGenerator : MonoBehaviour
                         {
                             data = terrainChunk,
                             position = new Vector3Int(x, y, 0),
-                            clearWalkableLayer = false
+                            clearWalkableLayer = false,
+                            populateWalkableLayer = true
                         });
                     }
                 }
                 else if (terrainChunk != null)
                 {
+                    bool isMountain = terrainType == 5;
                     placementQueue.Add(new PlacementJob
                     {
                         data = terrainChunk,
                         position = new Vector3Int(x, y, 0),
-                        clearWalkableLayer = terrainType == 5
+                        clearWalkableLayer = isMountain,
+                        populateWalkableLayer = !isMountain
                     });
                 }
             }
@@ -588,6 +637,240 @@ public class ProceduralCityGenerator : MonoBehaviour
         return false;
     }
 
+    /// <summary>
+    /// Classifies large, non-river water bodies as major oceans and marks their adjacent coastline macro cells.
+    /// </summary>
+    private void BuildOceanMask(bool[,] waterChunkGrid, int chunkCountX, int chunkCountY)
+    {
+        oceanChunkGrid = new bool[chunkCountX, chunkCountY];
+        oceanCoastlineChunkGrid = new bool[chunkCountX, chunkCountY];
+        bool[,] visited = new bool[chunkCountX, chunkCountY];
+
+        for (int sx = 0; sx < chunkCountX; sx++)
+        {
+            for (int sy = 0; sy < chunkCountY; sy++)
+            {
+                if (!waterChunkGrid[sx, sy] || visited[sx, sy]) continue;
+
+                List<Vector2Int> component = new List<Vector2Int>();
+                Queue<Vector2Int> queue = new Queue<Vector2Int>();
+                visited[sx, sy] = true;
+                queue.Enqueue(new Vector2Int(sx, sy));
+
+                bool touchesBorder = false;
+                bool has2x2Core = false;
+
+                while (queue.Count > 0)
+                {
+                    Vector2Int cell = queue.Dequeue();
+                    component.Add(cell);
+
+                    if (cell.x == 0 || cell.y == 0 || cell.x == chunkCountX - 1 || cell.y == chunkCountY - 1)
+                    {
+                        touchesBorder = true;
+                    }
+
+                    if (!has2x2Core &&
+                        cell.x + 1 < chunkCountX && cell.y + 1 < chunkCountY &&
+                        waterChunkGrid[cell.x + 1, cell.y] &&
+                        waterChunkGrid[cell.x, cell.y + 1] &&
+                        waterChunkGrid[cell.x + 1, cell.y + 1])
+                    {
+                        has2x2Core = true;
+                    }
+
+                    foreach (Vector2Int dir in CardinalDirs)
+                    {
+                        int nx = cell.x + dir.x;
+                        int ny = cell.y + dir.y;
+                        if (nx < 0 || ny < 0 || nx >= chunkCountX || ny >= chunkCountY) continue;
+                        if (!waterChunkGrid[nx, ny] || visited[nx, ny]) continue;
+
+                        visited[nx, ny] = true;
+                        queue.Enqueue(new Vector2Int(nx, ny));
+                    }
+                }
+
+                // A major ocean must be large enough and either reach the map edge or have deep 2x2 water.
+                if (component.Count >= minOceanMacroCells && (touchesBorder || has2x2Core))
+                {
+                    foreach (Vector2Int cell in component)
+                    {
+                        oceanChunkGrid[cell.x, cell.y] = true;
+                    }
+                }
+            }
+        }
+
+        for (int x = 0; x < chunkCountX; x++)
+        {
+            for (int y = 0; y < chunkCountY; y++)
+            {
+                if (waterChunkGrid[x, y]) continue;
+                foreach (Vector2Int dir in CardinalDirs)
+                {
+                    int nx = x + dir.x;
+                    int ny = y + dir.y;
+                    if (nx >= 0 && ny >= 0 && nx < chunkCountX && ny < chunkCountY && oceanChunkGrid[nx, ny])
+                    {
+                        oceanCoastlineChunkGrid[x, y] = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// If the city overlaps a major ocean coastline, connects the city road network to the shore
+    /// and extends a walkable dock made of road chunks out into the ocean.
+    /// </summary>
+    private void GenerateCoastalDocks()
+    {
+        if (oceanChunkGrid == null || oceanCoastlineChunkGrid == null) return;
+        if (roadChunk == null && (roadChunksByMask == null || roadChunksByMask.Length == 0)) return;
+
+        int macroWidth = oceanChunkGrid.GetLength(0);
+        int macroHeight = oceanChunkGrid.GetLength(1);
+        GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
+
+        int cityMacroMinX = Mathf.Max(0, minX / 4 - 1);
+        int cityMacroMaxX = Mathf.Min(macroWidth - 1, maxX / 4 + 1);
+        int cityMacroMinY = Mathf.Max(0, minY / 4 - 1);
+        int cityMacroMaxY = Mathf.Min(macroHeight - 1, maxY / 4 + 1);
+
+        // Collect all road/plaza macro cells in the city so we can connect the dock to the nearest one.
+        List<Vector2Int> cityRoads = new List<Vector2Int>();
+        for (int mx = 0; mx < macroWidth; mx++)
+        {
+            for (int my = 0; my < macroHeight; my++)
+            {
+                int tx = mx * 4;
+                int ty = my * 4;
+                if (IsInBounds(tx, ty) && (cityGrid[tx, ty] == CellType.Road || cityGrid[tx, ty] == CellType.Plaza))
+                {
+                    cityRoads.Add(new Vector2Int(mx, my));
+                }
+            }
+        }
+
+        // Find the best coastal macro cell overlapping the city that faces an ocean macro cell.
+        Vector2Int? bestShore = null;
+        Vector2Int bestSeaDir = Vector2Int.zero;
+        int bestDistToRoad = int.MaxValue;
+
+        for (int mx = cityMacroMinX; mx <= cityMacroMaxX; mx++)
+        {
+            for (int my = cityMacroMinY; my <= cityMacroMaxY; my++)
+            {
+                if (!oceanCoastlineChunkGrid[mx, my]) continue;
+
+                foreach (Vector2Int dir in CardinalDirs)
+                {
+                    int seaX = mx + dir.x;
+                    int seaY = my + dir.y;
+                    if (seaX < 0 || seaY < 0 || seaX >= macroWidth || seaY >= macroHeight) continue;
+                    if (!oceanChunkGrid[seaX, seaY]) continue;
+
+                    int dist = int.MaxValue;
+                    foreach (Vector2Int road in cityRoads)
+                    {
+                        int d = Mathf.Abs(road.x - mx) + Mathf.Abs(road.y - my);
+                        if (d < dist) dist = d;
+                    }
+                    if (cityRoads.Count == 0) dist = 0;
+
+                    if (dist < bestDistToRoad)
+                    {
+                        bestDistToRoad = dist;
+                        bestShore = new Vector2Int(mx, my);
+                        bestSeaDir = dir;
+                    }
+                }
+            }
+        }
+
+        if (!bestShore.HasValue) return;
+
+        Vector2Int shore = bestShore.Value;
+        bool[,] dockMaskGrid = new bool[macroWidth, macroHeight];
+        List<Vector2Int> dockCells = new List<Vector2Int>();
+
+        // Connect shore cell to nearest city road macro cell
+        if (cityRoads.Count > 0)
+        {
+            Vector2Int nearestRoad = cityRoads[0];
+            int minDist = int.MaxValue;
+            foreach (Vector2Int road in cityRoads)
+            {
+                int d = Mathf.Abs(road.x - shore.x) + Mathf.Abs(road.y - shore.y);
+                if (d < minDist)
+                {
+                    minDist = d;
+                    nearestRoad = road;
+                }
+            }
+
+            int cx = nearestRoad.x;
+            int cy = nearestRoad.y;
+            while (cx != shore.x || cy != shore.y)
+            {
+                if (cx != shore.x) cx += shore.x > cx ? 1 : -1;
+                else if (cy != shore.y) cy += shore.y > cy ? 1 : -1;
+
+                dockMaskGrid[cx, cy] = true;
+                dockCells.Add(new Vector2Int(cx, cy));
+            }
+        }
+        else
+        {
+            dockMaskGrid[shore.x, shore.y] = true;
+            dockCells.Add(shore);
+        }
+
+        // Extend the dock pier out into the ocean
+        Vector2Int pierTip = shore;
+        for (int step = 1; step <= dockLengthMacroCells; step++)
+        {
+            int px = shore.x + bestSeaDir.x * step;
+            int py = shore.y + bestSeaDir.y * step;
+            if (px < 0 || py < 0 || px >= macroWidth || py >= macroHeight) break;
+            if (!oceanChunkGrid[px, py]) break;
+
+            dockMaskGrid[px, py] = true;
+            dockCells.Add(new Vector2Int(px, py));
+            pierTip = new Vector2Int(px, py);
+        }
+
+        // Optional T-head at the end of the dock pier
+        if (dockHasTHead && pierTip != shore)
+        {
+            Vector2Int perp = new Vector2Int(-bestSeaDir.y, bestSeaDir.x);
+            foreach (int sign in new[] { -1, 1 })
+            {
+                int hx = pierTip.x + perp.x * sign;
+                int hy = pierTip.y + perp.y * sign;
+                if (hx >= 0 && hy >= 0 && hx < macroWidth && hy < macroHeight && oceanChunkGrid[hx, hy])
+                {
+                    dockMaskGrid[hx, hy] = true;
+                    dockCells.Add(new Vector2Int(hx, hy));
+                }
+            }
+        }
+
+        foreach (Vector2Int cell in dockCells)
+        {
+            int tileX = cell.x * 4;
+            int tileY = cell.y * 4;
+            if (!IsInBounds(tileX, tileY)) continue;
+
+            int mask = GetRoadNeighborMask(dockMaskGrid, dockMaskGrid, cell.x, cell.y);
+            StructureData dockRoad = GetRoadChunkForMask(mask);
+            if (dockRoad == null) dockRoad = roadChunk;
+            MarkGridAndQueue(tileX, tileY, 4, 4, CellType.Road, dockRoad);
+        }
+    }
+
     private void ClaimGrid(int startX, int startY, int width, int height, CellType type)
     {
         if (startX < 0 || startY < 0 || startX + width > mapWidth || startY + height > mapLength) return;
@@ -742,7 +1025,7 @@ public class ProceduralCityGenerator : MonoBehaviour
 
             if (x >= midX && x < midX + 4)
             {
-                if (x == midX) MarkGridAndQueue(x, minY, 4, 4, CellType.Gate, gatehouseChunk);
+                if (x == midX) PlaceGatehouse(x, minY, gatehouseChunk, gatehouseOffset);
                 prevY_Bottom = minY;
                 continue;
             }
@@ -774,7 +1057,7 @@ public class ProceduralCityGenerator : MonoBehaviour
 
             if (x >= midX && x < midX + 4)
             {
-                if (x == midX) MarkGridAndQueue(x, maxY, 4, 4, CellType.Gate, gatehouseChunk);
+                if (x == midX) PlaceGatehouse(x, maxY, gatehouseChunk, gatehouseOffset);
                 prevY_Top = maxY;
                 continue;
             }
@@ -802,7 +1085,7 @@ public class ProceduralCityGenerator : MonoBehaviour
 
             if (y >= midY && y < midY + 4)
             {
-                if (y == midY) MarkGridAndQueue(minX, y, 4, 4, CellType.Gate, invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk);
+                if (y == midY) PlaceGatehouse(minX, y, invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk, invertedGatehouseOffset);
                 prevX_Left = minX;
                 continue;
             }
@@ -830,7 +1113,7 @@ public class ProceduralCityGenerator : MonoBehaviour
 
             if (y >= midY && y < midY + 4)
             {
-                if (y == midY) MarkGridAndQueue(maxX, y, 4, 4, CellType.Gate, invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk);
+                if (y == midY) PlaceGatehouse(maxX, y, invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk, invertedGatehouseOffset);
                 prevX_Right = maxX;
                 continue;
             }
@@ -862,14 +1145,61 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
     }
 
+    private void PlaceGatehouse(int gridX, int gridY, StructureData gateData, Vector2Int offset)
+    {
+        if (gateData == null) return;
+        if (!IsInBounds(gridX, gridY) || !IsInBounds(gridX + 3, gridY + 3)) return;
+        if (IsAreaOnSea(gridX, gridY, 4, 4)) return;
+
+        ClaimGrid(gridX, gridY, 4, 4, CellType.Gate);
+        int placeX = Mathf.Clamp(gridX + offset.x, 0, Mathf.Max(0, mapWidth - 1));
+        int placeY = Mathf.Clamp(gridY + offset.y, 0, Mathf.Max(0, mapLength - 1));
+        placementQueue.Add(new PlacementJob
+        {
+            data = gateData,
+            position = new Vector3Int(placeX, placeY, 0),
+            clearWalkableLayer = false,
+            populateWalkableLayer = false
+        });
+    }
+
+    private bool IsMacroCellSea(int macroX, int macroY)
+    {
+        if (oceanChunkGrid == null) return false;
+        if (macroX < 0 || macroY < 0 || macroX >= oceanChunkGrid.GetLength(0) || macroY >= oceanChunkGrid.GetLength(1))
+        {
+            return false;
+        }
+        return oceanChunkGrid[macroX, macroY];
+    }
+
+    private bool IsAreaOnSea(int startX, int startY, int width, int height)
+    {
+        if (oceanChunkGrid == null) return false;
+
+        int minMacroX = Mathf.Max(0, startX / 4);
+        int maxMacroX = Mathf.Min(oceanChunkGrid.GetLength(0) - 1, (startX + width - 1) / 4);
+        int minMacroY = Mathf.Max(0, startY / 4);
+        int maxMacroY = Mathf.Min(oceanChunkGrid.GetLength(1) - 1, (startY + height - 1) / 4);
+
+        for (int mx = minMacroX; mx <= maxMacroX; mx++)
+        {
+            for (int my = minMacroY; my <= maxMacroY; my++)
+            {
+                if (oceanChunkGrid[mx, my]) return true;
+            }
+        }
+        return false;
+    }
+
     private void GenerateRoundedWallsAndGates(int minX, int maxX, int minY, int maxY, int midX, int midY)
     {
         // Place the 4 cardinal gatehouses at the exact midpoints where main roads enter.
-        MarkGridAndQueue(midX, minY, 4, 4, CellType.Gate, gatehouseChunk);
-        MarkGridAndQueue(midX, maxY, 4, 4, CellType.Gate, gatehouseChunk);
+        PlaceGatehouse(midX, minY, gatehouseChunk, gatehouseOffset);
+        PlaceGatehouse(midX, maxY, gatehouseChunk, gatehouseOffset);
         StructureData sideGate = invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk;
-        MarkGridAndQueue(minX, midY, 4, 4, CellType.Gate, sideGate);
-        MarkGridAndQueue(maxX, midY, 4, 4, CellType.Gate, sideGate);
+        PlaceGatehouse(minX, midY, sideGate, invertedGatehouseOffset);
+        PlaceGatehouse(maxX, midY, sideGate, invertedGatehouseOffset);
 
         float centerX = (minX + maxX) * 0.5f + 1.5f;
         float centerY = (minY + maxY) * 0.5f + 1.5f;
@@ -1360,6 +1690,8 @@ public class ProceduralCityGenerator : MonoBehaviour
         int tileY = macroY * 4;
         if (!IsInBounds(tileX, tileY)) return;
 
+        if (IsMacroCellSea(macroX, macroY)) return;
+
         if (cityGrid[tileX, tileY] == CellType.River || cityGrid[tileX, tileY] == CellType.Empty)
         {
             if (roundedWalls && !IsInsideCityPerimeter(tileX + 2, tileY + 2, 0f)) return;
@@ -1841,6 +2173,70 @@ public class ProceduralCityGenerator : MonoBehaviour
         spawnedBarricades.Clear();
     }
 
+    private void ClearSpawnedCityLights()
+    {
+        for (int i = spawnedCityLights.Count - 1; i >= 0; i--)
+        {
+            if (spawnedCityLights[i] != null)
+            {
+                if (Application.isPlaying) Destroy(spawnedCityLights[i]);
+                else DestroyImmediate(spawnedCityLights[i]);
+            }
+        }
+        spawnedCityLights.Clear();
+    }
+
+    private void SpawnCityBrazierLights()
+    {
+        if (!Application.isPlaying || placer == null || placer.targetTilemaps == null || placer.targetTilemaps.Count == 0) return;
+        Tilemap refMap = placer.targetTilemaps[0];
+        if (refMap == null || refMap.layoutGrid == null) return;
+
+        Grid grid = refMap.layoutGrid;
+        List<Vector2Int> lightCenters = new List<Vector2Int>();
+
+        foreach (PlacementJob job in placementQueue)
+        {
+            if (job.data == null) continue;
+            if (job.data == gatehouseChunk || job.data == invertedGatehouseChunk || job.data == landmarkChunk)
+            {
+                int cx = job.position.x + Mathf.Max(1, (int)job.data.footprint.x / 2);
+                int cy = job.position.y + Mathf.Max(1, (int)job.data.footprint.y / 2);
+                lightCenters.Add(new Vector2Int(cx, cy));
+            }
+        }
+
+        const int maxBraziers = 6;
+        for (int idx = 0; idx < lightCenters.Count && spawnedCityLights.Count < maxBraziers; idx++)
+        {
+            Vector2Int cell = lightCenters[idx];
+            Vector3 worldPos = grid.GetCellCenterWorld(new Vector3Int(cell.x, cell.y, 0)) + new Vector3(0f, 0.5f, 0f);
+            GameObject lightObj = new GameObject($"CityBrazierLight_{idx}");
+            lightObj.transform.SetParent(transform, false);
+            lightObj.transform.position = worldPos;
+
+            Light2D light2D = lightObj.AddComponent<Light2D>();
+            light2D.lightType = Light2D.LightType.Point;
+            light2D.color = brazierLightColor;
+            light2D.intensity = brazierLightIntensity;
+            light2D.pointLightInnerRadius = 0.6f;
+            light2D.pointLightOuterRadius = brazierLightRadius;
+            light2D.falloffIntensity = 0.6f;
+
+            spawnedCityLights.Add(lightObj);
+        }
+    }
+
+    private void EnsureBattleLightingController()
+    {
+        if (!Application.isPlaying) return;
+        if (BattleLightingController.i != null || FindAnyObjectByType<BattleLightingController>() != null) return;
+
+        GameObject lightingRoot = GameObject.Find("Lighting");
+        if (lightingRoot == null) lightingRoot = new GameObject("BattleLightingController");
+        lightingRoot.AddComponent<BattleLightingController>();
+    }
+
     private List<StructureData> GetAvailableTreeChunks()
     {
         List<StructureData> availableTrees = new List<StructureData>();
@@ -1926,6 +2322,7 @@ public class ProceduralCityGenerator : MonoBehaviour
 
                 if (!IsInBounds(x, y) || !IsInBounds(x + w - 1, y + h - 1)) continue;
                 if (hasCity && DistanceToActiveCityBounds(x, y, w, h) < minDist) continue;
+                if (IsNearSea(x, y, w, h, minForestDistanceFromSea)) continue;
                 if (!CheckAreaEmpty(x, y, w, h)) continue;
                 if (CountRoadNetworkNeighbors(x, y) > 0) continue;
 
@@ -1949,9 +2346,48 @@ public class ProceduralCityGenerator : MonoBehaviour
                 if (dist < minDist || dist > maxDist) continue;
             }
 
+            if (IsNearSea(x, y, 1, 1, minForestDistanceFromSea)) continue;
+
             return new Vector2Int(x, y);
         }
         return null;
+    }
+
+    private bool IsNearSea(int startX, int startY, int width, int height, int minDist)
+    {
+        if (oceanChunkGrid == null || minDist <= 0) return false;
+
+        int macroWidth = oceanChunkGrid.GetLength(0);
+        int macroHeight = oceanChunkGrid.GetLength(1);
+        int minMacroX = Mathf.Max(0, (startX - minDist) / 4);
+        int maxMacroX = Mathf.Min(macroWidth - 1, (startX + width - 1 + minDist) / 4);
+        int minMacroY = Mathf.Max(0, (startY - minDist) / 4);
+        int maxMacroY = Mathf.Min(macroHeight - 1, (startY + height - 1 + minDist) / 4);
+
+        int endX = startX + width - 1;
+        int endY = startY + height - 1;
+
+        for (int mx = minMacroX; mx <= maxMacroX; mx++)
+        {
+            for (int my = minMacroY; my <= maxMacroY; my++)
+            {
+                if (!oceanChunkGrid[mx, my]) continue;
+
+                int seaMinX = mx * 4;
+                int seaMaxX = seaMinX + 3;
+                int seaMinY = my * 4;
+                int seaMaxY = seaMinY + 3;
+
+                int dx = endX < seaMinX ? seaMinX - endX : (startX > seaMaxX ? startX - seaMaxX : 0);
+                int dy = endY < seaMinY ? seaMinY - endY : (startY > seaMaxY ? startY - seaMaxY : 0);
+                if (Mathf.Max(dx, dy) < minDist)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private int DistanceToActiveCityBounds(int startX, int startY, int width, int height)
@@ -2020,6 +2456,12 @@ public class ProceduralCityGenerator : MonoBehaviour
                     tile.coverBonus = 0;
                     tile.blocksLineOfSight = true;
                     break;
+                case CellType.River:
+                    tile.movementCostMultiplier = 100;
+                    tile.coverBonus = 0;
+                    tile.blocksLineOfSight = false;
+                    tile.isBlocked = true;
+                    break;
                 default:
                     tile.movementCostMultiplier = 100;
                     tile.coverBonus = 0;
@@ -2080,5 +2522,98 @@ public class ProceduralCityGenerator : MonoBehaviour
                type == CellType.Landmark ||
                type == CellType.Tree ||
                type == CellType.River;
+    }
+
+    /// <summary>
+    /// Projects height-accurate isometric shadows onto FloorDecal from structure layers (+1..+10)
+    /// and adds subtle ambient occlusion along structure bases.
+    /// </summary>
+    private void GenerateProjectedShadows()
+    {
+        if (placer == null || placer.targetTilemaps == null || cityGrid == null) return;
+
+        // Resolve height offset for each layer index in StructurePlacer.targetTilemaps.
+        int[] layerHeights = new int[placer.targetTilemaps.Count];
+        for (int i = 0; i < layerHeights.Length; i++)
+        {
+            Tilemap tm = placer.targetTilemaps[i];
+            int h = 0;
+            if (tm != null)
+            {
+                string trimmed = tm.gameObject.name.Trim();
+                if ((trimmed.StartsWith("+") || trimmed.StartsWith("-")) && int.TryParse(trimmed, out int parsed))
+                {
+                    h = parsed;
+                }
+            }
+            layerHeights[i] = h;
+        }
+
+        // 1. Directional height-projected shadows from upper structure layers (+1..+10)
+        foreach (PlacementJob job in placementQueue)
+        {
+            if (job.data == null || job.data.layers == null || job.populateWalkableLayer) continue;
+
+            int layerCount = Mathf.Min(job.data.layers.Count, layerHeights.Length);
+            for (int layerIdx = 0; layerIdx < layerCount; layerIdx++)
+            {
+                int h = layerHeights[layerIdx];
+                if (h < 1) continue;
+
+                LayerData layer = job.data.layers[layerIdx];
+                if (layer.columns == null) continue;
+
+                for (int lx = 0; lx < layer.columns.Count; lx++)
+                {
+                    ColumnData col = layer.columns[lx];
+                    if (col.rows == null) continue;
+
+                    for (int ly = 0; ly < col.rows.Count; ly++)
+                    {
+                        if (col.rows[ly] < 0) continue;
+
+                        // Un-shift the isometric (+h, +h) height offset to find the ground footprint.
+                        int baseX = job.position.x + lx - h;
+                        int baseY = job.position.y + ly - h;
+
+                        int shadowX = baseX + Mathf.RoundToInt(h * shadowDirection.x);
+                        int shadowY = baseY + Mathf.RoundToInt(h * shadowDirection.y);
+                        TryStampShadow(shadowX, shadowY);
+                    }
+                }
+            }
+        }
+
+        // 2. Grounding ambient occlusion along front-facing structure bases
+        if (!enableAmbientOcclusion) return;
+
+        for (int x = 1; x < mapWidth; x++)
+        {
+            for (int y = 1; y < mapLength; y++)
+            {
+                CellType cell = cityGrid[x, y];
+                if (cell != CellType.Building && cell != CellType.Wall &&
+                    cell != CellType.Tower && cell != CellType.Landmark && cell != CellType.Tree)
+                {
+                    continue;
+                }
+
+                TryStampShadow(x - 1, y);
+                TryStampShadow(x, y - 1);
+            }
+        }
+    }
+
+    private void TryStampShadow(int x, int y)
+    {
+        if (!IsInBounds(x, y)) return;
+        CellType ground = cityGrid[x, y];
+        if (ground == CellType.Building || ground == CellType.Wall ||
+            ground == CellType.Tower || ground == CellType.Landmark)
+        {
+            return;
+        }
+
+        placer.PlaceShadowTile(new Vector3Int(x, y, 0), shadowColor);
     }
 }

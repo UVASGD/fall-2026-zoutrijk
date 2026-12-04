@@ -15,8 +15,15 @@ public class StructurePlacer : MonoBehaviour
     [Tooltip("Optional explicit reference to the walkable tilemap layer (defaults to targetTilemaps[3] when present).")]
     [SerializeField] private Tilemap walkableTilemap;
 
-    //A dictionary for mapping sprites to Unity tiles quickly.
-    private Dictionary<Sprite, Tile> tileCache = new Dictionary<Sprite, Tile>();
+    [Header("Layer Height Shading")]
+    [Tooltip("Applies subtle luminance stepping across -3..-1 (darker) and +1..+10 (brighter) layers.")]
+    [SerializeField] private bool enableLayerHeightShading = true;
+    [Range(0f, 0.15f)] [SerializeField] private float recessedLayerDarkenPerStep = 0.06f;
+    [Range(0f, 0.08f)] [SerializeField] private float elevatedLayerBrightenPerStep = 0.02f;
+    [Range(0f, 0.25f)] [SerializeField] private float maxElevationBrighten = 0.12f;
+
+    //A dictionary for mapping (sprite, tint) pairs to Unity tiles quickly.
+    private readonly Dictionary<(Sprite, Color32), Tile> tileCache = new Dictionary<(Sprite, Color32), Tile>();
 
     // Optional batch buffers to flush all tilemap writes in one Tilemap.SetTiles call per layer.
     private bool isBatching;
@@ -77,13 +84,13 @@ public class StructurePlacer : MonoBehaviour
     /// <param name="origin">The point that is assigned to the StructureData's (0,0) position.</param>
     public void PlaceStructure(StructureData structure, Vector3Int origin)
     {
-        PlaceStructure(structure, origin, false);
+        PlaceStructure(structure, origin, false, false);
     }
 
     /// <summary>
-    /// Places a baked structure onto a scene's tilemaps, optionally clearing the walkable layer underneath its footprint.
+    /// Places a baked structure onto a scene's tilemaps, optionally clearing or populating the walkable layer underneath its footprint.
     /// </summary>
-    public void PlaceStructure(StructureData structure, Vector3Int origin, bool clearWalkableLayer)
+    public void PlaceStructure(StructureData structure, Vector3Int origin, bool clearWalkableLayer, bool populateWalkableLayer = false)
     {
         //quick null check before things get messy
         if (structure == null)
@@ -103,7 +110,9 @@ public class StructurePlacer : MonoBehaviour
         for (int i = 0; i < layerCount; i++)
         {
             Tilemap currentMap = targetTilemaps[i];
+            if (currentMap == null) continue;
 
+            Color layerTint = GetLayerHeightTint(currentMap);
             LayerData layerData = structure.layers[i];
 
             // Iterate over the X axis (Columns)
@@ -120,7 +129,7 @@ public class StructurePlacer : MonoBehaviour
                     if (paletteIndex != -1)
                     {
                         Sprite sprite = structure.tilePalette[paletteIndex];
-                        Tile tileToPlace = GetOrCreateTile(sprite);
+                        Tile tileToPlace = GetOrCreateTile(sprite, layerTint);
 
                         // Calculate absolute world grid position
                         Vector3Int targetPos = new Vector3Int(origin.x + x, origin.y + y, 0);
@@ -152,6 +161,89 @@ public class StructurePlacer : MonoBehaviour
             int h = Mathf.Max(1, Mathf.RoundToInt(structure.footprint.y));
             ClearWalkableTiles(origin, w, h);
         }
+        else if (populateWalkableLayer)
+        {
+            PopulateWalkableTiles(structure, origin);
+        }
+    }
+
+    /// <summary>
+    /// Ensures every cell in the structure's footprint has a tile on the walkable layer,
+    /// using the structure's walkable/floor sprite if layer 3 was left blank.
+    /// </summary>
+    public void PopulateWalkableTiles(StructureData structure, Vector3Int origin)
+    {
+        Tilemap walkable = ResolveWalkableTilemap();
+        if (walkable == null || structure == null) return;
+
+        int w = Mathf.Max(1, Mathf.RoundToInt(structure.footprint.x));
+        int h = Mathf.Max(1, Mathf.RoundToInt(structure.footprint.y));
+
+        Sprite fallbackSprite = null;
+        if (structure.tilePalette != null)
+        {
+            foreach (Sprite s in structure.tilePalette)
+            {
+                if (s != null)
+                {
+                    fallbackSprite = s;
+                    break;
+                }
+            }
+        }
+
+        for (int x = 0; x < w; x++)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                Vector3Int targetPos = new Vector3Int(origin.x + x, origin.y + y, 0);
+                Sprite tileSprite = FindStructureSpriteAt(structure, x, y, fallbackSprite);
+                if (tileSprite == null) continue;
+
+                Tile tileToPlace = GetOrCreateTile(tileSprite);
+                if (isBatching)
+                {
+                    Dictionary<Vector3Int, TileBase> buffer = GetBatchBuffer(walkable);
+                    if (!buffer.TryGetValue(targetPos, out TileBase existing) || existing == null)
+                    {
+                        buffer[targetPos] = tileToPlace;
+                    }
+                }
+                else if (!walkable.HasTile(targetPos))
+                {
+                    walkable.SetTile(targetPos, tileToPlace);
+                }
+            }
+        }
+
+#if UNITY_EDITOR
+        if (!isBatching && !Application.isPlaying)
+        {
+            UnityEditor.EditorUtility.SetDirty(walkable);
+        }
+#endif
+    }
+
+    private static Sprite FindStructureSpriteAt(StructureData structure, int localX, int localY, Sprite fallback)
+    {
+        if (structure.layers != null && structure.tilePalette != null)
+        {
+            // Prefer layer 3 (WalkableLayer) down to layer 0
+            int maxLayer = Mathf.Min(3, structure.layers.Count - 1);
+            for (int layerIdx = maxLayer; layerIdx >= 0; layerIdx--)
+            {
+                LayerData layer = structure.layers[layerIdx];
+                if (layer.columns == null || localX >= layer.columns.Count) continue;
+                ColumnData col = layer.columns[localX];
+                if (col.rows == null || localY >= col.rows.Count) continue;
+                int paletteIdx = col.rows[localY];
+                if (paletteIdx >= 0 && paletteIdx < structure.tilePalette.Count && structure.tilePalette[paletteIdx] != null)
+                {
+                    return structure.tilePalette[paletteIdx];
+                }
+            }
+        }
+        return fallback;
     }
 
     /// <summary>
@@ -201,6 +293,90 @@ public class StructurePlacer : MonoBehaviour
         return buffer;
     }
 
+    // Optional explicit reference to FloorDecal tilemap (auto-resolved by name or index 5).
+    private Tilemap cachedFloorDecalMap;
+    private Tile cachedShadowTile;
+    private Color cachedShadowColor;
+
+    public Tilemap ResolveFloorDecalTilemap()
+    {
+        if (cachedFloorDecalMap != null) return cachedFloorDecalMap;
+        if (targetTilemaps == null) return null;
+
+        foreach (Tilemap tm in targetTilemaps)
+        {
+            if (tm != null && tm.gameObject.name.IndexOf("FloorDecal", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                cachedFloorDecalMap = tm;
+                return cachedFloorDecalMap;
+            }
+        }
+
+        if (targetTilemaps.Count > 5 && targetTilemaps[5] != null)
+        {
+            cachedFloorDecalMap = targetTilemaps[5];
+        }
+        return cachedFloorDecalMap;
+    }
+
+    /// <summary>
+    /// Places a batchable isometric diamond shadow tile onto FloorDecal if no decal is already present.
+    /// </summary>
+    public void PlaceShadowTile(Vector3Int position, Color shadowColor)
+    {
+        Tilemap decalMap = ResolveFloorDecalTilemap();
+        if (decalMap == null) return;
+
+        Tile shadowTile = GetOrCreateShadowTile(shadowColor);
+        if (isBatching)
+        {
+            Dictionary<Vector3Int, TileBase> buffer = GetBatchBuffer(decalMap);
+            if (!buffer.ContainsKey(position))
+            {
+                buffer[position] = shadowTile;
+            }
+        }
+        else if (!decalMap.HasTile(position))
+        {
+            decalMap.SetTile(position, shadowTile);
+        }
+    }
+
+    private Tile GetOrCreateShadowTile(Color shadowColor)
+    {
+        if (cachedShadowTile != null && cachedShadowColor == shadowColor)
+        {
+            return cachedShadowTile;
+        }
+
+        const int w = 32;
+        const int h = 16;
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        float cx = (w - 1) * 0.5f;
+        float cy = (h - 1) * 0.5f;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                float normDist = Mathf.Abs(x - cx) / (w * 0.5f) + Mathf.Abs(y - cy) / (h * 0.5f);
+                tex.SetPixel(x, y, normDist <= 1.0f ? Color.white : Color.clear);
+            }
+        }
+        tex.Apply();
+
+        Sprite diamond = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32f);
+        cachedShadowTile = ScriptableObject.CreateInstance<Tile>();
+        cachedShadowTile.sprite = diamond;
+        cachedShadowTile.color = shadowColor;
+        cachedShadowColor = shadowColor;
+        return cachedShadowTile;
+    }
+
     private Tilemap ResolveWalkableTilemap()
     {
         if (walkableTilemap != null) return walkableTilemap;
@@ -212,21 +388,87 @@ public class StructurePlacer : MonoBehaviour
     /// <summary>
     /// retrieves a cached tile based on a sprite, or creates one if it doesn't exist yet.
     /// </summary>
+    private Color GetLayerHeightTint(Tilemap tilemap)
+    {
+        if (!enableLayerHeightShading || tilemap == null) return Color.white;
+
+        string trimmed = tilemap.gameObject.name.Trim();
+        if (!(trimmed.StartsWith("+") || trimmed.StartsWith("-")) || !int.TryParse(trimmed, out int height))
+        {
+            return Color.white;
+        }
+
+        if (height < 0)
+        {
+            float shade = Mathf.Clamp(1f + height * recessedLayerDarkenPerStep, 0.65f, 1f);
+            return new Color(shade * 0.96f, shade * 0.97f, shade, 1f);
+        }
+
+        if (height > 0)
+        {
+            float boost = Mathf.Min(maxElevationBrighten, height * elevatedLayerBrightenPerStep);
+            float c = 1f + boost;
+            return new Color(c, c, c * 0.98f, 1f);
+        }
+
+        return Color.white;
+    }
+
     private Tile GetOrCreateTile(Sprite sprite)
+    {
+        return GetOrCreateTile(sprite, Color.white);
+    }
+
+    private Tile GetOrCreateTile(Sprite sprite, Color tint)
     {
         if (sprite == null) return null;
 
-        // If we've already generated a tile for this sprite, return it instantly
-        if (tileCache.TryGetValue(sprite, out Tile existingTile))
+        Color32 keyColor = tint;
+        var cacheKey = (sprite, keyColor);
+
+        // If we've already generated a tile for this (sprite, tint), return it instantly
+        if (tileCache.TryGetValue(cacheKey, out Tile existingTile) && existingTile != null)
         {
             return existingTile;
         }
 
-        // Or create a new lightweight tile in memory
+#if UNITY_EDITOR
+        if (!Application.isPlaying)
+        {
+            // Persist editor-placed tiles as real assets so saving/reopening a prefab does not serialize dangling in-memory references.
+            const string folderPath = "Assets/GeneratedTiles";
+            if (!UnityEditor.AssetDatabase.IsValidFolder(folderPath))
+            {
+                UnityEditor.AssetDatabase.CreateFolder("Assets", "GeneratedTiles");
+            }
+
+            string safeName = string.Join("_", sprite.name.Split(System.IO.Path.GetInvalidFileNameChars()));
+            UnityEditor.AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite, out string spriteGuid, out long localId);
+            string colorTag = keyColor.r == 255 && keyColor.g == 255 && keyColor.b == 255 && keyColor.a == 255
+                ? string.Empty
+                : $"_{keyColor.r:X2}{keyColor.g:X2}{keyColor.b:X2}";
+            string tilePath = $"{folderPath}/{safeName}_{spriteGuid}_{localId}{colorTag}.asset";
+
+            Tile persistedTile = UnityEditor.AssetDatabase.LoadAssetAtPath<Tile>(tilePath);
+            if (persistedTile == null)
+            {
+                persistedTile = ScriptableObject.CreateInstance<Tile>();
+                persistedTile.sprite = sprite;
+                persistedTile.color = tint;
+                UnityEditor.AssetDatabase.CreateAsset(persistedTile, tilePath);
+            }
+
+            tileCache[cacheKey] = persistedTile;
+            return persistedTile;
+        }
+#endif
+
+        // Or create a new lightweight tile in memory at runtime
         Tile newTile = ScriptableObject.CreateInstance<Tile>();
         newTile.sprite = sprite;
+        newTile.color = tint;
 
-        tileCache.Add(sprite, newTile);
+        tileCache[cacheKey] = newTile;
 
         return newTile;
     }
@@ -242,6 +484,13 @@ public class StructurePlacer : MonoBehaviour
     private void TestPlacement()
     {
         PlaceStructure(testStructure, testOrigin);
+#if UNITY_EDITOR
+        if (!Application.isPlaying)
+        {
+            UnityEditor.AssetDatabase.SaveAssets();
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+        }
+#endif
     }
     
     [ContextMenu("Clear All Layers")]

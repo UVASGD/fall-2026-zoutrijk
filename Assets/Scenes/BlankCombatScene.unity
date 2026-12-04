@@ -983,7 +983,7 @@ MonoBehaviour:
     rid: 2180910532794777662
   m_FalloffIntensity: 0.5
   m_Color: {r: 0.8820755, g: 0.9195969, b: 1, a: 1}
-  m_Intensity: 0.4
+  m_Intensity: 0.7
   m_LightVolumeIntensity: 1
   m_LightVolumeEnabled: 0
   m_ApplyToSortingLayers: d7624cb011cba1778fa9fa8f000000002fed16691ff6f4f6211342fbcd0b38f34f92159c499998371f7ab10f93a23646i
@@ -1173,7 +1173,7 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 0
+  m_RenderPostProcessing: 1
   m_Antialiasing: 0
   m_AntialiasingQuality: 2
   m_StopNaN: 0
@@ -1826,7 +1826,7 @@ TilemapRenderer:
   m_MaxChunkCount: 16
   m_MaxFrameAge: 16
   m_SortOrder: 3
-  m_Mode: 0
+  m_Mode: 1
   m_DetectChunkCullingBounds: 0
 --- !u!1839735485 &1363120566
 Tilemap:
@@ -2155,11 +2155,11 @@ TilemapRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_ChunkSize: {x: 32, y: 32, z: 32}
-  m_ChunkCullingBounds: {x: 0, y: 0.2734375, z: 0}
+  m_ChunkCullingBounds: {x: 0, y: 0.25, z: 0}
   m_MaxChunkCount: 16
   m_MaxFrameAge: 16
   m_SortOrder: 3
-  m_Mode: 0
+  m_Mode: 1
   m_DetectChunkCullingBounds: 0
 --- !u!1839735485 &1435342453
 Tilemap:
@@ -3856,34 +3856,37 @@ MonoBehaviour:
   terrainNoiseScale: 1
   terrainNoiseSeed: 31
   waterTerrainChunks:
-  - {fileID: 11400000, guid: 9be038f8c3659e74e8b38cffd9d669e4, type: 2}
+  - {fileID: 11400000, guid: f69e960642953d64ab9f6f35afdacd43, type: 2}
   coastlineTerrainChunks:
-  - {fileID: 11400000, guid: 2185df0bd3417214a8d39883000523f8, type: 2}
+  - {fileID: 11400000, guid: 22cfd68d518a24b47a0216ae99902396, type: 2}
   landTerrainChunks:
   - {fileID: 11400000, guid: 38eecff1b4b1d0043ae58f53ed03c3f1, type: 2}
   farmTerrainChunks:
   - {fileID: 11400000, guid: 95c01823f92bf9c4aa180894bfa84984, type: 2}
   mountainTerrainChunks:
   - {fileID: 11400000, guid: 7226ab54967febc4aa0fc0bc9ddbed87, type: 2}
-  cityOriginTerrainChunks:
-  - {fileID: 11400000, guid: 5bc0d341e6fdad443aa59d6d83031baf, type: 2}
+  cityOriginTerrainChunks: []
   defaultLandChunk: {fileID: 11400000, guid: e5714b6df7ce54340ad6db4573d46621, type: 2}
   riverChunk: {fileID: 11400000, guid: 9be038f8c3659e74e8b38cffd9d669e4, type: 2}
-  wallChunk: {fileID: 11400000, guid: 2174ccb03e37b3f4b9997e9b031a7d21, type: 2}
-  towerChunk: {fileID: 11400000, guid: a7add5beec1922a459ce822e927bd5e7, type: 2}
-  gatehouseChunk: {fileID: 11400000, guid: 2deea364ac2a5a44dbc79f8293cdf0a5, type: 2}
-  invertedGatehouseChunk: {fileID: 11400000, guid: 44e32053cdf8d2d46bcbdc94c3b733f3, type: 2}
-  roadChunk: {fileID: 11400000, guid: d8a94cc2014879144911bc5c6822300c, type: 2}
+  wallChunk: {fileID: 11400000, guid: 9d0dfd767c6b9c84980055d16111067d, type: 2}
+  towerChunk: {fileID: 11400000, guid: b1ee18aebc5b98c4dbe708a17d331e35, type: 2}
+  gatehouseChunk: {fileID: 11400000, guid: 752a8853bea14a44886189146e0da20a, type: 2}
+  invertedGatehouseChunk: {fileID: 11400000, guid: e0693b2d18c014444b4a8c44765166da, type: 2}
+  gatehouseOffset: {x: 0, y: 1}
+  invertedGatehouseOffset: {x: 1, y: 0}
+  roadChunk: {fileID: 11400000, guid: cd6555a58f5781042a24d599722c735b, type: 2}
   roadChunksByMask: []
-  sideRoadChunk: {fileID: 11400000, guid: 0b23aa8812364d741b7237fad169a582, type: 2}
-  bridgeChunk: {fileID: 11400000, guid: d8a94cc2014879144911bc5c6822300c, type: 2}
-  plazaChunk: {fileID: 11400000, guid: d8a94cc2014879144911bc5c6822300c, type: 2}
-  landmarkChunk: {fileID: 11400000, guid: 5bc0d341e6fdad443aa59d6d83031baf, type: 2}
+  sideRoadChunk: {fileID: 11400000, guid: 05119d57139e05d42971c13a9c60e2b6, type: 2}
+  bridgeChunk: {fileID: 11400000, guid: cd6555a58f5781042a24d599722c735b, type: 2}
+  plazaChunk: {fileID: 11400000, guid: cd6555a58f5781042a24d599722c735b, type: 2}
+  landmarkChunk: {fileID: 11400000, guid: dd00ab0bf7bebe74b8e216afae9399f4, type: 2}
   barricadeChunk: {fileID: 11400000, guid: 0c1b9759cf37d9b4994c599ab10c8609, type: 2}
   destructibleBarricadePrefab: {fileID: 0}
-  treeChunks: []
+  treeChunks:
+  - {fileID: 11400000, guid: bbe49a5014b4da44cbb8ec3da2de9585, type: 2}
+  - {fileID: 11400000, guid: 0651a56217197554a800171dfcd2029d, type: 2}
   treeChunk: {fileID: 11400000, guid: bbe49a5014b4da44cbb8ec3da2de9585, type: 2}
-  mainRoadLayout: 0
+  mainRoadLayout: 2
   windingDeviation: 2
   enableSideRoads: 1
   enableAlleyways: 1
@@ -3893,6 +3896,16 @@ MonoBehaviour:
   maxBarricades: 5
   enableCityTrees: 1
   maxCityTrees: 10
+  enableForests: 1
+  minForestDistanceFromCity: 10
+  maxForestDistanceFromCity: 64
+  forestClusterCount: 6
+  treesPerForestCluster: 50
+  forestClusterRadius: 24
+  enableCoastalDocks: 1
+  minOceanMacroCells: 24
+  dockLengthMacroCells: 3
+  dockHasTHead: 1
   towerSpacing: 16
   enableIncrementalTowers: 1
   roundedWalls: 1
@@ -3908,10 +3921,8 @@ MonoBehaviour:
   forceCityWithoutOrigin: 0
   buildingPrefabs:
   - {fileID: 11400000, guid: 045dda92f0ac9cf4a8fd379f6fc31aff, type: 2}
-  - {fileID: 11400000, guid: 9b2209945811ba14ab72d6fe0c4f9f54, type: 2}
-  - {fileID: 11400000, guid: 5bc0d341e6fdad443aa59d6d83031baf, type: 2}
   placementAttemptsPerBuilding: 50
-  totalBuildingsToSpawn: 20
+  totalBuildingsToSpawn: 0
   minBuildingSpacing: 1
   testSeed: {fileID: 11400000, guid: 03dd41eeb73bf6646bba1af9a28283cf, type: 2}
 --- !u!1660057539 &9223372036854775807

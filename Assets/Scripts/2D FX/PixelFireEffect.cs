@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// Self-contained 3-layer pixel-art fire particle effect (flames, embers, and smoke)
@@ -16,9 +18,20 @@ public class PixelFireEffect : MonoBehaviour
     [Header("Pixel Styling")]
     [SerializeField] private int flameTextureSize = 8;
 
+    [Header("Dynamic Fire Light")]
+    [SerializeField] private bool enableFireLight = true;
+    [SerializeField] private Color fireLightColor = new Color(1f, 0.54f, 0.18f, 1f);
+    [SerializeField] private float fireLightBaseIntensity = 1.15f;
+    [SerializeField] private float fireLightRadius = 4.2f;
+
+    private const int MaxActiveFireLights = 12;
+    private static readonly HashSet<PixelFireEffect> activeFireLights = new HashSet<PixelFireEffect>();
+
     private ParticleSystem flameSystem;
     private ParticleSystem emberSystem;
     private ParticleSystem smokeSystem;
+    private Light2D fireLight;
+    private float flickerSeed;
     private Material sharedParticleMaterial;
     private Texture2D flameTexture;
     private Texture2D emberTexture;
@@ -41,6 +54,13 @@ public class PixelFireEffect : MonoBehaviour
 
     private void Update()
     {
+        if (fireLight != null && fireLight.enabled)
+        {
+            float flicker = Mathf.PerlinNoise(flickerSeed, Time.time * 8.5f);
+            float targetIntensity = fireLightBaseIntensity * Mathf.Clamp(intensity, 0.5f, 2.5f) * Mathf.Lerp(0.82f, 1.18f, flicker);
+            fireLight.intensity = targetIntensity;
+        }
+
         if (stopTimer > 0f)
         {
             stopTimer -= Time.deltaTime;
@@ -54,6 +74,7 @@ public class PixelFireEffect : MonoBehaviour
 
     private void OnDestroy()
     {
+        activeFireLights.Remove(this);
         if (sharedParticleMaterial != null) Destroy(sharedParticleMaterial);
         if (flameTexture != null) Destroy(flameTexture);
         if (emberTexture != null) Destroy(emberTexture);
@@ -86,6 +107,12 @@ public class PixelFireEffect : MonoBehaviour
         flameSystem?.Play();
         emberSystem?.Play();
         smokeSystem?.Play();
+
+        if (fireLight != null && enableFireLight && activeFireLights.Count < MaxActiveFireLights)
+        {
+            activeFireLights.Add(this);
+            fireLight.enabled = true;
+        }
     }
 
     /// <summary>
@@ -101,6 +128,12 @@ public class PixelFireEffect : MonoBehaviour
         flameSystem?.Stop(true, behavior);
         emberSystem?.Stop(true, behavior);
         smokeSystem?.Stop(true, behavior);
+
+        activeFireLights.Remove(this);
+        if (fireLight != null)
+        {
+            fireLight.enabled = false;
+        }
     }
 
     /// <summary>
@@ -130,8 +163,33 @@ public class PixelFireEffect : MonoBehaviour
         flameSystem = CreateLayer("PixelFlames", flameTexture, sortingOrder + 1, ConfigureFlameSystem);
         emberSystem = CreateLayer("PixelEmbers", emberTexture, sortingOrder + 2, ConfigureEmberSystem);
         smokeSystem = CreateLayer("PixelSmoke", smokeTexture, sortingOrder, ConfigureSmokeSystem);
+        flickerSeed = Random.Range(0f, 100f);
+
+        if (enableFireLight)
+        {
+            EnsureFireLight();
+        }
 
         ApplyEmissionRates();
+    }
+
+    private void EnsureFireLight()
+    {
+        Transform existing = transform.Find("FireLight2D");
+        GameObject lightObj = existing != null ? existing.gameObject : new GameObject("FireLight2D");
+        lightObj.transform.SetParent(transform, false);
+        lightObj.transform.localPosition = new Vector3(0f, 0.25f, 0f);
+
+        fireLight = lightObj.GetComponent<Light2D>();
+        if (fireLight == null) fireLight = lightObj.AddComponent<Light2D>();
+
+        fireLight.lightType = Light2D.LightType.Point;
+        fireLight.color = fireLightColor;
+        fireLight.intensity = fireLightBaseIntensity;
+        fireLight.pointLightInnerRadius = 0.4f;
+        fireLight.pointLightOuterRadius = fireLightRadius * Mathf.Clamp(intensity, 0.75f, 2f);
+        fireLight.falloffIntensity = 0.65f;
+        fireLight.enabled = false;
     }
 
     private ParticleSystem CreateLayer(string layerName, Texture2D tex, int order, System.Action<ParticleSystem> configure)

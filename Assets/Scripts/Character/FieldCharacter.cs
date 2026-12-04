@@ -78,6 +78,46 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     //TODO: change in place of selecting deployment area later in development
     [SerializeField] private Vector2Int defaultTilePosition = new Vector2Int(4, 4);
 
+    private static Sprite sharedFootShadowSprite;
+
+    private void EnsureFootShadow()
+    {
+        if (transform.Find("FootShadow") != null) return;
+
+        if (sharedFootShadowSprite == null)
+        {
+            const int w = 24;
+            const int h = 12;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            float cx = (w - 1) * 0.5f;
+            float cy = (h - 1) * 0.5f;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x - cx) / (w * 0.5f);
+                    float dy = (y - cy) / (h * 0.5f);
+                    bool inside = (dx * dx + dy * dy) <= 1.0f;
+                    tex.SetPixel(x, y, inside ? new Color(0.05f, 0.06f, 0.14f, 0.42f) : Color.clear);
+                }
+            }
+            tex.Apply();
+            sharedFootShadowSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32f);
+        }
+
+        GameObject shadowObj = new GameObject("FootShadow");
+        shadowObj.transform.SetParent(transform, false);
+        shadowObj.transform.localPosition = new Vector3(0f, -0.18f, 0f);
+        SpriteRenderer sr = shadowObj.AddComponent<SpriteRenderer>();
+        sr.sprite = sharedFootShadowSprite;
+        sr.sortingLayerName = "FloorDecal";
+        sr.sortingOrder = 2;
+    }
+
     private void OnEnable()
     {
         activeCharacters.Add(this);
@@ -90,6 +130,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
 
     void Start()
     {
+        EnsureFootShadow();
         if (unit == null)
         {
             SetupUnit(defaultBase, defaultTilePosition);
