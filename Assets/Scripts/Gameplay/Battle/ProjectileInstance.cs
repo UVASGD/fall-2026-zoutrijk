@@ -58,12 +58,13 @@ public class ProjectileInstance : MonoBehaviour
 
         if (target != null && target.gameObject.activeInHierarchy)
         {
-            foreach (FieldCharacter character in FindObjectsByType<FieldCharacter>()
+            foreach (FieldCharacter character in FieldCharacter.ActiveCharacters
                 .Where(character => character != null
                     && character.gameObject.activeInHierarchy
                     && character.TilePosition != null
                     && (character == target || character.PlayerControlled != attackerPlayerControlled)
-                    && target.GetTileDistanceTo(character) <= splashRadius))
+                    && target.GetTileDistanceTo(character) <= splashRadius)
+                .ToList())
             {
                 character.TakeDamage(damage, damageType);
             }

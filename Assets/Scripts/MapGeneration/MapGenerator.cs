@@ -136,6 +136,8 @@ public class ProceduralCityGenerator : MonoBehaviour
     public Color brazierLightColor = new Color(1f, 0.68f, 0.34f, 1f);
     public float brazierLightIntensity = 0.9f;
     public float brazierLightRadius = 6.5f;
+    [Tooltip("Spawns small drifting clouds with ground shadows across the battlemap.")]
+    public bool enableDynamicClouds = true;
 
     [Tooltip("How many tiles to skip between wall tower placements. Values are snapped to the 4x4 grid.")]
     [Min(4)] public int towerSpacing = 16;
@@ -236,6 +238,7 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
 
         seedBiome = seedData.biome;
+        ApplyCitySiegeProfile(seedData.citySiegeProfile);
 
         // Initialize empty grid
         cityGrid = new CellType[mapWidth, mapLength];
@@ -285,6 +288,10 @@ public class ProceduralCityGenerator : MonoBehaviour
 
         // Ensure lighting mood & shadow settings are applied before baking projected FloorDecal shadows.
         EnsureBattleLightingController();
+        if (enableDynamicClouds)
+        {
+            EnsureDynamicCloudOverlay();
+        }
 
         // Execute Placements visually in batched Tilemap.SetTiles calls
         if (placer != null && placer.targetTilemaps != null && placer.targetTilemaps.Count > 0)
@@ -2237,6 +2244,68 @@ public class ProceduralCityGenerator : MonoBehaviour
         GameObject lightingRoot = GameObject.Find("Lighting");
         if (lightingRoot == null) lightingRoot = new GameObject("BattleLightingController");
         lightingRoot.AddComponent<BattleLightingController>();
+    }
+
+    private void EnsureDynamicCloudOverlay()
+    {
+        if (!Application.isPlaying || placer == null || placer.targetTilemaps == null || placer.targetTilemaps.Count == 0) return;
+
+        Tilemap refMap = placer.targetTilemaps[0];
+        if (refMap == null || refMap.layoutGrid == null) return;
+
+        DynamicCloudOverlay clouds = FindAnyObjectByType<DynamicCloudOverlay>();
+        if (clouds == null)
+        {
+            GameObject cloudObj = new GameObject("DynamicCloudOverlay");
+            clouds = cloudObj.AddComponent<DynamicCloudOverlay>();
+        }
+
+        Grid grid = refMap.layoutGrid;
+        Vector3 p0 = grid.GetCellCenterWorld(new Vector3Int(0, 0, 0));
+        Vector3 p1 = grid.GetCellCenterWorld(new Vector3Int(mapWidth, 0, 0));
+        Vector3 p2 = grid.GetCellCenterWorld(new Vector3Int(0, mapLength, 0));
+        Vector3 p3 = grid.GetCellCenterWorld(new Vector3Int(mapWidth, mapLength, 0));
+
+        Bounds worldBounds = new Bounds(p0, Vector3.zero);
+        worldBounds.Encapsulate(p1);
+        worldBounds.Encapsulate(p2);
+        worldBounds.Encapsulate(p3);
+        clouds.ConfigureForMapBounds(worldBounds);
+    }
+
+    private void ApplyCitySiegeProfile(CitySiegeProfile profile)
+    {
+        if (profile == null || !profile.overrideCitySettings) return;
+
+        mainRoadLayout = profile.mainRoadLayout;
+        walledCity = profile.walledCity;
+        roundedWalls = profile.roundedWalls;
+        wallRoundness = profile.wallRoundness;
+        wallOrganicWobble = profile.wallOrganicWobble;
+        enableOutcroppings = profile.enableOutcroppings;
+
+        totalBuildingsToSpawn = profile.totalBuildingsToSpawn;
+        minBuildingSpacing = profile.minBuildingSpacing;
+        enablePlazas = profile.enablePlazas;
+        enableAlleyways = profile.enableAlleyways;
+        enableBarricades = profile.enableBarricades;
+        maxBarricades = profile.maxBarricades;
+        enableCoastalDocks = profile.enableCoastalDocks;
+        enableCityTrees = profile.enableCityTrees;
+        maxCityTrees = profile.maxCityTrees;
+
+        if (profile.customBuildingPrefabs != null && profile.customBuildingPrefabs.Count > 0)
+        {
+            buildingPrefabs = new List<StructureData>(profile.customBuildingPrefabs);
+        }
+        if (profile.customWallChunk != null) wallChunk = profile.customWallChunk;
+        if (profile.customTowerChunk != null) towerChunk = profile.customTowerChunk;
+        if (profile.customGatehouseChunk != null) gatehouseChunk = profile.customGatehouseChunk;
+        if (profile.customInvertedGatehouseChunk != null) invertedGatehouseChunk = profile.customInvertedGatehouseChunk;
+        if (profile.customRoadChunk != null) roadChunk = profile.customRoadChunk;
+        if (profile.customSideRoadChunk != null) sideRoadChunk = profile.customSideRoadChunk;
+        if (profile.customPlazaChunk != null) plazaChunk = profile.customPlazaChunk;
+        if (profile.customLandmarkChunk != null) landmarkChunk = profile.customLandmarkChunk;
     }
 
     private List<StructureData> GetAvailableTreeChunks()

@@ -845,6 +845,32 @@ MonoBehaviour:
   availableToBuildBuildings: []
   recruitableUnits: []
   garrison: []
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &132039600
 SpriteRenderer:
   serializedVersion: 3
@@ -891,7 +917,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -1185,13 +1211,14 @@ MonoBehaviour:
       plating: 0
       padding: 0
       mail: 0
-    unitHealth: 5
+    unitHealth: 25
     attachedUnit: {fileID: 11400000, guid: b2aac64e9b57beb4b98059fc3a69caea, type: 2}
   general: {fileID: 11400000, guid: 854f433fde3a0e64daa377b95cdcd1ea, type: 2}
   armyId: 
   startingRegion: DOL
   startingOwner: OMN
   movementRangeIndicator: {fileID: 1960368374}
+  movementPixelConstant: 64
 --- !u!61 &200403829
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -1467,6 +1494,32 @@ MonoBehaviour:
       mail: 0
     unitHealth: 3
     attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 5
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &227937326
 SpriteRenderer:
   serializedVersion: 3
@@ -1513,7 +1566,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -1634,6 +1687,32 @@ MonoBehaviour:
       mail: 0
     unitHealth: 3
     attachedUnit: {fileID: 11400000, guid: b2aac64e9b57beb4b98059fc3a69caea, type: 2}
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &229425215
 SpriteRenderer:
   serializedVersion: 3
@@ -1680,7 +1759,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -2232,6 +2311,32 @@ MonoBehaviour:
       mail: 0
     unitHealth: 3
     attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &389537590
 SpriteRenderer:
   serializedVersion: 3
@@ -2278,7 +2383,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -2962,6 +3067,32 @@ MonoBehaviour:
       mail: 0
     unitHealth: 3
     attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &512791920
 SpriteRenderer:
   serializedVersion: 3
@@ -3008,7 +3139,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -4628,7 +4759,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -4664,6 +4795,32 @@ MonoBehaviour:
   availableToBuildBuildings: []
   recruitableUnits: []
   garrison: []
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 2
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!61 &803544369
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -4817,6 +4974,32 @@ MonoBehaviour:
       mail: 0
     unitHealth: 3
     attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 4
+    walledCity: 0
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &808724764
 SpriteRenderer:
   serializedVersion: 3
@@ -4863,7 +5046,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -4916,6 +5099,11 @@ MonoBehaviour:
   showPixelGridLines: 1
   showSampledDataOverlay: 1
   overlayOpacity: 0.9
+  spawnBridgeVisualsOnStart: 1
+  bridgeVisualColor: {r: 0.48, g: 0.3, b: 0.16, a: 1}
+  bridgeSortingLayer: Default
+  bridgeSortingOrder: 1
+  bridgePaddingWorld: 0.02
 --- !u!4 &813845831
 Transform:
   m_ObjectHideFlags: 0
@@ -6347,7 +6535,7 @@ Transform:
   m_GameObject: {fileID: 969153455}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 31.14, y: 23.94, z: 0.5}
+  m_LocalPosition: {x: 11.62, y: 17.42, z: 0.5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -6400,7 +6588,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 932747593
-  m_SortingLayer: 7
+  m_SortingLayer: 8
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 2c0016ec598fd7c49a07fa9059ebd16b, type: 3}
@@ -6502,6 +6690,7 @@ MonoBehaviour:
   startingRegion: VAL
   startingOwner: BRE
   movementRangeIndicator: {fileID: 1689874237}
+  movementPixelConstant: 64
 --- !u!1 &1005032774
 GameObject:
   m_ObjectHideFlags: 0
@@ -7450,6 +7639,32 @@ MonoBehaviour:
   availableToBuildBuildings: []
   recruitableUnits: []
   garrison: []
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &1129372308
 SpriteRenderer:
   serializedVersion: 3
@@ -7496,7 +7711,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -7656,6 +7871,32 @@ MonoBehaviour:
   availableToBuildBuildings: []
   recruitableUnits: []
   garrison: []
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &1199112583
 SpriteRenderer:
   serializedVersion: 3
@@ -7702,7 +7943,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -8987,6 +9228,32 @@ MonoBehaviour:
   availableToBuildBuildings: []
   recruitableUnits: []
   garrison: []
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &1508974395
 SpriteRenderer:
   serializedVersion: 3
@@ -9033,7 +9300,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -9967,6 +10234,32 @@ MonoBehaviour:
   availableToBuildBuildings: []
   recruitableUnits: []
   garrison: []
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &1631470973
 SpriteRenderer:
   serializedVersion: 3
@@ -10013,7 +10306,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -10762,6 +11055,32 @@ MonoBehaviour:
   availableToBuildBuildings: []
   recruitableUnits: []
   garrison: []
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &1690020058
 SpriteRenderer:
   serializedVersion: 3
@@ -10808,7 +11127,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}
@@ -11077,6 +11396,32 @@ MonoBehaviour:
     cityDevelopmentLevel: 0
     isSiegeBattle: 0
     cityBuildingStructures: []
+    citySiegeProfile:
+      overrideCitySettings: 0
+      mainRoadLayout: 0
+      walledCity: 1
+      roundedWalls: 1
+      wallRoundness: 0.78
+      wallOrganicWobble: 2
+      enableOutcroppings: 1
+      totalBuildingsToSpawn: 60
+      minBuildingSpacing: 1
+      enablePlazas: 1
+      enableAlleyways: 1
+      enableBarricades: 1
+      maxBarricades: 5
+      enableCoastalDocks: 1
+      enableCityTrees: 1
+      maxCityTrees: 10
+      customBuildingPrefabs: []
+      customWallChunk: {fileID: 0}
+      customTowerChunk: {fileID: 0}
+      customGatehouseChunk: {fileID: 0}
+      customInvertedGatehouseChunk: {fileID: 0}
+      customRoadChunk: {fileID: 0}
+      customSideRoadChunk: {fileID: 0}
+      customPlazaChunk: {fileID: 0}
+      customLandmarkChunk: {fileID: 0}
   playerArmy:
     units: []
   enemyArmy:
@@ -11110,6 +11455,9 @@ MonoBehaviour:
     enemyCasualties: 0
     survivingPlayerUnits: []
     survivingEnemyUnits: []
+  hasRandomizedLighting: 0
+  isWinterBattle: 0
+  battleLightingMood: 0
 --- !u!1 &1762860537
 GameObject:
   m_ObjectHideFlags: 0
@@ -12355,6 +12703,32 @@ MonoBehaviour:
   availableToBuildBuildings: []
   recruitableUnits: []
   garrison: []
+  siegeProfile:
+    overrideCitySettings: 0
+    mainRoadLayout: 0
+    walledCity: 1
+    roundedWalls: 1
+    wallRoundness: 0.78
+    wallOrganicWobble: 2
+    enableOutcroppings: 1
+    totalBuildingsToSpawn: 60
+    minBuildingSpacing: 1
+    enablePlazas: 1
+    enableAlleyways: 1
+    enableBarricades: 1
+    maxBarricades: 5
+    enableCoastalDocks: 1
+    enableCityTrees: 1
+    maxCityTrees: 10
+    customBuildingPrefabs: []
+    customWallChunk: {fileID: 0}
+    customTowerChunk: {fileID: 0}
+    customGatehouseChunk: {fileID: 0}
+    customInvertedGatehouseChunk: {fileID: 0}
+    customRoadChunk: {fileID: 0}
+    customSideRoadChunk: {fileID: 0}
+    customPlazaChunk: {fileID: 0}
+    customLandmarkChunk: {fileID: 0}
 --- !u!212 &1976968097
 SpriteRenderer:
   serializedVersion: 3
@@ -12401,7 +12775,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: -1676307889
-  m_SortingLayer: 6
+  m_SortingLayer: 7
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: 7a9b4e4a6979f70429470275b6c41e19, type: 3}

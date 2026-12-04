@@ -35,6 +35,10 @@ public class MapCity : MonoBehaviour
     public IReadOnlyList<BuildingConstruction> ConstructionQueue => constructionQueue;
     public IReadOnlyList<UnitRecruiment> RecruitmentQueue => recruitmentQueue;
 
+    [Header("Siege Map Generation Details")]
+    [SerializeField] private CitySiegeProfile siegeProfile = new CitySiegeProfile();
+    public CitySiegeProfile SiegeProfile => siegeProfile;
+
     /// <summary>
     /// Sets up a city for use on the campaign map
     /// </summary>
@@ -498,4 +502,53 @@ public class UnitRecruitmentSaveData
     public string unitBaseAssetName;
     public int turnsRemaining;
     public int batchSize;
+}
+
+/// <summary>
+/// Per-city battle map generation settings stored on MapCity and carried through BattleMapMessenger.
+/// </summary>
+[System.Serializable]
+public class CitySiegeProfile
+{
+    [Tooltip("When enabled, these per-city settings override the battle scene's default ProceduralCityGenerator settings.")]
+    public bool overrideCitySettings;
+
+    [Header("Layout & Walls")]
+    public ProceduralCityGenerator.MainRoadLayout mainRoadLayout = ProceduralCityGenerator.MainRoadLayout.Auto;
+    public bool walledCity = true;
+    public bool roundedWalls = true;
+    [Range(0f, 1f)] public float wallRoundness = 0.78f;
+    [Range(0f, 4f)] public float wallOrganicWobble = 2.0f;
+    public bool enableOutcroppings = true;
+
+    [Header("Density & Features")]
+    [Min(0)] public int totalBuildingsToSpawn = 60;
+    [Range(0, 2)] public int minBuildingSpacing = 1;
+    public bool enablePlazas = true;
+    public bool enableAlleyways = true;
+    public bool enableBarricades = true;
+    [Range(0, 12)] public int maxBarricades = 5;
+    public bool enableCoastalDocks = true;
+    public bool enableCityTrees = true;
+    [Range(0, 24)] public int maxCityTrees = 10;
+
+    [Header("Optional Per-City Structure Overrides")]
+    public List<StructureData> customBuildingPrefabs = new List<StructureData>();
+    public StructureData customWallChunk;
+    public StructureData customTowerChunk;
+    public StructureData customGatehouseChunk;
+    public StructureData customInvertedGatehouseChunk;
+    public StructureData customRoadChunk;
+    public StructureData customSideRoadChunk;
+    public StructureData customPlazaChunk;
+    public StructureData customLandmarkChunk;
+
+    public CitySiegeProfile Clone()
+    {
+        CitySiegeProfile copy = (CitySiegeProfile)MemberwiseClone();
+        copy.customBuildingPrefabs = customBuildingPrefabs != null
+            ? new List<StructureData>(customBuildingPrefabs)
+            : new List<StructureData>();
+        return copy;
+    }
 }

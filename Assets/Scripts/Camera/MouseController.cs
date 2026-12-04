@@ -29,6 +29,7 @@ public class MouseController : MonoBehaviour
     private OverlayTile formationDragOrigin;
     private Vector2 formationDragStartScreen;
     [SerializeField] private float formationDragDeadZonePixels = 16f;
+    [SerializeField] private float selectionDragDeadZonePixels = 8f;
     private OverlayTile deploymentDragOrigin;
     private Vector2 deploymentDragStartScreen;
     private float deploymentInputBlockedUntil;
@@ -121,6 +122,11 @@ public class MouseController : MonoBehaviour
 
     public void BeginSelection()
     {
+        if (BattleManager.i != null && BattleManager.i.battleState == BattleState.Deployment)
+        {
+            return;
+        }
+
         isSelecting = true;
         BattleUI.i.SetSelecting(true);
     }
@@ -135,25 +141,64 @@ public class MouseController : MonoBehaviour
         isSelecting = false;
         BattleUI.i.SetSelecting(false);
 
-        List<FieldCharacter> highlightedUnits = HighlightAllUnitsInRegion(BattleUI.i.SelectorOrigin, CurrentMousePos);
-
-        FieldCharacter clickedCharacter = GetFieldCharacterAtMousePosition();
-        if (highlightedUnits.Count == 0 && clickedCharacter != null && clickedCharacter.PlayerControlled)
+        if (BattleManager.i != null && BattleManager.i.battleState == BattleState.Deployment)
         {
-            highlightedUnits = new List<FieldCharacter> { clickedCharacter };
+            return;
         }
 
+        Vector2 origin = BattleUI.i != null ? BattleUI.i.SelectorOrigin : CurrentMousePos;
+        float dragDistance = Vector2.Distance(origin, CurrentMousePos);
         bool addToSelection = BattleKeyboardManager.i != null
             ? BattleKeyboardManager.i.IsCtrlModifierHeld()
             : Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed;
 
-        if (addToSelection)
+        if (dragDistance > selectionDragDeadZonePixels)
         {
-            AddToSelection(highlightedUnits);
+            List<FieldCharacter> highlightedUnits = HighlightAllUnitsInRegion(origin, CurrentMousePos);
+            if (highlightedUnits.Count > 0)
+            {
+                updateBattleState?.Invoke(BattleState.UnitSelected);
+            }
+
+            if (addToSelection)
+            {
+                AddToSelection(highlightedUnits);
+            }
+            else
+            {
+                ApplySelection(highlightedUnits);
+            }
+
+            return;
         }
-        else
+
+        clickedTile = hoveredTile;
+        clickedTile?.ShowTile();
+
+        FieldCharacter clickedCharacter = GetFieldCharacterAtMousePosition();
+        MapObject clickedObject = clickedCharacter != null
+            ? clickedCharacter
+            : clickedTile != null ? clickedTile.RestingObject : null;
+
+        if (clickedObject != null)
         {
-            ApplySelection(highlightedUnits);
+            updateBattleState?.Invoke(BattleState.UnitSelected);
+
+            if (clickedCharacter != null && clickedCharacter.PlayerControlled)
+            {
+                if (addToSelection)
+                {
+                    AddToSelection(new List<FieldCharacter> { clickedCharacter });
+                }
+                else
+                {
+                    ApplySelection(new List<FieldCharacter> { clickedCharacter });
+                }
+            }
+            else if (!addToSelection)
+            {
+                ClearSelectedUnits();
+            }
         }
     }
 
@@ -178,10 +223,9 @@ public class MouseController : MonoBehaviour
 
     private void UpdateRangedRangeBoundary(BattleState battleState)
     {
-        FieldCharacter selectedRangedUnit = selectedCharacters != null && selectedCharacters.Count == 1
-            ? selectedCharacters[0]
-            : null;
-        int range = selectedRangedUnit != null && selectedRangedUnit.IsRanged
+        FieldCharacter selectedRangedUnit = selectedCharacters?
+            .FirstOrDefault(unit => unit != null && !unit.IsDead && unit.IsRanged);
+        int range = selectedRangedUnit != null
             ? selectedRangedUnit.MaximumRangedRange
             : -1;
 
@@ -258,11 +302,12 @@ public class MouseController : MonoBehaviour
 
     private void UpdateRangedSplashPreview(BattleState battleState)
     {
-        FieldCharacter selectedRangedUnit = selectedCharacters != null && selectedCharacters.Count == 1
-            ? selectedCharacters[0]
-            : null;
-        int splashRadius = selectedRangedUnit != null && selectedRangedUnit.IsRanged && selectedRangedUnit.RangedProjectile != null
-            ? selectedRangedUnit.RangedProjectile.SplashRadius
+        int splashRadius = selectedCharacters != null
+            ? selectedCharacters
+                .Where(unit => unit != null && !unit.IsDead && unit.IsRanged && unit.RangedProjectile != null)
+                .Select(unit => unit.RangedProjectile.SplashRadius)
+                .DefaultIfEmpty(-1)
+                .Max()
             : -1;
 
         if (battleState != BattleState.UnitSelected
@@ -288,15 +333,16 @@ public class MouseController : MonoBehaviour
             return;
         }
 
-        foreach (OverlayTile tile in MapManager.i.map.Values)
+        Vector2Int origin = hoveredTile.gridLocation;
+        for (int dx = -splashRadius; dx <= splashRadius; dx++)
         {
-            int distance = Mathf.Max(
-                Mathf.Abs(tile.gridLocation.x - hoveredTile.gridLocation.x),
-                Mathf.Abs(tile.gridLocation.y - hoveredTile.gridLocation.y));
-            if (distance <= splashRadius)
+            for (int dy = -splashRadius; dy <= splashRadius; dy++)
             {
-                tile.ShowTile();
-                rangedSplashPreviewTiles.Add(tile);
+                if (MapManager.i.TryGetOverlayTile(new Vector2Int(origin.x + dx, origin.y + dy), out OverlayTile tile) && tile != null)
+                {
+                    tile.ShowTile();
+                    rangedSplashPreviewTiles.Add(tile);
+                }
             }
         }
     }
@@ -384,46 +430,7 @@ public class MouseController : MonoBehaviour
             return;
         }
 
-        if (Mouse.current.leftButton.wasPressedThisFrame)
-        {
-            clickedTile = hoveredTile;
-            clickedTile?.ShowTile();
-
-            FieldCharacter clickedCharacter = GetFieldCharacterAtMousePosition();
-            MapObject clickedObject = clickedCharacter != null
-                ? clickedCharacter
-                : clickedTile != null ? clickedTile.RestingObject : null;
-
-            if (clickedObject != null)
-            {
-                updateBattleState?.Invoke(BattleState.UnitSelected);
-
-                if (clickedCharacter != null && clickedCharacter.PlayerControlled)
-                {
-                    bool addToSelection = BattleKeyboardManager.i != null
-                        ? BattleKeyboardManager.i.IsCtrlModifierHeld()
-                        : Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed;
-
-                    if (addToSelection)
-                    {
-                        AddToSelection(new List<FieldCharacter> { clickedCharacter });
-                    }
-                    else
-                    {
-                        ApplySelection(new List<FieldCharacter> { clickedCharacter });
-                    }
-                }
-                else if (BattleKeyboardManager.i == null || !BattleKeyboardManager.i.IsCtrlModifierHeld())
-                {
-                    ClearSelectedUnits();
-                }
-            }
-        }
-        else if (Mouse.current.rightButton.wasReleasedThisFrame && hoveredTile != null && !suppressRegularRightClickThisFrame)
-        {
-            HandleRegularRightClick();
-        }
-        else if (battleState == BattleState.CheckingLOS && clickedTile != null && hoveredTile != null)
+        if (battleState == BattleState.CheckingLOS && clickedTile != null && hoveredTile != null)
         {
             MapManager.i.UpdateLOSIndicator(clickedTile, hoveredTile);
         }
@@ -551,14 +558,15 @@ public class MouseController : MonoBehaviour
         {
             if (!restingCharacter.PlayerControlled)
             {
-                foreach (FieldCharacter attacker in selectedCharacters)
-                {
-                    if (attacker == null)
-                    {
-                        continue;
-                    }
+                bool allSelectedAreRanged = selectedCharacters.All(unit => unit == null || unit.IsRanged);
+                List<FieldCharacter> orderedAttackers = selectedCharacters
+                    .Where(attacker => attacker != null && !attacker.IsDead)
+                    .OrderBy(attacker => attacker.GetTileDistanceTo(restingCharacter))
+                    .ToList();
 
-                    if (attacker.IsRanged && !IsRangedAttackModifierHeld)
+                foreach (FieldCharacter attacker in orderedAttackers)
+                {
+                    if (attacker.IsRanged && !IsRangedAttackModifierHeld && !allSelectedAreRanged)
                     {
                         continue;
                     }
@@ -576,8 +584,9 @@ public class MouseController : MonoBehaviour
         Vector2 min = Vector2.Min(origin, destination);
         Rect selectionRect = new Rect(min, Vector2.Max(origin, destination) - min);
 
-        foreach (FieldCharacter character in FindObjectsByType<FieldCharacter>())
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
         {
+            if (character == null || character.IsDead || !character.gameObject.activeInHierarchy) continue;
             if (character == null || !character.gameObject.activeInHierarchy || !character.PlayerControlled)
             {
                 continue;
@@ -604,8 +613,9 @@ public class MouseController : MonoBehaviour
         FieldCharacter selectedCharacter = null;
         int highestSortingOrder = int.MinValue;
 
-        foreach (FieldCharacter character in FindObjectsByType<FieldCharacter>())
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
         {
+            if (character == null || character.IsDead || !character.gameObject.activeInHierarchy) continue;
             if (character == null || !character.gameObject.activeInHierarchy)
             {
                 continue;
@@ -638,30 +648,40 @@ public class MouseController : MonoBehaviour
         return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
     }
 
+    private Camera cachedMainCamera;
+    private Camera MainCam => cachedMainCamera != null ? cachedMainCamera : (cachedMainCamera = Camera.main);
+
     public OverlayTile GetOverlayTileFromMousePos()
     {
-        var focusedTileHit = GetFocusedOnTile();
-        if (focusedTileHit.HasValue)
+        if (Mouse.current == null || MainCam == null)
         {
-            GameObject overlayTile = focusedTileHit.Value.collider.gameObject;
-            hoveredTile = overlayTile.GetComponent<OverlayTile>();
-
-            return hoveredTile;
+            hoveredTile = null;
+            return null;
         }
 
-        hoveredTile = null;
-        return null;
+        Vector2 mousePosition = MainCam.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+        hoveredTile = GetOverlayTileFromPosition(mousePosition);
+        return hoveredTile;
     }
 
     public OverlayTile GetOverlayTileFromPosition(Vector2 position)
     {
-        var focusedTileHit = GetTileFromPos(position);
+        if (MapManager.i != null && MapManager.i.WalkableMap != null && MapManager.i.WalkableMap.layoutGrid != null)
+        {
+            Vector3Int cell = MapManager.i.WalkableMap.layoutGrid.WorldToCell(position);
+            if (MapManager.i.TryGetOverlayTile(new Vector2Int(cell.x, cell.y), out OverlayTile gridTile))
+            {
+                hoveredTile = gridTile;
+                return gridTile;
+            }
+            return null;
+        }
 
+        var focusedTileHit = GetTileFromPos(position);
         if (focusedTileHit.HasValue)
         {
             GameObject overlayTile = focusedTileHit.Value.collider.gameObject;
             hoveredTile = overlayTile.GetComponent<OverlayTile>();
-
             return hoveredTile;
         }
 

@@ -35,6 +35,7 @@ public class CharacterSpriteHandler : MonoBehaviour
     private Vector2Int walkingDirection = ObjectAnimation.DownRight;
     private int walkingFrameIndex;
     private float walkingFrameTime;
+    private bool isPlayingOneshot;
 
     //init function to be used by the FieldCharacter
     public void Setup(CombatSpriteDepot depot)
@@ -101,6 +102,7 @@ public class CharacterSpriteHandler : MonoBehaviour
     {
         if (HasDyingAnimation)
         {
+            isPlayingOneshot = false;
             yield return PlayOneshotAnimation(dyingAnimation);
         }
     }
@@ -120,6 +122,11 @@ public class CharacterSpriteHandler : MonoBehaviour
 
     private void RefreshCurrentAnimationSprite()
     {
+        if (animationState == CharacterAnimationState.OneshotAnimation)
+        {
+            return;
+        }
+
         ObjectAnimation animation = null;
         if (animationState == CharacterAnimationState.LoopingAnimation)
         {
@@ -145,6 +152,17 @@ public class CharacterSpriteHandler : MonoBehaviour
 
     public IEnumerator PlayOneshotAnimation(ObjectAnimation animation)
     {
+        if (animation == null)
+        {
+            yield break;
+        }
+
+        while (isPlayingOneshot)
+        {
+            yield return null;
+        }
+
+        isPlayingOneshot = true;
         animationState = CharacterAnimationState.OneshotAnimation;
 
         float elapsedTime = 0f;
@@ -154,6 +172,8 @@ public class CharacterSpriteHandler : MonoBehaviour
 
         if (sprites.Count == 0)
         {
+            isPlayingOneshot = false;
+            animationState = CharacterAnimationState.Idle;
             yield break;
         }
 
@@ -175,6 +195,7 @@ public class CharacterSpriteHandler : MonoBehaviour
             yield return null;
         }
 
+        isPlayingOneshot = false;
         animationState = CharacterAnimationState.Idle;
     }
 
@@ -298,8 +319,16 @@ public class CharacterSpriteHandler : MonoBehaviour
     private const float hitFlashDelay = 0.1f;
     private const int hitFlashCount = 2;
     private Coroutine hitFlashRoutine;
+    private bool pendingHitFlash;
     private Color baseColor = Color.white;
     
+    private void OnDisable()
+    {
+        isPlayingOneshot = false;
+        pendingHitFlash = false;
+        hitFlashRoutine = null;
+    }
+
     /// <summary>
     /// Plays a red hitflash for taking damage. Usually called in FieldCharacter
     /// </summary>
@@ -308,7 +337,8 @@ public class CharacterSpriteHandler : MonoBehaviour
     {
         if (hitFlashRoutine != null)
         {
-            StopCoroutine(hitFlashRoutine);
+            pendingHitFlash = true;
+            return;
         }
 
         hitFlashRoutine = StartCoroutine(HitFlash());
@@ -316,6 +346,7 @@ public class CharacterSpriteHandler : MonoBehaviour
 
     public void StopHitFlash()
     {
+        pendingHitFlash = false;
         if (hitFlashRoutine != null)
         {
             StopCoroutine(hitFlashRoutine);
@@ -330,13 +361,18 @@ public class CharacterSpriteHandler : MonoBehaviour
 
     private IEnumerator HitFlash()
     {
-        for(int i = 0; i < hitFlashCount; i++)
+        do
         {
-            characterRenderer.color = Color.red;
-            yield return new WaitForSeconds(hitFlashDelay);
-            characterRenderer.color = baseColor;
-            yield return new WaitForSeconds(hitFlashDelay);
+            pendingHitFlash = false;
+            for (int i = 0; i < hitFlashCount; i++)
+            {
+                characterRenderer.color = Color.red;
+                yield return new WaitForSeconds(hitFlashDelay);
+                characterRenderer.color = baseColor;
+                yield return new WaitForSeconds(hitFlashDelay);
+            }
         }
+        while (pendingHitFlash);
 
         hitFlashRoutine = null;
     }

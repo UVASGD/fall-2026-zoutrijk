@@ -17,6 +17,7 @@ public class BattleMapSeedData
     public int cityDevelopmentLevel = 3;
     public bool isSiegeBattle;
     public List<StructureData> cityBuildingStructures = new List<StructureData>();
+    public CitySiegeProfile citySiegeProfile;
 
     public bool HasCityData => localCity != null || hasCitySnapshot;
     public int CityDevelopmentLevel => localCity != null ? localCity.DevelopmentLevel : cityDevelopmentLevel;
@@ -33,6 +34,10 @@ public class BattleMapSeedData
             hasCitySnapshot = true;
             cityName = localCity.cityName;
             cityDevelopmentLevel = localCity.DevelopmentLevel;
+            if (localCity.SiegeProfile != null)
+            {
+                citySiegeProfile = localCity.SiegeProfile.Clone();
+            }
             if (localCity.buildings != null)
             {
                 foreach (CityBuilding building in localCity.buildings)

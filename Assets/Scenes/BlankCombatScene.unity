@@ -364,7 +364,7 @@ TilemapRenderer:
   m_MaxChunkCount: 16
   m_MaxFrameAge: 16
   m_SortOrder: 3
-  m_Mode: 1
+  m_Mode: 0
   m_DetectChunkCullingBounds: 0
 --- !u!1839735485 &172668032
 Tilemap:
@@ -922,6 +922,7 @@ GameObject:
   m_Component:
   - component: {fileID: 538781248}
   - component: {fileID: 538781249}
+  - component: {fileID: 538781250}
   m_Layer: 0
   m_Name: Lighting
   m_TagString: Untagged
@@ -962,6 +963,36 @@ MonoBehaviour:
   postProcessVolume: {fileID: 0}
   enablePostProcessingVolume: 1
   lightingMood: 4
+--- !u!114 &538781250
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 538781247}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 478f9128847f2944883c1ed3212c2b95, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DynamicCloudOverlay
+  textureSize: 180
+  cloudScale: 1.26
+  cloudSpacing: 1.74
+  domainWarpStrength: 1.14
+  coverageThreshold: 1
+  edgeSoftness: 0.5
+  oneMinus: 0
+  pixelCrisp: 1
+  windVelocity: {x: 0.012, y: -0.006}
+  renderCloudPuffs: 0
+  cloudColor: {r: 0.8066038, g: 0.88396233, b: 1, a: 0.2}
+  shadowColor: {r: 0.05, g: 0.06, b: 0.14, a: 0.05490196}
+  shadowOffset: {x: 1.4, y: -1.8}
+  cloudAltitudeOffset: 1.6
+  shadowSortingLayer: Floor
+  shadowSortingOrder: 10
+  cloudSortingLayer: Cloud
+  cloudSortingOrder: 50
 --- !u!1 &607183486
 GameObject:
   m_ObjectHideFlags: 0
@@ -1003,7 +1034,7 @@ MonoBehaviour:
   m_Intensity: 0.7
   m_LightVolumeIntensity: 1
   m_LightVolumeEnabled: 0
-  m_ApplyToSortingLayers: d7624cb011cba1778fa9fa8f000000002fed16691ff6f4f6211342fbcd0b38f34f92159c499998371f7ab10f93a23646i
+  m_ApplyToSortingLayers: d7624cb011cba1778fa9fa8f000000002fed16691ff6f4f6211342fbcd0b38f34f92159c499998371f7ab10f93a23646c512ba52i
   m_LightCookieSprite: {fileID: 0}
   m_DeprecatedPointLightCookieSprite: {fileID: 0}
   m_LightOrder: 0
@@ -1843,7 +1874,7 @@ TilemapRenderer:
   m_MaxChunkCount: 16
   m_MaxFrameAge: 16
   m_SortOrder: 3
-  m_Mode: 1
+  m_Mode: 0
   m_DetectChunkCullingBounds: 0
 --- !u!1839735485 &1363120566
 Tilemap:
@@ -2176,7 +2207,7 @@ TilemapRenderer:
   m_MaxChunkCount: 16
   m_MaxFrameAge: 16
   m_SortOrder: 3
-  m_Mode: 1
+  m_Mode: 0
   m_DetectChunkCullingBounds: 0
 --- !u!1839735485 &1435342453
 Tilemap:
@@ -2622,7 +2653,7 @@ TilemapRenderer:
   m_MaxChunkCount: 16
   m_MaxFrameAge: 16
   m_SortOrder: 3
-  m_Mode: 1
+  m_Mode: 0
   m_DetectChunkCullingBounds: 0
 --- !u!1839735485 &1625432559
 Tilemap:
@@ -3153,7 +3184,7 @@ TilemapRenderer:
   m_MaxChunkCount: 16
   m_MaxFrameAge: 16
   m_SortOrder: 3
-  m_Mode: 1
+  m_Mode: 0
   m_DetectChunkCullingBounds: 0
 --- !u!1839735485 &1704757358
 Tilemap:
@@ -3937,6 +3968,7 @@ MonoBehaviour:
   brazierLightColor: {r: 1, g: 0.68, b: 0.34, a: 1}
   brazierLightIntensity: 0.9
   brazierLightRadius: 6.5
+  enableDynamicClouds: 1
   towerSpacing: 16
   enableIncrementalTowers: 1
   roundedWalls: 1

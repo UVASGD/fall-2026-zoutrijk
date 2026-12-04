@@ -62,6 +62,9 @@ TagManager:
   - name: Wall
     uniqueID: 4080536525
     locked: 0
+  - name: Cloud
+    uniqueID: 1387926213
+    locked: 0
   - name: WorldspaceBattleUI
     uniqueID: 3121876373
     locked: 0

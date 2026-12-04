@@ -269,8 +269,8 @@ public class BattleManager : MonoBehaviour
                 return;
             }
 
-            List<FieldCharacter> opponentArmy = FindObjectsByType<FieldCharacter>()
-                .Where(character => character != null && (character.PlayerControlled ^ attacker.PlayerControlled) && character.TilePosition != null)
+            List<FieldCharacter> opponentArmy = FieldCharacter.ActiveCharacters
+                .Where(character => character != null && !character.IsDead && (character.PlayerControlled ^ attacker.PlayerControlled) && character.TilePosition != null)
                 .ToList();
             int splashRadius = attacker.RangedProjectile != null
                 ? attacker.RangedProjectile.SplashRadius

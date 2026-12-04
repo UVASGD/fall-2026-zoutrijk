@@ -203,7 +203,7 @@ public class BattleSetup : MonoBehaviour
             return;
         }
 
-        List<FieldCharacter> playerCharacters = FindObjectsByType<FieldCharacter>()
+        List<FieldCharacter> playerCharacters = FieldCharacter.ActiveCharacters
             .Where(character => character != null && character.PlayerControlled && character.TilePosition != null)
             .ToList();
         if (playerCharacters.Count == 0)
