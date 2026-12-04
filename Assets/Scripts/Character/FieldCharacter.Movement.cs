@@ -54,14 +54,9 @@ public partial class FieldCharacter
             return;
         }
 
-        if (tilePosition != null && tilePosition != tile)
+        if (tilePosition != null && tilePosition != tile && ReferenceEquals(tilePosition.RestingObject, this))
         {
             tilePosition.ClearRestingObject();
-        }
-
-        if (tile.RestingObject != null && !ReferenceEquals(tile.RestingObject, this))
-        {
-            return;
         }
 
         if (tilePosition != null)
@@ -74,7 +69,10 @@ public partial class FieldCharacter
         }
 
         tilePosition = tile;
-        tile.SetRestingObject(this);
+        if (tile.RestingObject == null || ReferenceEquals(tile.RestingObject, this))
+        {
+            tile.SetRestingObject(this);
+        }
     }
 
     private void UpdateMovementFacing(List<OverlayTile> path, int segmentIndex, OverlayTile sourceTile)
@@ -214,12 +212,17 @@ public partial class FieldCharacter
             float normalizedTime = Mathf.Clamp01(elapsedTime / totalDuration);
             transform.position = GetPositionOnPath(pathPoints, normalizedTime);
 
-            int nextPathIndex = Mathf.Clamp((int)(normalizedTime * activeMovementOrders.Count), 0, Mathf.Max(0, activeMovementOrders.Count - 1));
-            UpdateMovementFacing(activeMovementOrders, nextPathIndex, sourceTile);
-            if (nextPathIndex != pathIndex && nextPathIndex >= 0 && nextPathIndex < activeMovementOrders.Count)
+            int closestStep = Mathf.Clamp(Mathf.RoundToInt(normalizedTime * activeMovementOrders.Count), 0, activeMovementOrders.Count);
+            int facingIndex = Mathf.Clamp(closestStep > 0 ? closestStep - 1 : 0, 0, activeMovementOrders.Count - 1);
+            UpdateMovementFacing(activeMovementOrders, facingIndex, sourceTile);
+            if (closestStep != pathIndex)
             {
-                SetCurrentTile(activeMovementOrders[nextPathIndex]);
-                pathIndex = nextPathIndex;
+                OverlayTile closestTile = closestStep == 0 ? sourceTile : activeMovementOrders[closestStep - 1];
+                if (closestTile != null && closestTile != tilePosition)
+                {
+                    SetCurrentTile(closestTile);
+                }
+                pathIndex = closestStep;
             }
 
             float timeScale = BattleManager.i != null ? BattleManager.i.TimeScaleMultiplier : 1f;

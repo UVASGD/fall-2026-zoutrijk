@@ -12,12 +12,25 @@ public class BattleSetup : MonoBehaviour
     [SerializeField] private DeploymentPhaseUI deploymentPhaseUI;
     [SerializeField] SpeechStitcher speechStitcher;
     [SerializeField] private int enemyDeploymentDistance = 50;
+    [Header("Deployment Zones")]
+    [SerializeField] private int deploymentZoneSize = 28;
+    [SerializeField] private int surroundingTilePadding = 4;
+    [SerializeField] private float deploymentZoneLineWidth = 0.14f;
+    [SerializeField] private Color deploymentZoneColor = Color.yellow;
     private UnitBase selectedUnitBase;
     private FieldCharacter firstDeployedCharacter;
     private FieldCharacter lastDeployedCharacter;
     private readonly List<UnitDeploymentCount> deploymentCounts = new List<UnitDeploymentCount>();
     private List<string> deploymentSpeech;
     private BattleArmyData enemyArmy;
+    private LineRenderer playerDeploymentZoneBoundary;
+    private bool deploymentZonesInitialized;
+    private bool isSiegeBattle;
+    private bool playerAttacking = true;
+    private bool hasCityBounds;
+    private RectInt activeCityBounds;
+    public RectInt PlayerDeploymentZone { get; private set; }
+    public RectInt EnemyDeploymentZone { get; private set; }
     public int SelectedUnitCount => selectedUnitBase == null
         ? 0
         : deploymentCounts.Find(item => item.unitBase == selectedUnitBase)?.count ?? 0;
@@ -37,6 +50,8 @@ public class BattleSetup : MonoBehaviour
         {
             MouseController.i.deploymentTileClicked -= DeploySelectedUnit;
         }
+
+        ClearPlayerDeploymentZoneBoundary();
     }
 
     void Start()
@@ -93,6 +108,333 @@ public class BattleSetup : MonoBehaviour
         CombatMusicManager.i.PlayDeploymentTheme();
 
         BattleUI.i.UpdatePrisonerCount(0); //start off at zero and clear any lingering data
+        deploymentZonesInitialized = false;
+        StartCoroutine(InitializeDeploymentZonesWhenReady());
+    }
+
+    private System.Collections.IEnumerator InitializeDeploymentZonesWhenReady()
+    {
+        while (MapManager.i == null || MapManager.i.map == null || MapManager.i.map.Count == 0)
+        {
+            yield return null;
+        }
+
+        ComputeDeploymentZones();
+        DrawPlayerDeploymentZoneBoundary();
+    }
+
+    private void EnsureDeploymentZonesInitialized()
+    {
+        if (!deploymentZonesInitialized)
+        {
+            ComputeDeploymentZones();
+        }
+    }
+
+    private void ComputeDeploymentZones()
+    {
+        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        ProceduralCityGenerator cityGen = FindAnyObjectByType<ProceduralCityGenerator>();
+
+        int mapW = cityGen != null ? cityGen.mapWidth : 64;
+        int mapL = cityGen != null ? cityGen.mapLength : 64;
+        if (cityGen == null && MapManager.i != null && MapManager.i.WalkableMap != null)
+        {
+            BoundsInt b = MapManager.i.WalkableMap.cellBounds;
+            mapW = Mathf.Max(16, b.size.x);
+            mapL = Mathf.Max(16, b.size.y);
+        }
+
+        isSiegeBattle = messenger != null && messenger.seedData != null && messenger.seedData.isSiegeBattle;
+        playerAttacking = messenger == null || messenger.battleContext == null || messenger.battleContext.playerAttacking;
+        activeCityBounds = cityGen != null && (cityGen.HasCityOrigin || isSiegeBattle)
+            ? cityGen.ActiveCityBounds
+            : default;
+        hasCityBounds = isSiegeBattle && activeCityBounds.width > 0 && activeCityBounds.height > 0;
+
+        Vector2 approachDir = messenger != null && messenger.playerApproachDirection != Vector2.zero
+            ? messenger.playerApproachDirection.normalized
+            : new Vector2(0f, -1f);
+
+        int zoneSize = Mathf.Clamp(Mathf.RoundToInt(deploymentZoneSize / 4f) * 4, 8, Mathf.Min(mapW, mapL));
+        int[,] terrainSample = messenger != null && messenger.seedData != null ? messenger.seedData.terrainSample : null;
+
+        if (hasCityBounds)
+        {
+            RectInt cityZone = ClampZoneToMap(activeCityBounds, mapW, mapL);
+            if (playerAttacking)
+            {
+                PlayerDeploymentZone = FindBestSquareZone(zoneSize, mapW, mapL, approachDir, true, activeCityBounds, terrainSample);
+                EnemyDeploymentZone = cityZone;
+            }
+            else
+            {
+                PlayerDeploymentZone = cityZone;
+                EnemyDeploymentZone = FindBestSquareZone(zoneSize, mapW, mapL, -approachDir, true, activeCityBounds, terrainSample);
+            }
+        }
+        else
+        {
+            PlayerDeploymentZone = FindBestSquareZone(zoneSize, mapW, mapL, approachDir, false, default, terrainSample);
+            EnemyDeploymentZone = FindBestSquareZone(zoneSize, mapW, mapL, -approachDir, false, PlayerDeploymentZone, terrainSample);
+        }
+
+        deploymentZonesInitialized = true;
+    }
+
+    private RectInt ClampZoneToMap(RectInt zone, int mapW, int mapL)
+    {
+        int xMin = Mathf.Clamp(zone.xMin, 0, Mathf.Max(0, mapW - 1));
+        int yMin = Mathf.Clamp(zone.yMin, 0, Mathf.Max(0, mapL - 1));
+        int xMax = Mathf.Clamp(zone.xMax, xMin + 1, mapW);
+        int yMax = Mathf.Clamp(zone.yMax, yMin + 1, mapL);
+        return new RectInt(xMin, yMin, xMax - xMin, yMax - yMin);
+    }
+
+    private RectInt FindBestSquareZone(
+        int zoneSize,
+        int mapW,
+        int mapL,
+        Vector2 preferredSideDir,
+        bool excludeRect,
+        RectInt excludedRect,
+        int[,] terrainSample)
+    {
+        Vector2 mapCenter = new Vector2(mapW * 0.5f, mapL * 0.5f);
+        int maxStartX = Mathf.Max(0, mapW - zoneSize);
+        int maxStartY = Mathf.Max(0, mapL - zoneSize);
+
+        RectInt bestZone = new RectInt(0, 0, Mathf.Min(zoneSize, mapW), Mathf.Min(zoneSize, mapL));
+        float bestScore = float.NegativeInfinity;
+
+        for (int x = 0; x <= maxStartX; x += 4)
+        {
+            for (int y = 0; y <= maxStartY; y += 4)
+            {
+                RectInt candidate = new RectInt(x, y, zoneSize, zoneSize);
+                if (excludeRect && excludedRect.width > 0 && excludedRect.height > 0 && candidate.Overlaps(excludedRect))
+                {
+                    continue;
+                }
+
+                Vector2 center = new Vector2(x + zoneSize * 0.5f, y + zoneSize * 0.5f);
+                float sideAlignment = Vector2.Dot((center - mapCenter).normalized, preferredSideDir);
+                int validTileCount = CountValidLogicTilesInZone(candidate, excludeRect, excludedRect, terrainSample);
+                if (validTileCount == 0)
+                {
+                    continue;
+                }
+
+                float score = validTileCount + sideAlignment * (zoneSize * zoneSize * 0.75f);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestZone = candidate;
+                }
+            }
+        }
+
+        if (float.IsNegativeInfinity(bestScore))
+        {
+            int fallbackX = Mathf.Clamp(Mathf.RoundToInt((mapCenter.x + preferredSideDir.x * mapW * 0.25f - zoneSize * 0.5f) / 4f) * 4, 0, maxStartX);
+            int fallbackY = Mathf.Clamp(Mathf.RoundToInt((mapCenter.y + preferredSideDir.y * mapL * 0.25f - zoneSize * 0.5f) / 4f) * 4, 0, maxStartY);
+            bestZone = new RectInt(fallbackX, fallbackY, Mathf.Min(zoneSize, mapW), Mathf.Min(zoneSize, mapL));
+        }
+
+        return ExpandZoneWithSurroundingMargin(bestZone, surroundingTilePadding, mapW, mapL, excludeRect, excludedRect);
+    }
+
+    private RectInt ExpandZoneWithSurroundingMargin(
+        RectInt zone,
+        int padding,
+        int mapW,
+        int mapL,
+        bool excludeRect,
+        RectInt excludedRect)
+    {
+        if (padding <= 0)
+        {
+            return zone;
+        }
+
+        int xMin = Mathf.Max(0, zone.xMin - padding);
+        int yMin = Mathf.Max(0, zone.yMin - padding);
+        int xMax = Mathf.Min(mapW, zone.xMax + padding);
+        int yMax = Mathf.Min(mapL, zone.yMax + padding);
+
+        if (excludeRect && excludedRect.width > 0 && excludedRect.height > 0)
+        {
+            if (yMax > excludedRect.yMin && yMin < excludedRect.yMax)
+            {
+                if (zone.xMax <= excludedRect.xMin) xMax = Mathf.Min(xMax, excludedRect.xMin);
+                if (zone.xMin >= excludedRect.xMax) xMin = Mathf.Max(xMin, excludedRect.xMax);
+            }
+
+            if (xMax > excludedRect.xMin && xMin < excludedRect.xMax)
+            {
+                if (zone.yMax <= excludedRect.yMin) yMax = Mathf.Min(yMax, excludedRect.yMin);
+                if (zone.yMin >= excludedRect.yMax) yMin = Mathf.Max(yMin, excludedRect.yMax);
+            }
+        }
+
+        return new RectInt(xMin, yMin, Mathf.Max(1, xMax - xMin), Mathf.Max(1, yMax - yMin));
+    }
+
+    private int CountValidLogicTilesInZone(
+        RectInt zone,
+        bool excludeRect,
+        RectInt excludedRect,
+        int[,] terrainSample)
+    {
+        if (MapManager.i == null || MapManager.i.map == null)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        int sampleW = terrainSample != null ? terrainSample.GetLength(0) : 0;
+        int sampleH = terrainSample != null ? terrainSample.GetLength(1) : 0;
+
+        for (int x = zone.xMin; x < zone.xMax; x++)
+        {
+            for (int y = zone.yMin; y < zone.yMax; y++)
+            {
+                Vector2Int pos = new Vector2Int(x, y);
+                if (excludeRect && excludedRect.Contains(pos))
+                {
+                    continue;
+                }
+
+                if (!MapManager.i.TryGetOverlayTile(pos, out OverlayTile tile) || tile == null || tile.isBlocked)
+                {
+                    continue;
+                }
+
+                if (terrainSample != null && sampleW > 0 && sampleH > 0)
+                {
+                    int sx = Mathf.Clamp(x, 0, sampleW - 1);
+                    int sy = Mathf.Clamp(y, 0, sampleH - 1);
+                    int pixel = terrainSample[sx, sy];
+                    if (pixel == 0 || pixel == 5)
+                    {
+                        continue;
+                    }
+                }
+
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    public bool IsTileInPlayerDeploymentZone(OverlayTile tile)
+    {
+        if (tile == null || tile.isBlocked || tile.RestingObject != null)
+        {
+            return false;
+        }
+
+        EnsureDeploymentZonesInitialized();
+        Vector2Int pos = tile.gridLocation;
+        if (!PlayerDeploymentZone.Contains(pos))
+        {
+            return false;
+        }
+
+        if (hasCityBounds)
+        {
+            if (playerAttacking && activeCityBounds.Contains(pos))
+            {
+                return false;
+            }
+
+            if (!playerAttacking && !activeCityBounds.Contains(pos))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public bool IsTileInEnemyDeploymentZone(OverlayTile tile)
+    {
+        if (tile == null || tile.isBlocked || tile.RestingObject != null)
+        {
+            return false;
+        }
+
+        EnsureDeploymentZonesInitialized();
+        Vector2Int pos = tile.gridLocation;
+        if (!EnemyDeploymentZone.Contains(pos))
+        {
+            return false;
+        }
+
+        if (hasCityBounds)
+        {
+            if (playerAttacking && !activeCityBounds.Contains(pos))
+            {
+                return false;
+            }
+
+            if (!playerAttacking && activeCityBounds.Contains(pos))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void DrawPlayerDeploymentZoneBoundary()
+    {
+        ClearPlayerDeploymentZoneBoundary();
+
+        if (MapManager.i == null || MapManager.i.WalkableMap == null || PlayerDeploymentZone.width <= 0 || PlayerDeploymentZone.height <= 0)
+        {
+            return;
+        }
+
+        var tilemap = MapManager.i.WalkableMap;
+        Vector3 minCenter = tilemap.GetCellCenterWorld(new Vector3Int(PlayerDeploymentZone.xMin, PlayerDeploymentZone.yMin, 0));
+        Vector3 xStep = tilemap.GetCellCenterWorld(new Vector3Int(PlayerDeploymentZone.xMin + 1, PlayerDeploymentZone.yMin, 0)) - minCenter;
+        Vector3 yStep = tilemap.GetCellCenterWorld(new Vector3Int(PlayerDeploymentZone.xMin, PlayerDeploymentZone.yMin + 1, 0)) - minCenter;
+
+        Vector3 cornerBottom = minCenter - (xStep + yStep) * 0.5f;
+        Vector3 cornerRight = cornerBottom + xStep * PlayerDeploymentZone.width;
+        Vector3 cornerTop = cornerRight + yStep * PlayerDeploymentZone.height;
+        Vector3 cornerLeft = cornerBottom + yStep * PlayerDeploymentZone.height;
+
+        GameObject boundaryObj = new GameObject("Player Deployment Zone");
+        playerDeploymentZoneBoundary = boundaryObj.AddComponent<LineRenderer>();
+        playerDeploymentZoneBoundary.useWorldSpace = true;
+        playerDeploymentZoneBoundary.loop = true;
+        playerDeploymentZoneBoundary.positionCount = 4;
+        playerDeploymentZoneBoundary.startWidth = deploymentZoneLineWidth;
+        playerDeploymentZoneBoundary.endWidth = deploymentZoneLineWidth;
+        playerDeploymentZoneBoundary.startColor = deploymentZoneColor;
+        playerDeploymentZoneBoundary.endColor = deploymentZoneColor;
+        playerDeploymentZoneBoundary.sortingLayerName = "Floor Highlight";
+        playerDeploymentZoneBoundary.sortingOrder = 5;
+        playerDeploymentZoneBoundary.material = new Material(Shader.Find("Sprites/Default"));
+        playerDeploymentZoneBoundary.SetPositions(new[]
+        {
+            cornerBottom,
+            cornerRight,
+            cornerTop,
+            cornerLeft
+        });
+    }
+
+    private void ClearPlayerDeploymentZoneBoundary()
+    {
+        if (playerDeploymentZoneBoundary != null)
+        {
+            Destroy(playerDeploymentZoneBoundary.gameObject);
+            playerDeploymentZoneBoundary = null;
+        }
     }
 
     public void SelectUnitBase(UnitBase unitBase)
@@ -109,7 +451,7 @@ public class BattleSetup : MonoBehaviour
 
     private void DeploySelectedUnit(OverlayTile tile)
     {
-        if (selectedUnitBase == null || tile == null || tile.RestingObject != null)
+        if (selectedUnitBase == null || !IsTileInPlayerDeploymentZone(tile))
         {
             return;
         }
@@ -147,6 +489,7 @@ public class BattleSetup : MonoBehaviour
     private void EndDeployment()
     {
         selectedUnitBase = null;
+        ClearPlayerDeploymentZoneBoundary();
         DeployEnemyArmy();
         if (lastDeployedCharacter != null)
         {
@@ -236,8 +579,13 @@ public class BattleSetup : MonoBehaviour
             enemyDirection = Vector2Int.up;
         }
 
+        EnsureDeploymentZonesInitialized();
         Vector2Int cardinalEnemyDirection = GetCardinalDirection(enemyDirection);
-        Vector2Int enemyAnchor = playerCenter + cardinalEnemyDirection * Mathf.Max(1, enemyDeploymentDistance);
+        Vector2Int enemyAnchor = EnemyDeploymentZone.width > 0 && EnemyDeploymentZone.height > 0
+            ? new Vector2Int(
+                EnemyDeploymentZone.xMin + EnemyDeploymentZone.width / 2,
+                EnemyDeploymentZone.yMin + EnemyDeploymentZone.height / 2)
+            : playerCenter + cardinalEnemyDirection * Mathf.Max(1, enemyDeploymentDistance);
         HashSet<OverlayTile> occupiedTiles = new HashSet<OverlayTile>(
             playerCharacters.Select(character => character.TilePosition));
         Dictionary<UnitBase, int> enemyUnitCounts = new Dictionary<UnitBase, int>();
@@ -304,12 +652,38 @@ public class BattleSetup : MonoBehaviour
                 {
                     if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(y)) != radius
                         || !MapManager.i.TryGetOverlayTile(location + new Vector2Int(x, y), out OverlayTile candidate)
+                        || !IsTileInEnemyDeploymentZone(candidate)
+                        || occupiedTiles.Contains(candidate))
+                    {
+                        continue;
+                    }
+
+                    tile = candidate;
+                    return true;
+                }
+            }
+        }
+
+        for (int radius = 0; radius <= enemyDeploymentDistance; radius++)
+        {
+            for (int x = -radius; x <= radius; x++)
+            {
+                for (int y = -radius; y <= radius; y++)
+                {
+                    if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(y)) != radius
+                        || !MapManager.i.TryGetOverlayTile(location + new Vector2Int(x, y), out OverlayTile candidate)
                         || candidate == null
                         || candidate.isBlocked
                         || candidate.RestingObject != null
                         || occupiedTiles.Contains(candidate))
                     {
                         continue;
+                    }
+
+                    if (hasCityBounds)
+                    {
+                        if (playerAttacking && !activeCityBounds.Contains(candidate.gridLocation)) continue;
+                        if (!playerAttacking && activeCityBounds.Contains(candidate.gridLocation)) continue;
                     }
 
                     tile = candidate;

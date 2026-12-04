@@ -15,7 +15,10 @@ public class General : ScriptableObject
     [ReadOnly][SerializeField] Dictionary<StatType, int> stats; //stat ints mapped to each type of stat.
     [SerializeField] Noble associatedNoble; //the map noble this general is associated with
     [SerializeField] TraitController traitController; //the general's traits and their effects on stats
+    [SerializeField] private GeneralScorecard scorecard = new GeneralScorecard();
+    [SerializeField] private List<DynamicTraitTriggerRule> customDynamicTraitRules = new List<DynamicTraitTriggerRule>();
     public Noble noble => associatedNoble; //public getter
+    public GeneralScorecard Scorecard => scorecard ?? (scorecard = new GeneralScorecard());
     void Awake() //for SOs this is called on instantiation
     {
         stats = new Dictionary<StatType, int>();
@@ -32,6 +35,11 @@ public class General : ScriptableObject
     public void UpdateEpithet()
     {
         epithet = string.Empty;
+        if (traitController == null || traitController.activeTraits == null)
+        {
+            return;
+        }
+
         int lowestPriority = int.MaxValue;
         foreach (var trait in traitController.activeTraits.Values)
         {
@@ -43,6 +51,52 @@ public class General : ScriptableObject
         }
     }
 
+    public bool AddTraitPoints(string traitID, int points)
+    {
+        if (string.IsNullOrEmpty(traitID) || points == 0)
+        {
+            return false;
+        }
+
+        if (traitController == null)
+        {
+            traitController = new TraitController();
+        }
+
+        if (TraitDB.traitDB == null)
+        {
+            TraitDB.Init();
+        }
+
+        if (TraitDB.traitDB == null || !TraitDB.traitDB.ContainsKey(traitID))
+        {
+            return false;
+        }
+
+        traitController.AddTraitPoints(traitID, points);
+        RecalculateStats();
+        return true;
+    }
+
+    /// <summary>
+    /// Records a completed battle on this general's scorecard, updates rivalries, and triggers dynamic traits.
+    /// </summary>
+    public List<string> RecordBattle(BattleSummary summary, bool forPlayerGeneral)
+    {
+        if (summary == null)
+        {
+            return new List<string>();
+        }
+
+        GeneralRivalryRecord rivalry = Scorecard.RecordBattle(summary, forPlayerGeneral);
+        return DynamicTraitEvaluator.EvaluateBattleTraits(
+            this,
+            summary,
+            forPlayerGeneral,
+            rivalry,
+            customDynamicTraitRules);
+    }
+
     /// <summary>
     /// Just an accessor for the general stat values from its trait controller.
     /// </summary>
@@ -50,16 +104,23 @@ public class General : ScriptableObject
     /// <returns></returns>
     public int GetStatType(StatType stat)
     {
-        return traitController.GetTotalStatVal(stat);
+        return traitController != null ? traitController.GetTotalStatVal(stat) : 0;
     }
 
     [ContextMenu("Recalculate Stats")]
     private void RecalculateStats()
     {
+        if (stats == null)
+        {
+            stats = new Dictionary<StatType, int>();
+        }
+
         int[] statTypes = (int[])Enum.GetValues(typeof(StatType));
         for (int i = 0; i < statTypes.Length; i++)
         {
-            stats[(StatType)statTypes[i]] = traitController.GetTotalStatVal((StatType)statTypes[i]);
+            stats[(StatType)statTypes[i]] = traitController != null
+                ? traitController.GetTotalStatVal((StatType)statTypes[i])
+                : 0;
         }
 
         UpdateEpithet();
@@ -83,7 +144,9 @@ public class General : ScriptableObject
     /// <returns></returns>
     public List<Trait> GetAllTraits()
     {
-        return new List<Trait>(traitController.activeTraits.Values);
+        return traitController != null && traitController.activeTraits != null
+            ? new List<Trait>(traitController.activeTraits.Values)
+            : new List<Trait>();
     }
 }
 

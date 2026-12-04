@@ -16,6 +16,8 @@ public class BattleMapMessenger : MonoBehaviour
     public string enemyArmyId;
     public string targetCityName;
     public string battleRegionCode;
+    public string battleRegionName;
+    public Vector2 playerApproachDirection;
     [HideInInspector] public CampaignStateCapture campaignSnapshot;
     [HideInInspector] public BattleOutcomeData battleOutcome;
 
@@ -33,6 +35,8 @@ public class BattleMapMessenger : MonoBehaviour
         enemyArmyId = null;
         targetCityName = null;
         battleRegionCode = null;
+        battleRegionName = null;
+        playerApproachDirection = Vector2.zero;
         hasRandomizedLighting = false;
         isWinterBattle = false;
         battleLightingMood = BattleLightingController.LightingMood.Auto;
@@ -108,6 +112,7 @@ public class BattleOutcomeData
     public int prisonersCaptured;
     public int playerCasualties;
     public int enemyCasualties;
+    public BattleSummary battleSummary;
     public List<UnitSurvivalData> survivingPlayerUnits = new List<UnitSurvivalData>();
     public List<UnitSurvivalData> survivingEnemyUnits = new List<UnitSurvivalData>();
 }

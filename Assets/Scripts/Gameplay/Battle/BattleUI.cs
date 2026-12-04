@@ -130,7 +130,11 @@ public class BattleUI : MonoBehaviour
 
         if (battleResultsSummaryText != null)
         {
+            string summaryHeader = outcome.battleSummary != null
+                ? $"{outcome.battleSummary.FormatBriefSummary(true)}\n"
+                : string.Empty;
             battleResultsSummaryText.text =
+                summaryHeader +
                 $"Enemy casualties: {outcome.enemyCasualties}\n" +
                 $"Friendly casualties: {outcome.playerCasualties}\n" +
                 $"Prisoners captured: {outcome.prisonersCaptured}";

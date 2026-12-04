@@ -231,6 +231,8 @@ public class CampaignMapManager : MonoBehaviour
         battleMapMessenger.playerArmyId = playerArmy.ArmyId;
         battleMapMessenger.enemyArmyId = enemyArmy.ArmyId;
         battleMapMessenger.battleRegionCode = battleRegion.RegionCode;
+        battleMapMessenger.battleRegionName = battleRegion.RegionName;
+        battleMapMessenger.playerApproachDirection = ((Vector2)playerArmy.transform.position - (Vector2)enemyArmy.transform.position).normalized;
 
         battleMapMessenger.playerArmy = new BattleArmyData(playerArmy);
         
@@ -410,6 +412,8 @@ public class CampaignMapManager : MonoBehaviour
         battleMapMessenger.playerArmyId = playerArmy.ArmyId;
         battleMapMessenger.targetCityName = targetCity.cityName;
         battleMapMessenger.battleRegionCode = battleRegion.RegionCode;
+        battleMapMessenger.battleRegionName = battleRegion.RegionName;
+        battleMapMessenger.playerApproachDirection = ((Vector2)playerArmy.transform.position - (Vector2)targetCity.transform.position).normalized;
 
         battleMapMessenger.playerArmy = new BattleArmyData(playerArmy);
         battleMapMessenger.enemyArmy = new BattleArmyData(targetCity.Garrison);
@@ -956,6 +960,19 @@ public class CampaignMapManager : MonoBehaviour
         BattleOutcomeData outcome = messenger.battleOutcome;
         FieldArmy pArmy = fieldArmies.Find(a => a != null && a.ArmyId == messenger.playerArmyId);
         FieldArmy eArmy = fieldArmies.Find(a => a != null && a.ArmyId == messenger.enemyArmyId);
+
+        General playerGeneral = pArmy != null && pArmy.General != null
+            ? pArmy.General
+            : messenger.battleContext?.playerGeneral;
+        General enemyGeneral = eArmy != null && eArmy.General != null
+            ? eArmy.General
+            : messenger.battleContext?.enemyGeneral;
+
+        if (outcome.battleSummary != null)
+        {
+            playerGeneral?.RecordBattle(outcome.battleSummary, true);
+            enemyGeneral?.RecordBattle(outcome.battleSummary, false);
+        }
 
         if (pArmy != null)
         {

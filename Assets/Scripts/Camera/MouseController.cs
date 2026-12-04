@@ -467,6 +467,11 @@ public class MouseController : MonoBehaviour
             return;
         }
 
+        if (BattleSetup.i != null && !BattleSetup.i.IsTileInPlayerDeploymentZone(tile))
+        {
+            return;
+        }
+
         deploymentTileClicked?.Invoke(tile);
     }
 
@@ -475,6 +480,11 @@ public class MouseController : MonoBehaviour
         ClearDeploymentPreview();
 
         if (origin == null || destination == null)
+        {
+            return;
+        }
+
+        if (BattleSetup.i != null && !BattleSetup.i.IsTileInPlayerDeploymentZone(origin))
         {
             return;
         }
@@ -512,7 +522,8 @@ public class MouseController : MonoBehaviour
                 if (MapManager.i != null
                     && MapManager.i.TryGetOverlayTile(location, out OverlayTile tile)
                     && tile != null
-                    && tile.RestingObject == null)
+                    && tile.RestingObject == null
+                    && (BattleSetup.i == null || BattleSetup.i.IsTileInPlayerDeploymentZone(tile)))
                 {
                     tile.ShowTile();
                     deploymentPreviewTiles.Add(tile);
@@ -1019,20 +1030,8 @@ public class MouseController : MonoBehaviour
             return targetLocations;
         }
 
-        Vector2Int rotatedDelta = new Vector2Int(-dragDelta.x - dragDelta.y, -dragDelta.x + dragDelta.y);
-        bool useHorizontalAxis = Mathf.Abs(rotatedDelta.x) > Mathf.Abs(rotatedDelta.y)
-            || (Mathf.Abs(rotatedDelta.x) == Mathf.Abs(rotatedDelta.y)
-                && rotatedDelta.x * rotatedDelta.y >= 0);
-        Vector2Int axis = new Vector2Int(
-            useHorizontalAxis ? (int)Mathf.Sign(rotatedDelta.x) : 0,
-            useHorizontalAxis ? 0 : (int)Mathf.Sign(rotatedDelta.y));
-
-        if (axis == Vector2Int.zero)
-        {
-            axis = new Vector2Int(0, 1);
-        }
-
-        int dragMagnitude = Mathf.Max(Mathf.Abs(rotatedDelta.x), Mathf.Abs(rotatedDelta.y));
+        Vector2Int axis = SnapToEightWayGridAxis(dragDelta);
+        int dragMagnitude = Mathf.Max(1, Mathf.RoundToInt(Vector2.Dot(dragDelta, axis) / (float)axis.sqrMagnitude));
         int deepCount = Mathf.Clamp(dragMagnitude, 1, units.Count);
         int wideCount = Mathf.Max(1, Mathf.CeilToInt((float)units.Count / deepCount));
 
@@ -1053,6 +1052,21 @@ public class MouseController : MonoBehaviour
         }
 
         return targetLocations;
+    }
+
+    private static Vector2Int SnapToEightWayGridAxis(Vector2Int dragDelta)
+    {
+        if (dragDelta == Vector2Int.zero)
+        {
+            return new Vector2Int(0, 1);
+        }
+
+        float angle = Mathf.Atan2(dragDelta.y, dragDelta.x);
+        int octant = Mathf.RoundToInt(angle / (Mathf.PI * 0.25f));
+        float snappedAngle = octant * (Mathf.PI * 0.25f);
+        return new Vector2Int(
+            Mathf.RoundToInt(Mathf.Cos(snappedAngle)),
+            Mathf.RoundToInt(Mathf.Sin(snappedAngle)));
     }
 
     private OverlayTile GetNearestFreeFormationTile(

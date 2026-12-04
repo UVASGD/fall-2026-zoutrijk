@@ -13,6 +13,10 @@ public class CharacterViewer : MonoBehaviour
     [SerializeField] Transform traitTextParent;
     [SerializeField] GameObject graphicsParent;
 
+    [Header("Scorecard & Rivalries")]
+    [SerializeField] TMP_Text scorecardText;
+    [SerializeField] TMP_Text rivalsText;
+
     [Header("Stat Icon Spawning")]
     [SerializeField] List<Sprite> statIcons;
     [SerializeField] List<Transform> statIconParents;
@@ -55,6 +59,29 @@ public class CharacterViewer : MonoBehaviour
             {
                 Image instantiated = Instantiate(statImagePrefab, statIconParents[(int)stat]).GetComponent<Image>();
                 instantiated.sprite = statIcons[(int)stat]; //instantiate the image, parent it to the vertical layout group, and set its icon
+            }
+        }
+
+        if (scorecardText != null)
+        {
+            scorecardText.text = general.Scorecard.FormatScorecardText();
+        }
+
+        if (rivalsText != null)
+        {
+            List<GeneralRivalryRecord> activeRivals = general.Scorecard.GetActiveRivals();
+            if (activeRivals.Count == 0)
+            {
+                rivalsText.text = "Rivals: None";
+            }
+            else
+            {
+                List<string> rivalEntries = new List<string>();
+                foreach (GeneralRivalryRecord rival in activeRivals)
+                {
+                    rivalEntries.Add($"{rival.rivalGeneralName} ({rival.rivalryStatus}, {rival.winsAgainst}W-{rival.lossesAgainst}L)");
+                }
+                rivalsText.text = "Rivals: " + string.Join(", ", rivalEntries);
             }
         }
     }

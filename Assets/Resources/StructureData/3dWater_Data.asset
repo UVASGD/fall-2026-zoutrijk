@@ -26,20 +26,20 @@ MonoBehaviour:
     - rows: ffffffffffffffffffffffffffffffffi
     - rows: ffffffffffffffffffffffffffffffffi
   - columns:
-    - rows: ffffffffffffffffffffffffffffffffi
-    - rows: ffffffffffffffffffffffffffffffffi
-    - rows: ffffffffffffffffffffffffffffffffi
-    - rows: ffffffffffffffffffffffffffffffffi
+    - rows: 00000000000000000000000000000000i
+    - rows: 00000000000000000000000000000000i
+    - rows: 00000000000000000000000000000000i
+    - rows: 00000000000000000000000000000000i
   - columns:
     - rows: ffffffffffffffffffffffffffffffffi
     - rows: ffffffffffffffffffffffffffffffffi
     - rows: ffffffffffffffffffffffffffffffffi
     - rows: ffffffffffffffffffffffffffffffffi
   - columns:
-    - rows: 00000000000000000000000000000000i
-    - rows: 00000000000000000000000000000000i
-    - rows: 00000000000000000000000000000000i
-    - rows: 00000000000000000000000000000000i
+    - rows: ffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffi
   - columns:
     - rows: ffffffffffffffffffffffffffffffffi
     - rows: ffffffffffffffffffffffffffffffffi

@@ -446,8 +446,8 @@ public class ProceduralCityGenerator : MonoBehaviour
                         {
                             data = terrainChunk,
                             position = new Vector3Int(x, y, 0),
-                            clearWalkableLayer = false,
-                            populateWalkableLayer = true
+                            clearWalkableLayer = true,
+                            populateWalkableLayer = false
                         });
                     }
                 }

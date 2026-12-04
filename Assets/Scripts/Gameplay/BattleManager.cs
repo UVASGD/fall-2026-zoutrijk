@@ -31,6 +31,10 @@ public class BattleManager : MonoBehaviour
         {
             gameObject.AddComponent<BattleSetup>();
         }
+        if (GetComponent<EnemyBattleAI>() == null)
+        {
+            gameObject.AddComponent<EnemyBattleAI>();
+        }
     }
 
     public void RegisterPrisoner(FieldCharacter prisoner)
@@ -57,6 +61,7 @@ public class BattleManager : MonoBehaviour
         battleState = BattleState.SelectUnit;
         SetBattleSpeed(1);
         CombatMusicManager.i?.PlayTacticalTheme();
+        GetComponent<EnemyBattleAI>()?.BeginBattleAI();
     }
 
     void OnDestroy()
@@ -123,11 +128,12 @@ public class BattleManager : MonoBehaviour
         currentStates.Clear();
         currentStates.Push(BattleState.BattleEnded);
         battleState = BattleState.BattleEnded;
+        GetComponent<EnemyBattleAI>()?.StopBattleAI();
         SetBattleSpeed(0);
 
-        BattleOutcomeData outcome = BuildBattleOutcome(playerVictory, lastDeadUnit);
-
         BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        BattleOutcomeData outcome = BuildBattleOutcome(playerVictory, lastDeadUnit, messenger);
+
         if (messenger != null)
         {
             messenger.battleOutcome = outcome;
@@ -141,7 +147,7 @@ public class BattleManager : MonoBehaviour
         BattleUI.i?.ShowBattleResults(outcome);
     }
 
-    private BattleOutcomeData BuildBattleOutcome(bool playerVictory, FieldCharacter lastDeadUnit)
+    private BattleOutcomeData BuildBattleOutcome(bool playerVictory, FieldCharacter lastDeadUnit, BattleMapMessenger messenger = null)
     {
         BattleOutcomeData outcome = new BattleOutcomeData
         {
@@ -184,6 +190,45 @@ public class BattleManager : MonoBehaviour
                 survivingCount = entry.Value
             });
         }
+
+        BattleContext context = messenger != null ? messenger.battleContext : null;
+        bool isSiege = messenger != null && messenger.seedData != null && messenger.seedData.isSiegeBattle;
+        int survivingPlayerTotal = playerCounts.Values.Sum();
+        int survivingEnemyTotal = enemyCounts.Values.Sum();
+        int deployedPlayerStrength = survivingPlayerTotal + outcome.playerCasualties;
+        int deployedEnemyStrength = survivingEnemyTotal + outcome.enemyCasualties;
+        string locationName = !string.IsNullOrEmpty(messenger?.targetCityName)
+            ? messenger.targetCityName
+            : (!string.IsNullOrEmpty(messenger?.battleRegionName)
+                ? messenger.battleRegionName
+                : (!string.IsNullOrEmpty(context?.currentLocation)
+                    ? context.currentLocation
+                    : messenger?.battleRegionCode));
+
+        outcome.battleSummary = new BattleSummary
+        {
+            playerVictory = playerVictory,
+            isSiege = isSiege,
+            playerWasAttacking = context == null || context.playerAttacking,
+            locationName = locationName,
+            playerGeneralName = context?.playerGeneral != null ? context.playerGeneral.FullName.Trim() : string.Empty,
+            playerGeneralAssetName = context?.playerGeneral != null ? context.playerGeneral.name : string.Empty,
+            enemyGeneralName = context?.enemyGeneral != null
+                ? context.enemyGeneral.FullName.Trim()
+                : (isSiege && !string.IsNullOrEmpty(messenger?.targetCityName)
+                    ? $"{messenger.targetCityName} Garrison"
+                    : "Enemy Commander"),
+            enemyGeneralAssetName = context?.enemyGeneral != null ? context.enemyGeneral.name : string.Empty,
+            playerStartingStrength = deployedPlayerStrength > 0
+                ? deployedPlayerStrength
+                : (context != null ? context.playerArmySize : 0),
+            enemyStartingStrength = deployedEnemyStrength > 0
+                ? deployedEnemyStrength
+                : (context != null ? context.enemyArmySize : 0),
+            playerCasualties = outcome.playerCasualties,
+            enemyCasualties = outcome.enemyCasualties,
+            prisonersCaptured = outcome.prisonersCaptured
+        };
 
         return outcome;
     }
@@ -242,6 +287,19 @@ public class BattleManager : MonoBehaviour
     /// <param name="attackType">The type of attack being performed.</param>
     public void PerformAttack(FieldCharacter attacker, ObjectHP receiver, AttackType attackType)
     {
+        if (attacker == null || attacker.IsDead || receiver == null)
+        {
+            return;
+        }
+
+        if (receiver is FieldCharacter targetCharacter)
+        {
+            if (targetCharacter.IsDead || !attacker.IsTargetInWeaponRange(targetCharacter))
+            {
+                return;
+            }
+        }
+
         AudioClip attackSfx = attackType == AttackType.Melee
             ? attacker.MeleeAttackSfx
             : attacker.RangedAttackSfx;

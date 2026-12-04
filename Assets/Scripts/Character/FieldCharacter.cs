@@ -146,6 +146,10 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         }
 
         unit = new Unit(uBase);
+        if (uBase != null && uBase.BasePrimaryWeapon != null)
+        {
+            unitWeapon = uBase.BasePrimaryWeapon;
+        }
         internalCharacterName = uBase.UnitName; //bubbled up 
         spriteHandler.Setup(uBase.CombatSprites);
         SetFacingDirection(uBase.CombatSprites.Idle.facingDirection);
@@ -328,6 +332,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     }
 
     public FieldCharacter AttackTarget => attackTarget;
+    public bool IsAIFormationControlled { get; set; }
 
     private void Update()
     {
@@ -411,8 +416,12 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         if (ShouldCheckForIdleTarget())
         {
             FieldCharacter nearestPlayerTarget = FindNearestPlayerTarget();
-            if (nearestPlayerTarget != null && GetTileDistanceTo(nearestPlayerTarget) <= enemyAggroRange)
+            float effectiveAggroRange = IsAIFormationControlled
+                ? Mathf.Min(3f, enemyAggroRange)
+                : enemyAggroRange;
+            if (nearestPlayerTarget != null && GetTileDistanceTo(nearestPlayerTarget) <= effectiveAggroRange)
             {
+                IsAIFormationControlled = false;
                 SetAttackTarget(nearestPlayerTarget);
             }
         }

@@ -36,7 +36,12 @@ public partial class FieldCharacter
 
     private int GetAttackRange()
     {
-        return IsRangedUnit ? MaximumRangedRange : UnitWeapon.Range;
+        if (IsRangedUnit)
+        {
+            return MaximumRangedRange;
+        }
+
+        return UnitWeapon != null ? Mathf.Max(1, UnitWeapon.Range) : 1;
     }
 
     public bool IsTargetInWeaponRange(FieldCharacter target)
@@ -48,8 +53,24 @@ public partial class FieldCharacter
 
         Vector2Int attackerTile = TilePosition.gridLocation;
         Vector2Int targetTile = target.TilePosition.gridLocation;
+        int attackRange = GetAttackRange();
         int distance = Mathf.Max(Mathf.Abs(attackerTile.x - targetTile.x), Mathf.Abs(attackerTile.y - targetTile.y));
-        return distance <= GetAttackRange();
+        if (distance > attackRange)
+        {
+            return false;
+        }
+
+        if (!IsRangedUnit && MapManager.i != null && MapManager.i.TryGetOverlayTile(attackerTile + new Vector2Int(1, -1), out OverlayTile stepTile) && stepTile != null)
+        {
+            float oneTileWorldWidth = Vector2.Distance(TilePosition.transform.position, stepTile.transform.position);
+            float maxWorldRange = oneTileWorldWidth * (attackRange + 0.35f);
+            if (Vector2.Distance(transform.position, target.transform.position) > maxWorldRange)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public bool TryFindNearestAttackTile(FieldCharacter target, out OverlayTile nearestTile)
@@ -397,11 +418,19 @@ public partial class FieldCharacter
         while (unit != null && unit._base != null && attackTarget != null)
         {
             FieldCharacter target = attackTarget;
-            if (GetTileDistanceTo(target) > GetAttackRange())
+            if (target.IsDead || !target.gameObject.activeInHierarchy)
             {
+                ReleaseAttackTile(target);
                 attackTarget = null;
                 CurrentBehavior = BehaviorState.Idle;
                 attackRoutine = null;
+                yield break;
+            }
+
+            if (!IsTargetInWeaponRange(target))
+            {
+                CurrentBehavior = BehaviorState.Moving;
+                attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
                 yield break;
             }
 
@@ -427,6 +456,14 @@ public partial class FieldCharacter
             {
                 ReleaseAttackSlot(target);
                 attackRoutine = null;
+                yield break;
+            }
+
+            if (!IsTargetInWeaponRange(target))
+            {
+                ReleaseAttackSlot(target);
+                CurrentBehavior = BehaviorState.Moving;
+                attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
                 yield break;
             }
 
@@ -468,10 +505,33 @@ public partial class FieldCharacter
                     yield break;
                 }
 
+                if (!IsTargetInWeaponRange(target))
+                {
+                    ReleaseAttackSlot(target);
+                    CurrentBehavior = BehaviorState.Moving;
+                    attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
+                    yield break;
+                }
+
                 if (spriteHandler != null && spriteHandler.HasRangedAnimation)
                 {
                     yield return StartCoroutine(spriteHandler.PlayRangedAnimation());
                 }
+            }
+
+            if (attackTarget != target || target == null || target.UnitHP <= 0 || !target.gameObject.activeInHierarchy)
+            {
+                ReleaseAttackSlot(target);
+                attackRoutine = null;
+                yield break;
+            }
+
+            if (!IsTargetInWeaponRange(target))
+            {
+                ReleaseAttackSlot(target);
+                CurrentBehavior = BehaviorState.Moving;
+                attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
+                yield break;
             }
 
             if (BattleManager.i != null)
