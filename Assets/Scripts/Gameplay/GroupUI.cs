@@ -75,6 +75,7 @@ public class GroupUI : MonoBehaviour
         groupCard.groupNumber = newGroup.groupNumber;
         groupCard.onCardClicked += SelectGroup;
         groupCards.Add(groupCard);
+        RefreshGroupCardIcons();
     }
 
     /// <summary>
@@ -147,6 +148,18 @@ public class GroupUI : MonoBehaviour
         {
             soldierGroups[i].UpdateGroupNumber(i);
             groupCards[i].groupNumber = i;
+        }
+
+        RefreshGroupCardIcons();
+    }
+
+    private void RefreshGroupCardIcons()
+    {
+        for (int i = 0; i < soldierGroups.Count && i < groupCards.Count; i++)
+        {
+            if (groupCards[i] == null) continue;
+            UnitBase prevalent = soldierGroups[i].GetMostPrevalentUnitBase();
+            groupCards[i].UpdateGroupIcon(prevalent != null ? prevalent.PortraitSprite : null);
         }
     }
 }

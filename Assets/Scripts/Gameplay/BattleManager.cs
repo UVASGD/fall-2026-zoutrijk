@@ -56,6 +56,7 @@ public class BattleManager : MonoBehaviour
         currentStates.Push(BattleState.SelectUnit);
         battleState = BattleState.SelectUnit;
         SetBattleSpeed(1);
+        CombatMusicManager.i?.PlayTacticalTheme();
     }
 
     void OnDestroy()
@@ -250,7 +251,10 @@ public class BattleManager : MonoBehaviour
         {
             int attackerDamage = attacker.Unit.strength + attacker.UnitWeapon.BaseDamage;
             receiver.TakeDamage(attackerDamage, attacker.UnitWeapon.DamageType);
-
+            if (receiver is FieldCharacter)
+            {
+                CombatMusicManager.i?.NotifyFirstMeleeDamage();
+            }
         }
         else if(attackType == AttackType.Ranged)
         {

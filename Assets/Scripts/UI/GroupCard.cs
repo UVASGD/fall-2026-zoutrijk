@@ -9,7 +9,42 @@ public class GroupCard : MonoBehaviour
 {
     public int groupNumber;
     [SerializeField] Button attachedButton;
+    [SerializeField] Image unitIconImage;
     public event Action<int> onCardClicked;
+
+    public void UpdateGroupIcon(Sprite icon)
+    {
+        if (unitIconImage == null)
+        {
+            unitIconImage = CreateOverlayIconImage();
+        }
+
+        if (unitIconImage != null)
+        {
+            unitIconImage.sprite = icon;
+            unitIconImage.preserveAspect = true;
+            unitIconImage.enabled = icon != null;
+        }
+    }
+
+    private Image CreateOverlayIconImage()
+    {
+        Transform existing = transform.Find("UnitIcon");
+        GameObject iconObj = existing != null ? existing.gameObject : new GameObject("UnitIcon", typeof(RectTransform));
+        iconObj.transform.SetParent(transform, false);
+
+        RectTransform rect = iconObj.GetComponent<RectTransform>();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(4f, 4f);
+        rect.offsetMax = new Vector2(-4f, -4f);
+
+        Image img = iconObj.GetComponent<Image>();
+        if (img == null) img = iconObj.AddComponent<Image>();
+        img.raycastTarget = false;
+        img.preserveAspect = true;
+        return img;
+    }
     void OnEnable()
     {
         attachedButton.onClick.AddListener(() => onCardClicked?.Invoke(groupNumber));

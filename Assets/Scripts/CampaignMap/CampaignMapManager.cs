@@ -16,6 +16,7 @@ public class CampaignMapManager : MonoBehaviour
     private MapFaction playerFaction;
     public MapFaction PlayerFaction => playerFaction;
     private int turnCount = 0; //starts at zero
+    public bool IsWinterTurn => turnCount % 2 != 0;
     private Region highlightedRegion;
     private FieldArmy highlightedArmy;
     private MapCity highlightedCity;
@@ -113,6 +114,7 @@ public class CampaignMapManager : MonoBehaviour
         //while this is happening, grab a sample of the to-be battle map and pack it into a seed data
         BattleMapSeedData seedData = new BattleMapSeedData(terrainSampler.TestTerrainSampleAtPosition(worldPosition, 64), highlightedRegion.BiomePalette, highlightedRegion.RegionCapital);
         battleMapMessenger.seedData = seedData;
+        battleMapMessenger.RandomizeBattleLighting(IsWinterTurn);
 
         yield return new WaitForSeconds(1.5f); //forced pause
 
@@ -242,6 +244,7 @@ public class CampaignMapManager : MonoBehaviour
             terrainSampler.TestTerrainSampleAtPosition(enemyArmy.transform.position, 64),
             battleRegion.BiomePalette,
             battleRegion.RegionCapital);
+        battleMapMessenger.RandomizeBattleLighting(IsWinterTurn);
 
         pendingPlayerArmy = playerArmy;
         pendingEnemyArmy = enemyArmy;
@@ -417,6 +420,7 @@ public class CampaignMapManager : MonoBehaviour
             battleRegion.BiomePalette,
             targetCity,
             true);
+        battleMapMessenger.RandomizeBattleLighting(IsWinterTurn);
 
         pendingPlayerArmy = playerArmy;
         pendingEnemyArmy = null;

@@ -13,6 +13,7 @@ public class BattleSetup : MonoBehaviour
     [SerializeField] SpeechStitcher speechStitcher;
     [SerializeField] private int enemyDeploymentDistance = 50;
     private UnitBase selectedUnitBase;
+    private FieldCharacter firstDeployedCharacter;
     private FieldCharacter lastDeployedCharacter;
     private readonly List<UnitDeploymentCount> deploymentCounts = new List<UnitDeploymentCount>();
     private List<string> deploymentSpeech;
@@ -61,6 +62,8 @@ public class BattleSetup : MonoBehaviour
     public void SetupBattle(BattleArmyData playerArmy, BattleArmyData enemyArmy)
     {
         FieldCharacter.ResetBattleAnnouncements();
+        firstDeployedCharacter = null;
+        lastDeployedCharacter = null;
         BattleManager.i.SetBattleSpeed(0); //set the battle speed to paused to start
         this.enemyArmy = enemyArmy;
         
@@ -132,6 +135,10 @@ public class BattleSetup : MonoBehaviour
         FieldCharacter character = Instantiate(fieldCharacterPrefab);
         character.PlayerControlled = true;
         character.SetupUnit(selectedUnitBase, tile.gridLocation);
+        if (firstDeployedCharacter == null)
+        {
+            firstDeployedCharacter = character;
+        }
         lastDeployedCharacter = character;
         deploymentPhaseUI?.TryDecrement(selectedUnitBase);
         selectedUnitBase = deploymentCount.count > 0 ? selectedUnitBase : null;
@@ -147,9 +154,46 @@ public class BattleSetup : MonoBehaviour
             cameraController?.PlaceCamera(lastDeployedCharacter.transform.position);
         }
 
+        FieldCharacter speaker = FindSpeechSpeaker();
+        if (speaker != null)
+        {
+            BattlefieldAnnouncer.generalSpeechBubble?.AttachToSpeaker(speaker.transform);
+        }
+
+        firstDeployedCharacter = null;
         lastDeployedCharacter = null;
         BattleManager.i.EndDeployment();
         StartCoroutine(speechStitcher.ReadSpeech(deploymentSpeech));
+    }
+
+    private FieldCharacter FindSpeechSpeaker()
+    {
+        FieldCharacter generalUnit = null;
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || !character.PlayerControlled || character.IsDead) continue;
+            if (character.IsGeneral)
+            {
+                return character;
+            }
+            if (generalUnit == null && character.Unit != null && character.Unit._base != null &&
+                character.Unit._base.UnitName.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                generalUnit = character;
+            }
+        }
+
+        if (generalUnit != null) return generalUnit;
+        if (firstDeployedCharacter != null && !firstDeployedCharacter.IsDead) return firstDeployedCharacter;
+
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character != null && character.PlayerControlled && !character.IsDead)
+            {
+                return character;
+            }
+        }
+        return null;
     }
 
     private void DeployEnemyArmy()

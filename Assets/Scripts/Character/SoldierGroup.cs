@@ -43,6 +43,36 @@ public class SoldierGroup
     {
         groupNumber = newNumber;
     }
+
+    /// <summary>
+    /// Returns the most prevalent UnitBase among living soldiers in this group.
+    /// </summary>
+    public UnitBase GetMostPrevalentUnitBase()
+    {
+        Dictionary<UnitBase, int> counts = new Dictionary<UnitBase, int>();
+        UnitBase bestBase = null;
+        int bestCount = 0;
+
+        foreach (FieldCharacter soldier in assignedSoldiers)
+        {
+            if (soldier == null || soldier.IsDead || soldier.Unit == null || soldier.Unit._base == null)
+            {
+                continue;
+            }
+
+            UnitBase unitBase = soldier.Unit._base;
+            int nextCount = counts.TryGetValue(unitBase, out int current) ? current + 1 : 1;
+            counts[unitBase] = nextCount;
+
+            if (nextCount > bestCount)
+            {
+                bestCount = nextCount;
+                bestBase = unitBase;
+            }
+        }
+
+        return bestBase;
+    }
     
     public SoldierGroup(List<FieldCharacter> soldiers)
     {

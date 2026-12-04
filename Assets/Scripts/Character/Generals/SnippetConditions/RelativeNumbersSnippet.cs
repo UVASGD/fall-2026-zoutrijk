@@ -9,18 +9,17 @@ public class RelativeNumbersSnippet : SnippetCondition
     [SerializeField] float ratioThreshold;
     public override bool OnCauseCheck(BattleContext context)
     {
+        if (context == null) return false;
+
         //grab the ratio of player manpower to enemy manpower
-        float relativeNumbers = (float)context.relativeStrength;
-        if(relativeNumbers < 1.0f)
+        float relativeNumbers = context.relativeStrength;
+        if (ratioThreshold < 1.0f)
         {
-            //check if the ratio threshold is greater, and return true if so
-            if(ratioThreshold >= relativeNumbers) return true;
-        }
-        else //vice versa
-        {
-            if(ratioThreshold <= relativeNumbers) return true;
+            // Threshold < 1 means outnumbered: proc when player/enemy ratio is at or below threshold
+            return relativeNumbers <= ratioThreshold;
         }
 
-        return false;
+        // Threshold >= 1 means outnumbering: proc when player/enemy ratio is at or above threshold
+        return relativeNumbers >= ratioThreshold;
     }
 }

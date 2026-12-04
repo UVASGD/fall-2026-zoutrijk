@@ -52,6 +52,13 @@ public class BattleLightingController : MonoBehaviour
     private void Awake()
     {
         if (i == null) i = this;
+
+        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        if (messenger != null && messenger.hasRandomizedLighting)
+        {
+            lightingMood = messenger.battleLightingMood;
+        }
+
         ApplyMood(lightingMood);
     }
 
@@ -70,6 +77,14 @@ public class BattleLightingController : MonoBehaviour
     public void ApplyMood(LightingMood mood)
     {
         LightingMood resolved = mood == LightingMood.Auto ? ResolveAutoMood() : mood;
+        if (resolved == LightingMood.WinterPale)
+        {
+            BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+            if (messenger != null && !messenger.isWinterBattle)
+            {
+                resolved = LightingMood.Daylight;
+            }
+        }
         ApplyPreset(GetDefaultPreset(resolved));
     }
 

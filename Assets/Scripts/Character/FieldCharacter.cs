@@ -12,6 +12,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
 
     #region Fields
     [SerializeField] bool isGeneral; //whether or not the fieldCharacter is a general
+    public bool IsGeneral => isGeneral;
     [SerializeField] General generalName; //used if the general dies in battle
     [SerializeField] GameObject healthbarPrefab;
     private OverlayTile tilePosition;

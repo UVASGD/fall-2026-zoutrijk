@@ -921,6 +921,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 538781248}
+  - component: {fileID: 538781249}
   m_Layer: 0
   m_Name: Lighting
   m_TagString: Untagged
@@ -945,6 +946,22 @@ Transform:
   - {fileID: 1622900178}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &538781249
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 538781247}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 961281de1e80d59468731bc24e7f58c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BattleLightingController
+  globalLight: {fileID: 607183487}
+  postProcessVolume: {fileID: 0}
+  enablePostProcessingVolume: 1
+  lightingMood: 4
 --- !u!1 &607183486
 GameObject:
   m_ObjectHideFlags: 0
@@ -3323,7 +3340,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CombatMusicManager
   deploymentTheme: {fileID: 8300000, guid: 2ba9cef07f54f4c4c8333a2e1efdb9cd, type: 3}
-  preClash: {fileID: 0}
+  preClash: {fileID: 8300000, guid: 5bc4753c05641814791d11e49686ea9e, type: 3}
+  meleeClashTheme: {fileID: 8300000, guid: 9aa5ae4f27b245b4192f964c12cbcd86, type: 3}
 --- !u!1 &1901633905
 GameObject:
   m_ObjectHideFlags: 0
@@ -3831,6 +3849,10 @@ MonoBehaviour:
   - {fileID: 1571972302}
   - {fileID: 2085966048}
   walkableTilemap: {fileID: 0}
+  enableLayerHeightShading: 1
+  recessedLayerDarkenPerStep: 0.06
+  elevatedLayerBrightenPerStep: 0.02
+  maxElevationBrighten: 0.12
   testStructure: {fileID: 11400000, guid: 3086e1e01dd6b8946bc3fde056f11c07, type: 2}
   testOrigin: {x: 3, y: 0, z: 0}
 --- !u!114 &9032263105616284352
@@ -3898,6 +3920,7 @@ MonoBehaviour:
   maxCityTrees: 10
   enableForests: 1
   minForestDistanceFromCity: 10
+  minForestDistanceFromSea: 8
   maxForestDistanceFromCity: 64
   forestClusterCount: 6
   treesPerForestCluster: 50
@@ -3906,6 +3929,14 @@ MonoBehaviour:
   minOceanMacroCells: 24
   dockLengthMacroCells: 3
   dockHasTHead: 1
+  enableShadows: 1
+  enableAmbientOcclusion: 1
+  shadowColor: {r: 0.06, g: 0.07, b: 0.16, a: 0.38}
+  shadowDirection: {x: 0.55, y: -0.45}
+  enableGatehouseLights: 1
+  brazierLightColor: {r: 1, g: 0.68, b: 0.34, a: 1}
+  brazierLightIntensity: 0.9
+  brazierLightRadius: 6.5
   towerSpacing: 16
   enableIncrementalTowers: 1
   roundedWalls: 1

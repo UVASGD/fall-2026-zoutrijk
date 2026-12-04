@@ -8,7 +8,9 @@ public class BattleContext
     public General enemyGeneral;
     public int playerArmySize;
     public int enemyArmySize;
-    public float relativeStrength => (float)playerArmySize/enemyArmySize;
+    public float relativeStrength => enemyArmySize > 0
+        ? (float)playerArmySize / enemyArmySize
+        : (playerArmySize > 0 ? float.MaxValue : 1f);
 
     public bool playerAttacking;
     public string currentLocation;

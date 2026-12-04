@@ -19,6 +19,11 @@ public class BattleMapMessenger : MonoBehaviour
     [HideInInspector] public CampaignStateCapture campaignSnapshot;
     [HideInInspector] public BattleOutcomeData battleOutcome;
 
+    [Header("Battle Lighting & Season")]
+    public bool hasRandomizedLighting;
+    public bool isWinterBattle;
+    public BattleLightingController.LightingMood battleLightingMood = BattleLightingController.LightingMood.Auto;
+
     public void ResetForNewBattle()
     {
         unitDeploymentCounts.Clear();
@@ -28,6 +33,39 @@ public class BattleMapMessenger : MonoBehaviour
         enemyArmyId = null;
         targetCityName = null;
         battleRegionCode = null;
+        hasRandomizedLighting = false;
+        isWinterBattle = false;
+        battleLightingMood = BattleLightingController.LightingMood.Auto;
+    }
+
+    /// <summary>
+    /// Randomizes the battle time-of-day mood while respecting the current campaign season
+    /// (WinterPale is only eligible during winter turns).
+    /// </summary>
+    public void RandomizeBattleLighting(bool isWinter)
+    {
+        isWinterBattle = isWinter;
+        hasRandomizedLighting = true;
+
+        BattleLightingController.LightingMood[] pool = isWinter
+            ? new[]
+            {
+                BattleLightingController.LightingMood.WinterPale,
+                BattleLightingController.LightingMood.WinterPale,
+                BattleLightingController.LightingMood.OvercastNoon,
+                BattleLightingController.LightingMood.DuskTorchlit,
+                BattleLightingController.LightingMood.GoldenHour
+            }
+            : new[]
+            {
+                BattleLightingController.LightingMood.Daylight,
+                BattleLightingController.LightingMood.Daylight,
+                BattleLightingController.LightingMood.GoldenHour,
+                BattleLightingController.LightingMood.OvercastNoon,
+                BattleLightingController.LightingMood.DuskTorchlit
+            };
+
+        battleLightingMood = pool[Random.Range(0, pool.Length)];
     }
 
     public void SetUnitDeploymentCounts(BattleArmyData army)

@@ -283,6 +283,9 @@ public class ProceduralCityGenerator : MonoBehaviour
             if (enableForests) GenerateForests();
         }
 
+        // Ensure lighting mood & shadow settings are applied before baking projected FloorDecal shadows.
+        EnsureBattleLightingController();
+
         // Execute Placements visually in batched Tilemap.SetTiles calls
         if (placer != null && placer.targetTilemaps != null && placer.targetTilemaps.Count > 0)
         {
@@ -303,7 +306,6 @@ public class ProceduralCityGenerator : MonoBehaviour
         {
             SpawnCityBrazierLights();
         }
-        EnsureBattleLightingController();
         if (MapManager.i != null && MapManager.i.map != null && MapManager.i.map.Count > 0)
         {
             ApplyTacticalTileData(MapManager.i);
