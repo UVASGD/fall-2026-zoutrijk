@@ -12,6 +12,7 @@ public static class ZUtilities
     #region fields
     public const float BASE_MOVEMENT_RANGE = 8f;
     public const float DISCIPLINE_MOVEMENT_RANGE_MULTIPLIER = 0.05f;
+    public const float CAMPAIGN_MOVEMENT_PIXEL_CONSTANT = 64f;
     #endregion fields
 
     /// <summary>

@@ -319,9 +319,9 @@ public class CampaignMapManager : MonoBehaviour
         campaignUI.PlaceHighlightCursor(spawnedArmy.transform);
         spawnedArmy.OnUnitSelected(true);
 
-        // Clamp plain region movement so a sally always marches toward the clicked point even if beyond max range
+        // Clamp plain region movement only when no logic-layer TerrainSampler is present
         Vector2 clampedDestination = destination;
-        if (targetArmy == null && targetCity == null)
+        if (targetArmy == null && targetCity == null && (terrainSampler == null || !terrainSampler.EnsureLogicGridCached()))
         {
             float distance = Vector2.Distance(city.transform.position, destination);
             if (distance > spawnedArmy.RemainingMovement && spawnedArmy.RemainingMovement > 0.1f)

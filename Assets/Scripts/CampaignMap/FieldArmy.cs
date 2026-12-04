@@ -22,6 +22,12 @@ public class FieldArmy : MonoBehaviour
     [SerializeField] string startingOwner;
     public string StartingOwner => startingOwner;
     [SerializeField] GameObject movementRangeIndicator; //the aura that indicates remaining movement
+    [Tooltip("Logic-layer pixels allowed per unit of remainingMovement.")]
+    [SerializeField] private float movementPixelConstant = ZUtilities.CAMPAIGN_MOVEMENT_PIXEL_CONSTANT;
+
+    private static Texture2D sharedAuraTexture;
+    private Sprite runtimeAuraSprite;
+    private TerrainSampler cachedTerrainSampler;
 
     private string EnsureArmyId()
     {
@@ -122,19 +128,92 @@ public class FieldArmy : MonoBehaviour
 
     public bool MoveArmy(Region highlightedRegion, Vector2 targetPos, Action onArrived)
     {
-        //first check if the position is too far away
+        if (highlightedRegion == null)
+        {
+            return false; //null check on highlightedRegion prevents movement onto the sea.
+        }
+
+        TerrainSampler sampler = ResolveTerrainSampler();
+        if (sampler != null && sampler.EnsureLogicGridCached())
+        {
+            float pixelConst = Mathf.Max(0.001f, movementPixelConstant);
+            float maxPixelBudget = remainingMovement * pixelConst;
+            List<Vector2> waypoints = sampler.FindCampaignPath(transform.position, targetPos, maxPixelBudget, out float pixelCostUsed);
+            if (waypoints == null || waypoints.Count == 0)
+            {
+                if (GlobalEditorSettings.i.RichDebugLogs)
+                    Debug.Log($"{name} cannot reach {targetPos} within {maxPixelBudget:0.#} logic pixels (water/bridge or range blocked).");
+                return false;
+            }
+
+            StartCoroutine(MoveArmyWaypointsRoutine(waypoints, onArrived));
+            remainingMovement = Mathf.Max(0f, remainingMovement - (pixelCostUsed / pixelConst));
+            if (movementRangeIndicator != null) movementRangeIndicator.SetActive(false);
+            return true;
+        }
+
+        // Fallback if no TerrainSampler is present
         float distance = Vector2.Distance(targetPos, transform.position);
-        if (distance > remainingMovement || highlightedRegion == null)
+        if (distance > remainingMovement)
         {
             if(GlobalEditorSettings.i.RichDebugLogs) Debug.Log($"{name} does not have {distance} movement range, it only has {remainingMovement}.");
-            return false; //null check on highlightedRegion prevents movement onto the sea. 
+            return false;
         }
 
         StartCoroutine(MoveArmyRoutine(targetPos, onArrived));
         remainingMovement -= distance;
-        movementRangeIndicator.SetActive(false);
+        if (movementRangeIndicator != null) movementRangeIndicator.SetActive(false);
 
         return true;
+    }
+
+    private IEnumerator MoveArmyWaypointsRoutine(List<Vector2> waypoints, Action onArrived)
+    {
+        if (waypoints == null || waypoints.Count == 0)
+        {
+            onArrived?.Invoke();
+            yield break;
+        }
+
+        List<Vector2> points = new List<Vector2>(waypoints.Count + 1) { transform.position };
+        points.AddRange(waypoints);
+
+        float totalLength = 0f;
+        for (int i = 0; i < points.Count - 1; i++)
+        {
+            totalLength += Vector2.Distance(points[i], points[i + 1]);
+        }
+
+        if (totalLength <= 0.0001f)
+        {
+            transform.position = points[points.Count - 1];
+            onArrived?.Invoke();
+            yield break;
+        }
+
+        float elapsed = 0f;
+        while (elapsed < 1f)
+        {
+            elapsed += Time.deltaTime;
+            float targetDist = Mathf.Clamp01(elapsed) * totalLength;
+            float accum = 0f;
+
+            for (int i = 0; i < points.Count - 1; i++)
+            {
+                float segLen = Vector2.Distance(points[i], points[i + 1]);
+                if (accum + segLen >= targetDist || i == points.Count - 2)
+                {
+                    float t = segLen > 0.0001f ? (targetDist - accum) / segLen : 1f;
+                    transform.position = Vector2.Lerp(points[i], points[i + 1], Mathf.Clamp01(t));
+                    break;
+                }
+                accum += segLen;
+            }
+            yield return null;
+        }
+
+        transform.position = points[points.Count - 1];
+        onArrived?.Invoke();
     }
 
     private IEnumerator MoveArmyRoutine(Vector2 targetPos, Action onArrived)
@@ -154,12 +233,98 @@ public class FieldArmy : MonoBehaviour
     }
 
     /// <summary>
-    /// Refreshes the movement indicator aura according to the remaining Unit movement.
+    /// Refreshes the movement indicator aura as a dynamic polygon sprite reflecting logic-layer obstacles and bridges.
     /// </summary>
     public void RefreshMovementIndicator()
     {
-        float indicatorScale = remainingMovement * 2; //because of a circle's radius
-        movementRangeIndicator.transform.localScale = new Vector3(indicatorScale, indicatorScale, 1f);
+        if (movementRangeIndicator == null) return;
+
+        TerrainSampler sampler = ResolveTerrainSampler();
+        SpriteRenderer sr = movementRangeIndicator.GetComponent<SpriteRenderer>();
+        if (sampler == null || !sampler.EnsureLogicGridCached() || sr == null)
+        {
+            float indicatorScale = remainingMovement * 2f;
+            movementRangeIndicator.transform.localScale = new Vector3(indicatorScale, indicatorScale, 1f);
+            return;
+        }
+
+        float pixelConst = Mathf.Max(0.001f, movementPixelConstant);
+        float maxPixelBudget = Mathf.Max(0f, remainingMovement * pixelConst);
+        List<TerrainSampler.ReachableSpan> spans = sampler.ComputeReachableSpans(transform.position, maxPixelBudget, out float maxWorldRadius);
+
+        if (spans.Count == 0)
+        {
+            movementRangeIndicator.transform.localScale = Vector3.zero;
+            return;
+        }
+
+        // Cap spans to stay well within Unity Sprite.OverrideGeometry's 65535 ushort vertex limit
+        int maxSpans = Mathf.Min(spans.Count, 15000);
+        Vector2[] vertices = new Vector2[maxSpans * 4];
+        ushort[] triangles = new ushort[maxSpans * 6];
+
+        float diameter = Mathf.Max(0.5f, maxWorldRadius * 2f);
+        float spritePpu = 2f / diameter;
+
+        for (int i = 0; i < maxSpans; i++)
+        {
+            TerrainSampler.ReachableSpan span = spans[i];
+            float x0 = (span.minX / diameter + 0.5f) * 2f;
+            float x1 = (span.maxX / diameter + 0.5f) * 2f;
+            float y0 = (span.minY / diameter + 0.5f) * 2f;
+            float y1 = (span.maxY / diameter + 0.5f) * 2f;
+
+            int v = i * 4;
+            vertices[v + 0] = new Vector2(x0, y0);
+            vertices[v + 1] = new Vector2(x1, y0);
+            vertices[v + 2] = new Vector2(x1, y1);
+            vertices[v + 3] = new Vector2(x0, y1);
+
+            int t = i * 6;
+            triangles[t + 0] = (ushort)(v + 0);
+            triangles[t + 1] = (ushort)(v + 2);
+            triangles[t + 2] = (ushort)(v + 1);
+            triangles[t + 3] = (ushort)(v + 0);
+            triangles[t + 4] = (ushort)(v + 3);
+            triangles[t + 5] = (ushort)(v + 2);
+        }
+
+        if (sharedAuraTexture == null)
+        {
+            sharedAuraTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            for (int px = 0; px < 2; px++)
+                for (int py = 0; py < 2; py++)
+                    sharedAuraTexture.SetPixel(px, py, Color.white);
+            sharedAuraTexture.Apply();
+        }
+
+        if (runtimeAuraSprite != null)
+        {
+            Destroy(runtimeAuraSprite);
+        }
+
+        runtimeAuraSprite = Sprite.Create(sharedAuraTexture, new Rect(0f, 0f, 2f, 2f), new Vector2(0.5f, 0.5f), spritePpu);
+        runtimeAuraSprite.OverrideGeometry(vertices, triangles);
+
+        sr.sprite = runtimeAuraSprite;
+        movementRangeIndicator.transform.localScale = Vector3.one;
+    }
+
+    private TerrainSampler ResolveTerrainSampler()
+    {
+        if (cachedTerrainSampler == null)
+        {
+            cachedTerrainSampler = FindAnyObjectByType<TerrainSampler>();
+        }
+        return cachedTerrainSampler;
+    }
+
+    private void OnDestroy()
+    {
+        if (runtimeAuraSprite != null)
+        {
+            Destroy(runtimeAuraSprite);
+        }
     }
 
     public ArmySaveData CaptureSaveData()
