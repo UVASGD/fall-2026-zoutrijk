@@ -13,36 +13,74 @@ MonoBehaviour:
   m_Name: WayneBreskvutt
   m_EditorClassIdentifier: Assembly-CSharp::General
   givenName: Wayne Breskvutt
-  epithet: the Mad
+  epithet: The Hylic
   stats:
   - key: 0
-    value: 0
+    value: 6
   - key: 1
     value: 0
   - key: 2
-    value: 0
+    value: -1
   - key: 3
-    value: 0
+    value: 5
   associatedNoble: {fileID: 11400000, guid: cdba0e71a68e4b5459da6deecbe121fe, type: 2}
   traitController:
     activeTraits:
-    - key: MADNESS
+    - key: NOBILITY
       value:
-        TraitDef: {fileID: 11400000, guid: 07648bd14ed16334ab40b095bb86ea5a, type: 2}
-        CurrentPoints: 5
+        TraitDef: {fileID: 11400000, guid: 87c7303a92bf8d549880d13157920b21, type: 2}
+        CurrentPoints: -5
+    - key: DUKE_OF_VALKEN
+      value:
+        TraitDef: {fileID: 11400000, guid: 4c1b6bdc4edcc9b409da7f46119376f0, type: 2}
+        CurrentPoints: 1
     - key: APPEARANCE
       value:
         TraitDef: {fileID: 11400000, guid: 4fa5e99ada7680848889eb1185bef9fa, type: 2}
-        CurrentPoints: -5
-    - key: EXPERIENCED_GENERAL
+        CurrentPoints: 1
+    - key: RELIGION
       value:
-        TraitDef: {fileID: 11400000, guid: e90ae813f69e35a4cbc279cdf2af4298, type: 2}
-        CurrentPoints: 5
+        TraitDef: {fileID: 11400000, guid: ab62b070411e2eb45b4b4ccd67e32594, type: 2}
+        CurrentPoints: 1
     - key: SPEAKING_ABILITY
       value:
         TraitDef: {fileID: 11400000, guid: 486db191294215e4e87572c248a97ba9, type: 2}
-        CurrentPoints: 5
-    - key: EDUCATION
-      value:
-        TraitDef: {fileID: 11400000, guid: 3bc942fc97798744faabdf24e7069c72, type: 2}
         CurrentPoints: 3
+    - key: LUCKY_VICTORY
+      value:
+        TraitDef: {fileID: 11400000, guid: e5fd050fddd0eaa4e823d7632554f231, type: 2}
+        CurrentPoints: 1
+    - key: VETERAN
+      value:
+        TraitDef: {fileID: 11400000, guid: ba3995c565c532f44bdaaa7ca6b3931f, type: 2}
+        CurrentPoints: 1
+  scorecard:
+    battlesFought: 1
+    victories: 1
+    defeats: 0
+    siegesWon: 0
+    totalEnemiesDefeated: 25
+    totalFriendlyCasualties: 3
+    totalPrisonersCaptured: 25
+    battleHistory:
+    - opponentName: Alrott , High Sherif of Omnia
+      opponentAssetName: Alrott de Omnia
+      locationName: Doleb
+      victory: 1
+      isSiege: 0
+      friendlyStrength: 5
+      enemyStrength: 25
+      friendlyCasualties: 3
+      enemyCasualties: 25
+      prisonersCaptured: 25
+      summaryLine: "Victory vs. Alrott , High Sherif of Omnia (Battle at Doleb) \u2014 5 vs. 25, 3 lost, 25 slain"
+    rivalries:
+    - rivalGeneralName: Alrott , High Sherif of Omnia
+      rivalGeneralAssetName: Alrott de Omnia
+      encounters: 1
+      winsAgainst: 1
+      lossesAgainst: 0
+      rivalryScore: 2
+      isRival: 1
+      rivalryStatus: Rival
+  customDynamicTraitRules: []

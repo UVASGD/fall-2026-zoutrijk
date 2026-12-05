@@ -22,9 +22,9 @@ MonoBehaviour:
     requiredPoints: -3
     Modifiers:
     - Stat: 0
-      Value: 2
-    - Stat: 1
       Value: -2
+    - Stat: 1
+      Value: 2
   - levelName: Plain
     epithet:
       title: 

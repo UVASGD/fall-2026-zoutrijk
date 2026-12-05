@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4ecb71912c2dbf4a9e138bdb2d51000, type: 3}
+  m_Name: Donatein
+  m_EditorClassIdentifier: Assembly-CSharp::Noble
+  nobleName: Donatein Jarleis Wilheim
+  associatedGeneral: {fileID: 11400000, guid: 8aee2369c99268c49bf8504978dbc1e0, type: 2}
+  house: {fileID: 11400000, guid: a15a799ea77e81f43a61f4c2edfa5e89, type: 2}
+  mother: {fileID: 0}
+  father: {fileID: 0}
+  age: 70
+  male: 1
+  portrait: {fileID: 21300000, guid: 26cfdab7a84fd0643bcc6f4fb87f1c90, type: 3}

@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ecd666007e17dd34f9931c405d02aaa8, type: 3}
+  m_Name: Alrott de Omnia
+  m_EditorClassIdentifier: Assembly-CSharp::General
+  givenName: Alrott
+  epithet: ', High Sherif of Omnia'
+  stats:
+  - key: 0
+    value: 4
+  - key: 1
+    value: 6
+  - key: 2
+    value: 6
+  - key: 3
+    value: -1
+  associatedNoble: {fileID: 11400000, guid: a48c8946365349140b0b90195bd0eec3, type: 2}
+  traitController:
+    activeTraits:
+    - key: NOBILITY
+      value:
+        TraitDef: {fileID: 11400000, guid: 87c7303a92bf8d549880d13157920b21, type: 2}
+        CurrentPoints: 3
+    - key: RESPECT_OF_PRISONERS
+      value:
+        TraitDef: {fileID: 11400000, guid: 8e2be482076c92646af6f97c30347195, type: 2}
+        CurrentPoints: -1
+    - key: COMMAND_TALENT
+      value:
+        TraitDef: {fileID: 11400000, guid: 974d21f292411914687b7bd754660ad0, type: 2}
+        CurrentPoints: 3
+    - key: HEALTH
+      value:
+        TraitDef: {fileID: 11400000, guid: 56c1112de3cf32a458f6a8539206ae05, type: 2}
+        CurrentPoints: 1
+    - key: HIGH_SHERIF
+      value:
+        TraitDef: {fileID: 11400000, guid: 0c2057e852440e84caa888eeac1b1fe4, type: 2}
+        CurrentPoints: 1
+    - key: VETERAN
+      value:
+        TraitDef: {fileID: 11400000, guid: ba3995c565c532f44bdaaa7ca6b3931f, type: 2}
+        CurrentPoints: 3
+  scorecard:
+    battlesFought: 1
+    victories: 0
+    defeats: 1
+    siegesWon: 0
+    totalEnemiesDefeated: 3
+    totalFriendlyCasualties: 25
+    totalPrisonersCaptured: 0
+    battleHistory:
+    - opponentName: Wayne Breskvutt The Hylic
+      opponentAssetName: WayneBreskvutt
+      locationName: Doleb
+      victory: 0
+      isSiege: 0
+      friendlyStrength: 25
+      enemyStrength: 5
+      friendlyCasualties: 25
+      enemyCasualties: 3
+      prisonersCaptured: 0
+      summaryLine: "Defeat vs. Wayne Breskvutt The Hylic (Battle at Doleb) \u2014 25 vs. 5, 25 lost, 3 slain"
+    rivalries:
+    - rivalGeneralName: Wayne Breskvutt The Hylic
+      rivalGeneralAssetName: WayneBreskvutt
+      encounters: 1
+      winsAgainst: 0
+      lossesAgainst: 1
+      rivalryScore: 3
+      isRival: 1
+      rivalryStatus: Rival
+  customDynamicTraitRules: []

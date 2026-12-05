@@ -3922,7 +3922,7 @@ MonoBehaviour:
   farmTerrainChunks:
   - {fileID: 11400000, guid: 95c01823f92bf9c4aa180894bfa84984, type: 2}
   mountainTerrainChunks:
-  - {fileID: 11400000, guid: 7226ab54967febc4aa0fc0bc9ddbed87, type: 2}
+  - {fileID: 11400000, guid: a9a2a958db9a2be4ab7cbe4488ec0e43, type: 2}
   cityOriginTerrainChunks: []
   defaultLandChunk: {fileID: 11400000, guid: e5714b6df7ce54340ad6db4573d46621, type: 2}
   riverChunk: {fileID: 11400000, guid: 9be038f8c3659e74e8b38cffd9d669e4, type: 2}

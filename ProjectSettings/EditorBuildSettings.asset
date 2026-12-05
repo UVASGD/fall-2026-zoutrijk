@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/TitleScreen.unity
+    guid: dad64d5a136dc694dada56cda51651fb
+  - enabled: 1
     path: Assets/Scenes/TestCampaign.unity
     guid: 3a4845ca02d490a49951abeccc47c0e1
   - enabled: 1

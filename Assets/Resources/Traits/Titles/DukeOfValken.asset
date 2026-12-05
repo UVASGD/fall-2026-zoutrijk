@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 63ef1b4989389e14eb6429de4b50689e, type: 3}
   m_Name: DukeOfValken
   m_EditorClassIdentifier: Assembly-CSharp::TraitDefinition
-  TraitID: VALKEN
+  TraitID: DUKE_OF_VALKEN
   levels:
   - levelName: Archduke of Valken
     epithet:

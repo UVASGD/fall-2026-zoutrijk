@@ -38,7 +38,13 @@ MonoBehaviour:
     epithet:
       title: the Lily-Livered
       priority: 5
-    flavorText: 
-    requiredPoints: 0
-    Modifiers: []
+    flavorText: Terrified at the sight of blood, violence, and the pillage of civilians. What did he expect?
+    requiredPoints: 5
+    Modifiers:
+    - Stat: 0
+      Value: -3
+    - Stat: 2
+      Value: -2
+    - Stat: 1
+      Value: -2
   mutallyExclusiveTraits: []

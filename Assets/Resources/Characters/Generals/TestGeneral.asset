@@ -16,13 +16,13 @@ MonoBehaviour:
   epithet: of Valken
   stats:
   - key: 0
-    value: 1
+    value: 2
   - key: 1
     value: 1
   - key: 2
     value: 0
   - key: 3
-    value: 0
+    value: 1
   associatedNoble: {fileID: 11400000, guid: 159f10acca05b0b4f814b6707a1fb0ba, type: 2}
   traitController:
     activeTraits:
@@ -38,3 +38,14 @@ MonoBehaviour:
       value:
         TraitDef: {fileID: 11400000, guid: 4c1b6bdc4edcc9b409da7f46119376f0, type: 2}
         CurrentPoints: 1
+  scorecard:
+    battlesFought: 0
+    victories: 0
+    defeats: 0
+    siegesWon: 0
+    totalEnemiesDefeated: 0
+    totalFriendlyCasualties: 0
+    totalPrisonersCaptured: 0
+    battleHistory: []
+    rivalries: []
+  customDynamicTraitRules: []

@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ecd666007e17dd34f9931c405d02aaa8, type: 3}
+  m_Name: Donatein de Omnia
+  m_EditorClassIdentifier: Assembly-CSharp::General
+  givenName: Donatein Jarleis Wilheim
+  epithet: of Safross
+  stats:
+  - key: 0
+    value: -6
+  - key: 1
+    value: 14
+  - key: 2
+    value: 3
+  - key: 3
+    value: -2
+  associatedNoble: {fileID: 11400000, guid: 71973a35422c0fc46a799d7b0e4de4ef, type: 2}
+  traitController:
+    activeTraits:
+    - key: NOBILITY
+      value:
+        TraitDef: {fileID: 11400000, guid: 87c7303a92bf8d549880d13157920b21, type: 2}
+        CurrentPoints: 10
+    - key: APPEARANCE
+      value:
+        TraitDef: {fileID: 11400000, guid: 4fa5e99ada7680848889eb1185bef9fa, type: 2}
+        CurrentPoints: -5
+    - key: HEALTH
+      value:
+        TraitDef: {fileID: 11400000, guid: 56c1112de3cf32a458f6a8539206ae05, type: 2}
+        CurrentPoints: -1
+    - key: HEDONISM
+      value:
+        TraitDef: {fileID: 11400000, guid: 301f28318481db9439126463d1ce54b7, type: 2}
+        CurrentPoints: 5
+    - key: VETERAN
+      value:
+        TraitDef: {fileID: 11400000, guid: ba3995c565c532f44bdaaa7ca6b3931f, type: 2}
+        CurrentPoints: 3
+    - key: COMMAND_TALENT
+      value:
+        TraitDef: {fileID: 11400000, guid: 974d21f292411914687b7bd754660ad0, type: 2}
+        CurrentPoints: 5
+    - key: RESPECT_OF_PRISONERS
+      value:
+        TraitDef: {fileID: 11400000, guid: 8e2be482076c92646af6f97c30347195, type: 2}
+        CurrentPoints: -5
+    - key: MADNESS
+      value:
+        TraitDef: {fileID: 11400000, guid: 07648bd14ed16334ab40b095bb86ea5a, type: 2}
+        CurrentPoints: 5
+    - key: ALCOHOLISM
+      value:
+        TraitDef: {fileID: 11400000, guid: 875f5c7c120103a46bcc4f5a3f2a1aec, type: 2}
+        CurrentPoints: -1
+  scorecard:
+    battlesFought: 0
+    victories: 0
+    defeats: 0
+    siegesWon: 0
+    totalEnemiesDefeated: 0
+    totalFriendlyCasualties: 0
+    totalPrisonersCaptured: 0
+    battleHistory: []
+    rivalries: []
+  customDynamicTraitRules: []

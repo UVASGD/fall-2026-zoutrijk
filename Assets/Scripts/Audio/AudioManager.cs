@@ -56,8 +56,19 @@ public enum AudioId
 {
     //put audioIDs here
     testBlip,
-    playerPartySelect,
-    enemyCharacterSelect
+    swordClash,
+    cannonFire,
+    combatYell,
+    clickError,
+    swordfight,
+    spearfight,
+    summerIncidental,
+    winterIncidental,
+    commandSound,
+    battleWon,
+    battleLost,
+    battleOptionScreenOpen,
+    battleOptionScreenClose
 }
 
 [System.Serializable]

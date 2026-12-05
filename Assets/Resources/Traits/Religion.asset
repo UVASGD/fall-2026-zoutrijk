@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ef1b4989389e14eb6429de4b50689e, type: 3}
+  m_Name: Religion
+  m_EditorClassIdentifier: Assembly-CSharp::TraitDefinition
+  TraitID: RELIGION
+  levels:
+  - levelName: Apostate
+    epithet:
+      title: 
+      priority: 0
+    flavorText: "An abomination in the eyes of the Haushand. Were his convictions fully known, he\u2019d be made an example of by inquisitors. "
+    requiredPoints: -3
+    Modifiers:
+    - Stat: 0
+      Value: -2
+    - Stat: 1
+      Value: 1
+  - levelName: Irreverent
+    epithet:
+      title: 
+      priority: 0
+    flavorText: 'Scoffing and smiling throughout the many rites of the Castigalists, this man appears unbecomingly flippant to the faithful of the land. '
+    requiredPoints: -1
+    Modifiers:
+    - Stat: 0
+      Value: -1
+  - levelName: Pious
+    epithet:
+      title: 
+      priority: 0
+    flavorText: 'This man is a familiar ally of the local clergy, and holds their creeds dear to his heart. '
+    requiredPoints: 1
+    Modifiers:
+    - Stat: 0
+      Value: 1
+    - Stat: 3
+      Value: 1
+  - levelName: Zealous
+    epithet:
+      title: The Zealot
+      priority: 6
+    flavorText: This man has surrendered fully to the will of the divine. All is done in the name of The Great Work, and its enemies shall not prevail against it.
+    requiredPoints: 3
+    Modifiers:
+    - Stat: 0
+      Value: 2
+    - Stat: 3
+      Value: 1
+    - Stat: 1
+      Value: 1
+  mutallyExclusiveTraits: []

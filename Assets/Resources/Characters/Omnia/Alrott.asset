@@ -12,9 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b4ecb71912c2dbf4a9e138bdb2d51000, type: 3}
   m_Name: Alrott
   m_EditorClassIdentifier: Assembly-CSharp::Noble
-  nobleName: 
-  house: {fileID: 0}
+  nobleName: Alrott
+  associatedGeneral: {fileID: 0}
+  house: {fileID: 11400000, guid: a15a799ea77e81f43a61f4c2edfa5e89, type: 2}
   mother: {fileID: 0}
   father: {fileID: 0}
-  age: 0
+  age: 35
   male: 0
+  portrait: {fileID: 0}
