@@ -33,6 +33,7 @@ public class MapCity : MonoBehaviour
     //queues for buildings and unit recruitment
     private List<BuildingConstruction> constructionQueue;//not done in a C# Queue due to serialization limitations
     private List<UnitRecruiment> recruitmentQueue; //as unit recruitment is done in batches, no queue needed
+    private Dictionary<UnitBase, int> recruitmentCountByUnitThisTurn = new Dictionary<UnitBase, int>();
     public IReadOnlyList<BuildingConstruction> ConstructionQueue => constructionQueue;
     public IReadOnlyList<UnitRecruiment> RecruitmentQueue => recruitmentQueue;
 
@@ -96,6 +97,7 @@ public class MapCity : MonoBehaviour
             }
         }
 
+        recruitmentCountByUnitThisTurn.Clear();
     }
 
     /// <summary>
@@ -165,6 +167,14 @@ public class MapCity : MonoBehaviour
         if (unitBase == null || quantity <= 0) return false;
         recruitmentQueue ??= new List<UnitRecruiment>();
 
+        int recruitmentCap = GetRecruitmentCap(unitBase);
+        recruitmentCountByUnitThisTurn ??= new Dictionary<UnitBase, int>();
+        int recruitedThisTurn = recruitmentCountByUnitThisTurn.TryGetValue(unitBase, out int count) ? count : 0;
+        if (recruitmentCap > 0 && recruitedThisTurn + quantity > recruitmentCap)
+        {
+            return false;
+        }
+
         int totalCost = unitBase.RecruitmentCost * quantity;
         MapFaction playerFaction = CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null;
         if (playerFaction != null && playerFaction.CurrentCurrency < totalCost)
@@ -180,7 +190,45 @@ public class MapCity : MonoBehaviour
         playerFaction?.IncrementMoney(-totalCost);
         recruitablePopulation -= quantity;
         AddToRecruitmentQueue(unitBase, quantity);
+        if (recruitmentCap > 0)
+        {
+            recruitmentCountByUnitThisTurn[unitBase] = recruitedThisTurn + quantity;
+        }
         return true;
+    }
+
+    public int GetRemainingRecruitmentCap(UnitBase unitBase)
+    {
+        int recruitmentCap = GetRecruitmentCap(unitBase);
+        if (recruitmentCap <= 0)
+        {
+            return 0;
+        }
+
+        int recruitedThisTurn = recruitmentCountByUnitThisTurn != null
+            && recruitmentCountByUnitThisTurn.TryGetValue(unitBase, out int count)
+            ? count
+            : 0;
+        return Mathf.Max(0, recruitmentCap - recruitedThisTurn);
+    }
+
+    private int GetRecruitmentCap(UnitBase unitBase)
+    {
+        int recruitmentCap = 0;
+        if (unitBase == null || recruitableUnits == null)
+        {
+            return recruitmentCap;
+        }
+
+        foreach (UnitRecruitmentCapability capability in recruitableUnits)
+        {
+            if (capability.UnitBase == unitBase)
+            {
+                recruitmentCap = Mathf.Max(recruitmentCap, Mathf.Max(1, capability.RecruitmentCap));
+            }
+        }
+
+        return recruitmentCap;
     }
 
     public bool RequestAdditionToBuildingQueue(CityBuilding building)
@@ -401,6 +449,22 @@ public class MapCity : MonoBehaviour
             }
         }
 
+        if (recruitmentCountByUnitThisTurn != null)
+        {
+            data.recruitmentLimitsUsedThisTurn = new List<UnitRecruitmentLimitSaveData>();
+            foreach (KeyValuePair<UnitBase, int> item in recruitmentCountByUnitThisTurn)
+            {
+                if (item.Key != null && item.Value > 0)
+                {
+                    data.recruitmentLimitsUsedThisTurn.Add(new UnitRecruitmentLimitSaveData
+                    {
+                        unitBaseAssetName = item.Key.name,
+                        count = item.Value
+                    });
+                }
+            }
+        }
+
         return data;
     }
 
@@ -481,6 +545,19 @@ public class MapCity : MonoBehaviour
                 }
             }
         }
+
+        recruitmentCountByUnitThisTurn = new Dictionary<UnitBase, int>();
+        if (data.recruitmentLimitsUsedThisTurn != null)
+        {
+            foreach (UnitRecruitmentLimitSaveData item in data.recruitmentLimitsUsedThisTurn)
+            {
+                UnitBase unitBase = UnitDB.GetObjectByName(item.unitBaseAssetName);
+                if (unitBase != null && item.count > 0)
+                {
+                    recruitmentCountByUnitThisTurn[unitBase] = item.count;
+                }
+            }
+        }
     }
 }
 
@@ -496,6 +573,14 @@ public class CitySaveData
     public List<string> garrisonedUnits = new List<string>(); //dependent on a UnitDB
     public List<BuildingConstructionSaveData> constructionQueue = new List<BuildingConstructionSaveData>();
     public List<UnitRecruitmentSaveData> recruitmentQueue = new List<UnitRecruitmentSaveData>();
+    public List<UnitRecruitmentLimitSaveData> recruitmentLimitsUsedThisTurn = new List<UnitRecruitmentLimitSaveData>();
+}
+
+[System.Serializable]
+public class UnitRecruitmentLimitSaveData
+{
+    public string unitBaseAssetName;
+    public int count;
 }
 
 [System.Serializable]

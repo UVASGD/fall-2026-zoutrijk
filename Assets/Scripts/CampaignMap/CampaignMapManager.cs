@@ -25,6 +25,8 @@ public class CampaignMapManager : MonoBehaviour
     [SerializeField] Transform cityParent;
 
     [Header("Globally Accessible Fields")]
+    [SerializeField] CampaignVictoryCondition victoryCheck;
+    [SerializeField] CampaignResultsScreen resultsScreen;
     public List<Region> regionList => regions;
     [SerializeField] Material defaultRegionMaterial; //should just be sprite unlit default
     public Material DefaultRegionMaterial => defaultRegionMaterial;
@@ -736,7 +738,15 @@ public class CampaignMapManager : MonoBehaviour
 
     private void OnStartTurn()
     {
-        campaignUI.OnTurnStart();
+        //check for victory conditions
+        int checkforVictoryConditions = victoryCheck.CheckVictoryCondition(playerFaction);
+        if(checkforVictoryConditions == 0)
+            campaignUI.OnTurnStart();
+        else if(checkforVictoryConditions == 1)
+            resultsScreen.CampaignVictory();
+        else if(checkforVictoryConditions == 2)
+            resultsScreen.CampaignDefeat();
+
     }
 
     public int IncrementTurnCounter()

@@ -300,10 +300,10 @@ public class BattleManager : MonoBehaviour
             }
         }
 
-        AudioClip attackSfx = attackType == AttackType.Melee
-            ? attacker.MeleeAttackSfx
-            : attacker.RangedAttackSfx;
-        AudioManager.Instance?.PlaySfx(attackSfx);
+        if (attackType == AttackType.Melee)
+        {
+            AudioManager.Instance?.PlaySfx(attacker.MeleeAttackSfx);
+        }
 
         if(attackType == AttackType.Melee)
         {

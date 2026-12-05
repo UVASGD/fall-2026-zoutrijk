@@ -51,6 +51,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BattlefieldAnnouncer
   cornerAnnouncer: 0
   isGeneralSpeechBubble: 1
+  speechBubbleOffset: {x: 0, y: 1.25, z: 0}
   textParent: {fileID: 5683615408745544673}
   textPrefab: {fileID: 7503628598648681419, guid: 1b00a589b22befe4f8f38e5da770b010, type: 3}
 --- !u!1 &10484806285517387
@@ -640,9 +641,9 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 2659341635258223601}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 0, y: 0}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 25, y: -50}
   m_SizeDelta: {x: 50, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &6526616494052811644
@@ -1066,7 +1067,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: Deployment Phase
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: eb323254a0fe4514697d3d3ed4c9432f, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
@@ -1133,7 +1134,7 @@ MonoBehaviour:
   m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
-  m_hasFontAssetChanged: 0
+  m_hasFontAssetChanged: 1
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
 --- !u!1 &4209357438859999697
@@ -1307,9 +1308,9 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 2659341635258223601}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 0, y: 0}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 108.33333, y: -50}
   m_SizeDelta: {x: 50, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &1276422486516734791
@@ -1474,7 +1475,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: End Deployment
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: eb323254a0fe4514697d3d3ed4c9432f, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
@@ -1541,7 +1542,7 @@ MonoBehaviour:
   m_margin: {x: 0, y: 0, z: 0, w: 0}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
-  m_hasFontAssetChanged: 0
+  m_hasFontAssetChanged: 1
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
 --- !u!1 &5572372133623045727
@@ -2189,8 +2190,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'Prisoner Count: XX'
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: eb323254a0fe4514697d3d3ed4c9432f, type: 2}
+  m_sharedMaterial: {fileID: 8488872577620885470, guid: eb323254a0fe4514697d3d3ed4c9432f, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -2214,7 +2215,7 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 25.55
+  m_fontSize: 24
   m_fontSizeBase: 36
   m_fontWeight: 400
   m_enableAutoSizing: 1
@@ -2310,6 +2311,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BattlefieldAnnouncer
   cornerAnnouncer: 1
   isGeneralSpeechBubble: 0
+  speechBubbleOffset: {x: 0, y: 1.25, z: 0}
   textParent: {fileID: 9187929351909790771}
   textPrefab: {fileID: 7503628598648681419, guid: 1b00a589b22befe4f8f38e5da770b010, type: 3}
 --- !u!1 &8437376379465066848
@@ -2928,9 +2930,9 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 2659341635258223601}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 0, y: 0}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 191.66666, y: -50}
   m_SizeDelta: {x: 50, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7455713574404368889

@@ -68,8 +68,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Trait Prefab
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: eb323254a0fe4514697d3d3ed4c9432f, type: 2}
+  m_sharedMaterial: {fileID: 8488872577620885470, guid: eb323254a0fe4514697d3d3ed4c9432f, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

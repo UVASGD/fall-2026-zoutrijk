@@ -10,7 +10,9 @@ public class CityBuildingEditor : ScriptableObjectButtonEditor<CityBuilding>
         "Passive Income Effect",
         "Trait Chance Impact",
         "Unlock New Construction",
-        "Compound Investment"
+        "Compound Investment",
+        "Unlock Recruitment",
+        "Unit Veterancy"
     };
 
     protected override Action<CityBuilding>[] ButtonActions => new Action<CityBuilding>[]
@@ -18,6 +20,9 @@ public class CityBuildingEditor : ScriptableObjectButtonEditor<CityBuilding>
         (b) => b.AddOnTurnEndCause(new PassiveIncomeEffect()),
         (b) => b.AddOnTurnEndCause(new TraitChanceEffect()),
         (b) => b.AddOnTurnEndCause(new UnlockBuildingConstructionEffect()),
-        (b) => b.AddOnTurnEndCause(new CompoundInterestEffect())
+        (b) => b.AddOnTurnEndCause(new CompoundInterestEffect()),
+        (b) => b.AddOnTurnEndCause(new EnableUnitRecruitmentEffect()),
+        (b) => b.AddOnTurnEndCause(new UnitVeterancy())
+
     };
 }

@@ -362,7 +362,7 @@ MonoBehaviour:
     _facingDirection: {x: 0, y: -1}
   offset: -0.25
   meleeAttackSfx: {fileID: 0}
-  rangedAttackSfx: {fileID: 0}
+  rangedAttackSfx: {fileID: 8300000, guid: 3d7119b6ca8af5a4da99f96bcdd23d32, type: 3}
   reload:
     _downRightAnimationSprites:
     - {fileID: -1382535601, guid: 584717063f53f75489a6a161897f133a, type: 3}

@@ -116,6 +116,8 @@ public class CityPanel : MonoBehaviour
         foreach (UnitRecruitmentCapability capability in mCity.recruitableUnits)
         {
             if (capability.UnitBase == null) continue;
+            int remainingCap = mCity.GetRemainingRecruitmentCap(capability.UnitBase);
+            if (remainingCap <= 0) continue;
 
             GameObject itemObj = Instantiate(prefabToUse, recruitmentOptionsParent.transform);
             RecruitmentQueuePrefab recPref = itemObj.GetComponent<RecruitmentQueuePrefab>();
@@ -123,7 +125,7 @@ public class CityPanel : MonoBehaviour
             {
                 recPref = itemObj.AddComponent<RecruitmentQueuePrefab>();
             }
-            recPref.setupOptionItem(capability);
+            recPref.setupOptionItem(new UnitRecruitmentCapability(capability.UnitBase, remainingCap));
         }
     }
 

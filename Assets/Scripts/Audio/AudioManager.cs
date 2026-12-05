@@ -57,7 +57,6 @@ public enum AudioId
     //put audioIDs here
     testBlip,
     swordClash,
-    cannonFire,
     combatYell,
     clickError,
     swordfight,
@@ -68,7 +67,8 @@ public enum AudioId
     battleWon,
     battleLost,
     battleOptionScreenOpen,
-    battleOptionScreenClose
+    battleOptionScreenClose,
+    generalSpeechGibberish
 }
 
 [System.Serializable]

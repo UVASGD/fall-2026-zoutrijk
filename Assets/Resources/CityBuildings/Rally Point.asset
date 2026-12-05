@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
+  m_Name: Rally Point
+  m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
+  constructionCost: 500
+  constructionTime: 1
+  buildingData: {fileID: 11400000, guid: e555cf412d773064dabdfabc425f618d, type: 2}
+  TurnEndEffects:
+  - rid: 4040172086472474686
+  - rid: 4040172086472474687
+  references:
+    version: 2
+    RefIds:
+    - rid: 4040172086472474686
+      type: {class: PassiveIncomeEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Seasonal Maintenance: 50 ducats'
+        passiveIncome: -50
+    - rid: 4040172086472474687
+      type: {class: EnableUnitRecruitmentEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Unlocks Recruitment of: Levy Infantry (max 10 per turn)'
+        allowedUnitRecruitment:
+        - unitBase: {fileID: 11400000, guid: b2aac64e9b57beb4b98059fc3a69caea, type: 2}
+          recruitmentCap: 10

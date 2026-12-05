@@ -485,7 +485,7 @@ public partial class FieldCharacter
                 CurrentBehavior = BehaviorState.RangeAttacking;
                 FaceTile(target.TilePosition);
 
-                float aimDelay = rangedAimDelay;
+                float aimDelay = rangedAimDelay + attackSlot * 0.08f;
                 while (aimDelay > 0f)
                 {
                     while (MouseController.i != null && MouseController.i.MovementPaused)
@@ -513,6 +513,7 @@ public partial class FieldCharacter
                     yield break;
                 }
 
+                AudioManager.Instance?.PlaySfx(RangedAttackSfx);
                 if (spriteHandler != null && spriteHandler.HasRangedAnimation)
                 {
                     yield return StartCoroutine(spriteHandler.PlayRangedAnimation());

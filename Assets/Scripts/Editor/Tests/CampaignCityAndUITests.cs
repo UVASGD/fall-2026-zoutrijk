@@ -148,6 +148,32 @@ public class CampaignCityAndUITests
     }
 
     [Test]
+    public void MapCity_RecruitmentCapResetsAtEndOfTurn()
+    {
+        UnitBase levyBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        SetPrivateField(levyBase, "unitName", "Levy Infantry");
+        SetPrivateField(levyBase, "recruitmentTime", 1);
+
+        GameObject cityObj = Track(new GameObject("RecruitCity"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.buildings = new List<CityBuilding>();
+        city.recruitableUnits = new List<UnitRecruitmentCapability>
+        {
+            new UnitRecruitmentCapability(levyBase, 2)
+        };
+        city.SetRecruitablePopulation(10);
+
+        Assert.IsTrue(city.RequestAdditionToRecruitmentQueue(levyBase, 2));
+        Assert.IsFalse(city.RequestAdditionToRecruitmentQueue(levyBase, 1));
+        Assert.AreEqual(0, city.GetRemainingRecruitmentCap(levyBase));
+
+        city.OnEndTurn();
+
+        Assert.AreEqual(2, city.GetRemainingRecruitmentCap(levyBase));
+        Assert.IsTrue(city.RequestAdditionToRecruitmentQueue(levyBase, 2));
+    }
+
+    [Test]
     public void BlankCombatSceneScale_AlazacSiege_GeneratesWallsBuildingsMainRoadsAndSideRoads()
     {
         Random.InitState(2026);
