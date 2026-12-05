@@ -15,7 +15,7 @@ MonoBehaviour:
   factionTag: QOL
   factionName: Qolin
   factionAdjective: of House Qolin
-  factionBanner: {fileID: 0}
+  factionBanner: {fileID: 21300000, guid: ddf41d0b56072e04eb8fce25da6697d0, type: 3}
   startingRegions:
   - QOL
   mapColor: {r: 0.5137255, g: 0.5803922, b: 1, a: 1}

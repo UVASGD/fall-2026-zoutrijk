@@ -20,5 +20,9 @@ MonoBehaviour:
       priority: 0
     flavorText: "This man has been hired for his talents as a soldier of fortune. He\u2019s a professional, but with a loyalty foremost to coin."
     requiredPoints: 1
-    Modifiers: []
+    Modifiers:
+    - Stat: 2
+      Value: -1
+    - Stat: 1
+      Value: 1
   mutallyExclusiveTraits: []

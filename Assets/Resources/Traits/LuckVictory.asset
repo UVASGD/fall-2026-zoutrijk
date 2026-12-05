@@ -20,19 +20,37 @@ MonoBehaviour:
       priority: 0
     flavorText: This man has escaped some scrapes with nothing more than plain old luck
     requiredPoints: 1
-    Modifiers: []
+    Modifiers:
+    - Stat: 0
+      Value: 1
+    - Stat: 3
+      Value: 1
   - levelName: Victor From The Jaws Of Defeat
     epithet:
       title: 
       priority: 0
     flavorText: This man, by all accounts, should be dead or worse. Nevertheless - his fortunes remain unshakably positive.
     requiredPoints: 2
-    Modifiers: []
+    Modifiers:
+    - Stat: 0
+      Value: 2
+    - Stat: 2
+      Value: 1
+    - Stat: 3
+      Value: 1
   - levelName: Ward of the Moirkinites
     epithet:
       title: 
       priority: 0
     flavorText: The Ancient Anapepromeni believed that the nine winds held unlimited favor for those fated to heroism. If they are to be trusted, this man will change the world.
     requiredPoints: 3
-    Modifiers: []
+    Modifiers:
+    - Stat: 0
+      Value: 3
+    - Stat: 2
+      Value: 3
+    - Stat: 3
+      Value: 2
+    - Stat: 1
+      Value: 1
   mutallyExclusiveTraits: []

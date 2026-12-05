@@ -1,0 +1,231 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0fe864827acd244fb77439b19306752, type: 3}
+  m_Name: residentialhouse_Data
+  m_EditorClassIdentifier: Assembly-CSharp::StructureData
+  tilePalette:
+  - {fileID: 21300000, guid: 8e19d56f641828642af98e9d7345c08b, type: 3}
+  - {fileID: 21300000, guid: 02750a646e238e04abbd770137b02fed, type: 3}
+  - {fileID: 21300000, guid: adcd2e574dde6814eaab9943bbe7cb4c, type: 3}
+  - {fileID: 21300000, guid: f0556b203038a004285add03f549335c, type: 3}
+  - {fileID: 21300000, guid: e911a30cbe6dddb41adfc2de614e82c2, type: 3}
+  layers:
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffff0000000000000000000000000000000000000000ffffffffffffffffffffffffi
+    - rows: ffffffffffffffff00000000ffffffffffffffffffffffff00000000ffffffffffffffffffffffffi
+    - rows: ffffffffffffffff00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffff0000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: 0000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: 00000000ffffffffffffffff01000000010000000100000001000000ffffffffffffffffffffffffi
+    - rows: 00000000ffffffff0200000001000000010000000100000001000000ffffffffffffffffffffffffi
+    - rows: 00000000000000000200000001000000010000000100000001000000ffffffffffffffffffffffffi
+    - rows: ffffffff000000000000000001000000010000000100000001000000ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffff010000000100000001000000ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffff010000000100000001000000ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffff010000000100000001000000ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff010000000100000001000000ffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffff03000000ffffffffffffffff01000000ffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffff03000000ffffffffffffffff01000000ffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffff01000000010000000100000001000000ffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff010000000100000001000000ffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff010000000100000001000000ffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff010000000100000001000000ffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffff01000000ffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff03000000ffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff03000000ffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffff010000000100000001000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffff010000000100000001000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffff01000000ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff01000000010000000100000001000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff03000000ffffffffffffffff01000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffff01000000010000000100000001000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffff010000000100000001000000i
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffff010000000100000001000000i
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffff010000000100000001000000i
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffff01000000010000000100000001000000i
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffff01000000010000000100000001000000i
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffff01000000010000000100000001000000i
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffff01000000010000000100000001000000i
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff04000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff04000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff04000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffff0400000004000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffff0400000004000000ffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
+  footprint: {x: 12, y: 10}
+  icon: {fileID: 21300000, guid: b27cb84af60d77f489fe1938199f9b9c, type: 3}

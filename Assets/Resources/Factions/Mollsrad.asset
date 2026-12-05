@@ -15,7 +15,7 @@ MonoBehaviour:
   factionTag: MOL
   factionName: Mollsrad
   factionAdjective: Mollsradii
-  factionBanner: {fileID: 0}
+  factionBanner: {fileID: 21300000, guid: f52fa6ff634080f429e3ceca2056ff28, type: 3}
   startingRegions:
   - MOL
   mapColor: {r: 0.7962169, g: 0.8509804, b: 0.70980394, a: 1}

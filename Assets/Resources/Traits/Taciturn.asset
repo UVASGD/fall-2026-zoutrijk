@@ -20,5 +20,7 @@ MonoBehaviour:
       priority: 0
     flavorText: This man is reserved with his words.
     requiredPoints: 1
-    Modifiers: []
+    Modifiers:
+    - Stat: 2
+      Value: 1
   mutallyExclusiveTraits: []

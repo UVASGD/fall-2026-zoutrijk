@@ -2500,6 +2500,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CursorHighlight
   clickedTile: {fileID: 0}
   formationDragDeadZonePixels: 100
+  selectionDragDeadZonePixels: 8
   selectedCharacters: []
 --- !u!4 &1598553183
 Transform:
@@ -3346,6 +3347,10 @@ MonoBehaviour:
   deploymentPhaseUI: {fileID: 1688477580}
   speechStitcher: {fileID: 1843530665}
   enemyDeploymentDistance: 50
+  deploymentZoneSize: 28
+  surroundingTilePadding: 4
+  deploymentZoneLineWidth: 0.14
+  deploymentZoneColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
 --- !u!114 &1843530665
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3983,7 +3988,8 @@ MonoBehaviour:
   walledCity: 1
   forceCityWithoutOrigin: 0
   buildingPrefabs:
-  - {fileID: 11400000, guid: 045dda92f0ac9cf4a8fd379f6fc31aff, type: 2}
+  - {fileID: 11400000, guid: 3f40a94df90e0a14ab6545af803aa460, type: 2}
+  - {fileID: 11400000, guid: 66bcc2853cb5c734492e89c1cd8ab02c, type: 2}
   placementAttemptsPerBuilding: 50
   totalBuildingsToSpawn: 0
   minBuildingSpacing: 1

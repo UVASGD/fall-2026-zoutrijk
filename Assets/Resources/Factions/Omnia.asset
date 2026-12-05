@@ -15,7 +15,7 @@ MonoBehaviour:
   factionTag: OMN
   factionName: House Omnia
   factionAdjective: Omnian
-  factionBanner: {fileID: 21300000, guid: 648d5e9414a22a149bb19fc32e6d75a5, type: 3}
+  factionBanner: {fileID: 21300000, guid: 691be6baf3d5deb4591c9823c6b2b89f, type: 3}
   startingRegions:
   - ALA
   - MEA

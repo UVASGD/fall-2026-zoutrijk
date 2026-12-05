@@ -12,6 +12,7 @@ public class MapCity : MonoBehaviour
 
     [Tooltip("Level of development. 0 = hamlet, 1 = town, 2 = manor, 3 = castle, 4 = fortress, 5 = city")]
     [SerializeField] int developmentLevel;
+    [SerializeField] SpriteRenderer occupationMarker;
     public int DevelopmentLevel => developmentLevel; //public getter for map generation scaling
 
     [Tooltip("If occupation of this settlement leads to a flip in the political ownership of the entire region. Conquering a capital also leads to a progressive occupation of bordering towns.")]
@@ -54,6 +55,10 @@ public class MapCity : MonoBehaviour
         constructionQueue = new List<BuildingConstruction>();
         recruitmentQueue = new List<UnitRecruiment>();
         availableToBuildBuildings = new List<CityBuilding>();
+
+        //occupation banner
+        occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
+        occupationMarker.sprite = owner.fBase.FactionBanner;
     }
 
     public void OnEndTurn()
@@ -113,6 +118,10 @@ public class MapCity : MonoBehaviour
             //flip regional ownership to the new overlord
             HomeRegion.UpdateOwner(occupier);
         }
+
+        //occupation banner
+        occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
+        occupationMarker.sprite = HomeRegion.owner.fBase.FactionBanner;
     }
 
     public void AddToGarrison(CampaignUnit newUnit)

@@ -20,26 +20,50 @@ MonoBehaviour:
       priority: 0
     flavorText: This man avoids drink for one reason or another, though some may call him boring for it.
     requiredPoints: -1
-    Modifiers: []
+    Modifiers:
+    - Stat: 0
+      Value: -1
+    - Stat: 2
+      Value: 1
+    - Stat: 3
+      Value: 1
   - levelName: Likes to Drink
     epithet:
       title: 
       priority: 0
     flavorText: This man is no stranger to the pleasures of good drink, he claims it serves his wit.
     requiredPoints: 1
-    Modifiers: []
+    Modifiers:
+    - Stat: 0
+      Value: 1
+    - Stat: 2
+      Value: -1
+    - Stat: 3
+      Value: 1
   - levelName: Drinking Habit
     epithet:
       title: 
       priority: 0
     flavorText: This man claims not to have a problem, though he fears to lose his flask more than anything else.
     requiredPoints: 0
-    Modifiers: []
+    Modifiers:
+    - Stat: 2
+      Value: -2
+    - Stat: 3
+      Value: -1
   - levelName: Drunkard
     epithet:
-      title: 
-      priority: 0
+      title: the Drunkard
+      priority: 20
     flavorText: Stumbling blithely through life, sobriety to this man seems a cruel and distant memory.
     requiredPoints: 0
-    Modifiers: []
+    Modifiers:
+    - Stat: 0
+      Value: -1
+    - Stat: 1
+      Value: -1
+    - Stat: 2
+      Value: -4
+    - Stat: 3
+      Value: -2
   mutallyExclusiveTraits: []
