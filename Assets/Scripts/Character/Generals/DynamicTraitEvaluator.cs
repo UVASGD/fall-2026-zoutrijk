@@ -202,6 +202,19 @@ public static class DynamicTraitEvaluator
     }
 
     /// <summary>
+    /// Evaluates cowardly traits when the player's general is not deployed onto the field of battle.
+    /// </summary>
+    public static bool EvaluateGeneralAbsentFromBattle(General general)
+    {
+        if (general == null)
+        {
+            return false;
+        }
+
+        return general.AddTraitPoints(TraitIDs.Cowardism, 1);
+    }
+
+    /// <summary>
     /// Evaluates idle-in-city trait progression (Alcoholism and Hedonism) at the end of a turn.
     /// </summary>
     public static List<string> EvaluateCityIdleTurn(General general, Func<float> rng = null)

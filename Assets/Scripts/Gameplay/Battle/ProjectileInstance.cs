@@ -196,7 +196,7 @@ public class ProjectileInstance : MonoBehaviour
                 && character.gameObject.activeInHierarchy
                 && !character.IsDead
                 && character.TilePosition != null
-                && (character == target || character.PlayerControlled != attackerPlayerControlled)
+                && (attackerPlayerControlled || character == target || character.PlayerControlled != attackerPlayerControlled)
                 && IsInTwoByTwoImpactArea(character.TilePosition.gridLocation))
             .ToList())
         {

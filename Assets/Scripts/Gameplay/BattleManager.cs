@@ -60,7 +60,7 @@ public class BattleManager : MonoBehaviour
         }
 
         prisoners.Add(prisoner);
-        BattleUI.i.UpdatePrisonerCount(prisoners.Count);
+        BattleUI.i?.UpdatePrisonerCount(prisoners.Count);
     }
 
     private void EnableDeploymentPhaseUI()
@@ -75,6 +75,11 @@ public class BattleManager : MonoBehaviour
         currentStates.Push(BattleState.SelectUnit);
         battleState = BattleState.SelectUnit;
         SetBattleSpeed(1);
+
+        RecordInitialGroupCounts();
+
+        nextSurrenderCheckTime = Time.time + SurrenderCheckInterval;
+        nextTotalRoutCheckTime = Time.time + TotalRoutCheckInterval;
         CombatMusicManager.i?.PlayTacticalTheme();
         GetComponent<EnemyBattleAI>()?.BeginBattleAI();
     }
@@ -85,6 +90,16 @@ public class BattleManager : MonoBehaviour
     }
 
     private bool isReturningToCampaign;
+    private readonly Dictionary<string, int> initialGroupCounts = new Dictionary<string, int>();
+    private readonly List<FormationBannerManager.UnitGroupSnapshot> unitGroupsScratch = new List<FormationBannerManager.UnitGroupSnapshot>();
+    private float nextSurrenderCheckTime;
+    private float nextTotalRoutCheckTime;
+    private const float SurrenderCheckInterval = 0.5f;
+    private const float TotalRoutCheckInterval = 10f;
+    private const float MinOutnumberRatioForTotalRout = 3f;
+    private const int MaxHoldoutUnitsForMassSurrender = 5;
+    private const int MinOutnumberRatioForMassSurrender = 5;
+    private const int SurroundRadiusTiles = 8;
 
     void Update()
     {
@@ -94,6 +109,76 @@ public class BattleManager : MonoBehaviour
         }
 
         MouseController.i.HandleUpdate(battleState);
+
+        if (battleState != BattleState.Deployment && Time.time >= nextSurrenderCheckTime)
+        {
+            nextSurrenderCheckTime = Time.time + SurrenderCheckInterval;
+            TrySurrenderVastlyDecimatedSide();
+        }
+
+        if (battleState != BattleState.Deployment && Time.time >= nextTotalRoutCheckTime)
+        {
+            nextTotalRoutCheckTime = Time.time + TotalRoutCheckInterval;
+            TryTriggerTotalEnemyRout();
+        }
+    }
+
+    public static float CalculateTotalEnemyRoutChance(int livingPlayers, int livingEnemies)
+    {
+        if (livingEnemies <= 0 || livingPlayers <= livingEnemies * MinOutnumberRatioForTotalRout)
+        {
+            return 0f;
+        }
+
+        float ratio = (float)livingPlayers / livingEnemies;
+        return Mathf.Clamp(0.05f + ((ratio - MinOutnumberRatioForTotalRout) * 0.05f), 0.05f, 0.75f);
+    }
+
+    public bool TryTriggerTotalEnemyRout(System.Func<float> rng = null)
+    {
+        if (battleState == BattleState.Deployment || battleState == BattleState.BattleEnded)
+        {
+            return false;
+        }
+
+        int livingPlayers = 0;
+        List<FieldCharacter> routableEnemies = new List<FieldCharacter>();
+
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || character.Unit == null || character.IsDead)
+            {
+                continue;
+            }
+
+            if (character.PlayerControlled)
+            {
+                livingPlayers++;
+            }
+            else if (!character.IsRoutingToEdge)
+            {
+                routableEnemies.Add(character);
+            }
+        }
+
+        float routChance = CalculateTotalEnemyRoutChance(livingPlayers, routableEnemies.Count);
+        if (routChance <= 0f)
+        {
+            return false;
+        }
+
+        float roll = rng != null ? rng() : UnityEngine.Random.value;
+        if (roll >= routChance)
+        {
+            return false;
+        }
+
+        BattlefieldAnnouncer.i?.BattlefieldAnnouncement("The enemy army is overwhelmed and routing!");
+        foreach (FieldCharacter enemy in routableEnemies)
+        {
+            enemy.BeginTotalRoutToEdge();
+        }
+        return true;
     }
 
     public void OnUnitDied(FieldCharacter deadUnit)
@@ -131,6 +216,210 @@ public class BattleManager : MonoBehaviour
         {
             EndBattle(false, deadUnit);
         }
+        else
+        {
+            TrySurrenderVastlyDecimatedSide(deadUnit);
+        }
+    }
+
+    private void RecordInitialGroupCounts()
+    {
+        initialGroupCounts.Clear();
+        FormationBannerManager.CollectUnitGroups(unitGroupsScratch);
+        foreach (FormationBannerManager.UnitGroupSnapshot group in unitGroupsScratch)
+        {
+            initialGroupCounts[group.GroupKey] = group.Units.Count;
+        }
+    }
+
+    public bool TrySurrenderVastlyDecimatedSide(FieldCharacter excludedUnit = null)
+    {
+        if (battleState == BattleState.Deployment || battleState == BattleState.BattleEnded)
+        {
+            return false;
+        }
+
+        List<FieldCharacter> livingPlayers = new List<FieldCharacter>();
+        List<FieldCharacter> livingEnemies = new List<FieldCharacter>();
+
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || character == excludedUnit || character.Unit == null || character.IsDead)
+            {
+                continue;
+            }
+
+            if (character.PlayerControlled)
+            {
+                livingPlayers.Add(character);
+            }
+            else
+            {
+                livingEnemies.Add(character);
+            }
+        }
+
+        if (livingPlayers.Count == 0 || livingEnemies.Count == 0)
+        {
+            return false;
+        }
+
+        FormationBannerManager.CollectUnitGroups(unitGroupsScratch, excludedUnit);
+        bool anyGroupSurrendered = false;
+
+        foreach (FormationBannerManager.UnitGroupSnapshot group in unitGroupsScratch)
+        {
+            if (!initialGroupCounts.TryGetValue(group.GroupKey, out int initialGroupCount))
+            {
+                initialGroupCount = group.Units.Count;
+                initialGroupCounts[group.GroupKey] = initialGroupCount;
+            }
+
+            List<FieldCharacter> opposingSide = group.IsPlayerGroup ? livingEnemies : livingPlayers;
+            if (ShouldSideSurrender(group.Units, opposingSide, initialGroupCount))
+            {
+                ExecuteGroupSurrender(group.Units, group.Title, isEnemyGroup: !group.IsPlayerGroup);
+                anyGroupSurrendered = true;
+            }
+        }
+
+        if (!anyGroupSurrendered)
+        {
+            return false;
+        }
+
+        int remainingPlayers = 0;
+        int remainingEnemies = 0;
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || character == excludedUnit || character.Unit == null || character.IsDead)
+            {
+                continue;
+            }
+
+            if (character.PlayerControlled) remainingPlayers++;
+            else remainingEnemies++;
+        }
+
+        if (remainingEnemies == 0)
+        {
+            EndBattle(true, excludedUnit);
+        }
+        else if (remainingPlayers == 0)
+        {
+            EndBattle(false, excludedUnit);
+        }
+
+        return true;
+    }
+
+    private static bool ShouldSideSurrender(
+        List<FieldCharacter> minoritySide,
+        List<FieldCharacter> majoritySide,
+        int initialMinorityCount)
+    {
+        if (minoritySide == null || majoritySide == null || minoritySide.Count == 0)
+        {
+            return false;
+        }
+
+        int maxHoldouts = initialMinorityCount > 0
+            ? Mathf.Min(MaxHoldoutUnitsForMassSurrender, Mathf.Max(2, Mathf.FloorToInt(initialMinorityCount * 0.25f)))
+            : MaxHoldoutUnitsForMassSurrender;
+
+        if (minoritySide.Count > maxHoldouts)
+        {
+            return false;
+        }
+
+        if (majoritySide.Count < minoritySide.Count * MinOutnumberRatioForMassSurrender)
+        {
+            return false;
+        }
+
+        foreach (FieldCharacter holdout in minoritySide)
+        {
+            if (!IsUnitSurrounded(holdout, majoritySide))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsUnitSurrounded(FieldCharacter unit, List<FieldCharacter> opponents)
+    {
+        if (unit == null || opponents == null || opponents.Count == 0)
+        {
+            return false;
+        }
+
+        int nearbyOpponents = 0;
+        bool hasPosX = false;
+        bool hasNegX = false;
+        bool hasPosY = false;
+        bool hasNegY = false;
+
+        foreach (FieldCharacter opponent in opponents)
+        {
+            if (opponent == null || opponent.IsDead)
+            {
+                continue;
+            }
+
+            float dx;
+            float dy;
+            float dist;
+            if (unit.TilePosition != null && opponent.TilePosition != null)
+            {
+                dx = opponent.TilePosition.gridLocation.x - unit.TilePosition.gridLocation.x;
+                dy = opponent.TilePosition.gridLocation.y - unit.TilePosition.gridLocation.y;
+                dist = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+            }
+            else
+            {
+                dx = opponent.transform.position.x - unit.transform.position.x;
+                dy = opponent.transform.position.y - unit.transform.position.y;
+                dist = Vector2.Distance(unit.transform.position, opponent.transform.position);
+            }
+
+            if (dist > SurroundRadiusTiles)
+            {
+                continue;
+            }
+
+            nearbyOpponents++;
+            if (dx > 0f) hasPosX = true;
+            else if (dx < 0f) hasNegX = true;
+            if (dy > 0f) hasPosY = true;
+            else if (dy < 0f) hasNegY = true;
+        }
+
+        int quadrantsOccupied = (hasPosX ? 1 : 0) + (hasNegX ? 1 : 0) + (hasPosY ? 1 : 0) + (hasNegY ? 1 : 0);
+        return quadrantsOccupied >= 2 || nearbyOpponents >= 3;
+    }
+
+    private void ExecuteGroupSurrender(List<FieldCharacter> surrenderingUnits, string groupTitle, bool isEnemyGroup)
+    {
+        foreach (FieldCharacter unit in surrenderingUnits)
+        {
+            if (unit == null || unit.IsDead)
+            {
+                continue;
+            }
+
+            if (isEnemyGroup)
+            {
+                RegisterPrisoner(unit);
+            }
+            unit.SurrenderUnit();
+        }
+
+        string label = string.IsNullOrEmpty(groupTitle)
+            ? (isEnemyGroup ? "Enemy unit group" : "Your unit group")
+            : groupTitle;
+        BattlefieldAnnouncer.i?.BattlefieldAnnouncement($"{label} is surrounded and has surrendered!");
     }
 
     public void EndBattle(bool playerVictory, FieldCharacter lastDeadUnit = null)
@@ -355,7 +644,11 @@ public class BattleManager : MonoBehaviour
             }
 
             List<FieldCharacter> opponentArmy = FieldCharacter.ActiveCharacters
-                .Where(character => character != null && !character.IsDead && (character.PlayerControlled ^ attacker.PlayerControlled) && character.TilePosition != null)
+                .Where(character => character != null
+                    && !character.IsDead
+                    && character != attacker
+                    && (attacker.PlayerControlled || (character.PlayerControlled ^ attacker.PlayerControlled))
+                    && character.TilePosition != null)
                 .ToList();
             int splashRadius = GetEffectiveSplashRadius(attacker);
             foreach (FieldCharacter opponent in opponentArmy)

@@ -19,6 +19,57 @@ public class General : ScriptableObject
     [SerializeField] private List<DynamicTraitTriggerRule> customDynamicTraitRules = new List<DynamicTraitTriggerRule>();
     public Noble noble => associatedNoble; //public getter
     public GeneralScorecard Scorecard => scorecard ?? (scorecard = new GeneralScorecard());
+    public bool IsRuntimeInstance { get; private set; }
+
+    private bool IsPersistentAsset =>
+#if UNITY_EDITOR
+        !IsRuntimeInstance && UnityEditor.AssetDatabase.Contains(this);
+#else
+        false;
+#endif
+
+    /// <summary>
+    /// Returns a runtime-mutable clone of a General asset so campaign/battle trait changes
+    /// (such as Cowardism) never overwrite the underlying ScriptableObject asset on disk.
+    /// </summary>
+    public static General EnsureRuntimeInstance(General source)
+    {
+        if (source == null || source.IsRuntimeInstance)
+        {
+            return source;
+        }
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying && !UnityEditor.AssetDatabase.Contains(source))
+        {
+            return source;
+        }
+#endif
+
+        General clone = Instantiate(source);
+        clone.name = source.name;
+        clone.IsRuntimeInstance = true;
+        clone.scorecard = new GeneralScorecard();
+
+        if (source.traitController != null)
+        {
+            TraitController copiedController = new TraitController();
+            if (source.traitController.activeTraits != null)
+            {
+                foreach (KeyValuePair<string, Trait> entry in source.traitController.activeTraits)
+                {
+                    if (entry.Value != null)
+                    {
+                        copiedController.activeTraits[entry.Key] = new Trait(entry.Value.TraitDef, entry.Value.CurrentPoints);
+                    }
+                }
+            }
+            copiedController.RecalculateStats();
+            clone.traitController = copiedController;
+        }
+
+        return clone;
+    }
     void Awake() //for SOs this is called on instantiation
     {
         stats = new Dictionary<StatType, int>();
@@ -53,6 +104,12 @@ public class General : ScriptableObject
 
     public bool AddTraitPoints(string traitID, int points)
     {
+        if (IsPersistentAsset)
+        {
+            Debug.LogWarning($"Blocked trait mutation ({traitID}) on persistent General asset '{name}'. Use General.EnsureRuntimeInstance first.");
+            return false;
+        }
+
         if (string.IsNullOrEmpty(traitID) || points == 0)
         {
             return false;
@@ -83,7 +140,7 @@ public class General : ScriptableObject
     /// </summary>
     public List<string> RecordBattle(BattleSummary summary, bool forPlayerGeneral)
     {
-        if (summary == null)
+        if (IsPersistentAsset || summary == null)
         {
             return new List<string>();
         }
@@ -95,6 +152,19 @@ public class General : ScriptableObject
             forPlayerGeneral,
             rivalry,
             customDynamicTraitRules);
+    }
+
+    /// <summary>
+    /// Clears all recorded battle history, stats, and rivalries on this runtime general.
+    /// </summary>
+    public void ClearScorecard()
+    {
+        if (IsPersistentAsset)
+        {
+            return;
+        }
+
+        Scorecard.Clear();
     }
 
     /// <summary>
@@ -134,9 +204,26 @@ public class General : ScriptableObject
     public bool HasTraitLevel(TraitBuilder traitBuilder)
     {
         if (traitController == null || traitController.activeTraits == null) return false;
-        if (!traitController.activeTraits.ContainsKey(traitBuilder.traitName)) return false;
-        var level = traitController.activeTraits[traitBuilder.traitName].CurrentLevel;
-        if (level == null || Math.Abs(level.requiredPoints) < Math.Abs(traitBuilder.traitPoints)) return false;
+        if (string.IsNullOrEmpty(traitBuilder.traitName) ||
+            !traitController.activeTraits.TryGetValue(traitBuilder.traitName, out Trait trait) ||
+            trait == null)
+        {
+            return false;
+        }
+
+        var level = trait.CurrentLevel;
+        if (level == null) return false;
+
+        if (traitBuilder.traitPoints < 0)
+        {
+            return level.requiredPoints <= traitBuilder.traitPoints;
+        }
+
+        if (traitBuilder.traitPoints > 0)
+        {
+            return level.requiredPoints >= traitBuilder.traitPoints;
+        }
+
         return true;
     }
 
@@ -159,6 +246,11 @@ public class General : ScriptableObject
 
     public List<string> InitializeInnateTraits(bool isMercenary = false, bool forceRoll = false)
     {
+        if (IsPersistentAsset)
+        {
+            return new List<string>();
+        }
+
         return DynamicTraitEvaluator.InitializeInnateTraits(this, isMercenary, forceRoll);
     }
 

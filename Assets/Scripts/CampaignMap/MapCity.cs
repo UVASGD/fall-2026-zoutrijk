@@ -19,6 +19,10 @@ public class MapCity : MonoBehaviour
     [SerializeField] bool regionalCapital;
     public Region HomeRegion { get; private set; }
     public MapFaction owner { get; private set; }
+    public void setOwner(MapFaction newOwner)
+    {
+        this.owner = newOwner;
+    }
     [SerializeField] public List<CityBuilding> buildings;
     [SerializeField] public List<CityBuilding> availableToBuildBuildings; //determined by a turnEndEffect from the previous turn.
     [SerializeField] public List<UnitRecruitmentCapability> recruitableUnits; //determined by another turnEndEffect.
@@ -459,21 +463,15 @@ public class MapCity : MonoBehaviour
     /// </summary>
     public void ApplySurvivingGarrison(List<UnitSurvivalData> survivingUnits)
     {
-        if (garrison == null)
+        Dictionary<string, int> remainingByUnitType = FieldArmy.BuildSurvivalMap(survivingUnits);
+        ApplySurvivingGarrison(remainingByUnitType);
+    }
+
+    public void ApplySurvivingGarrison(Dictionary<string, int> remainingByUnitType)
+    {
+        if (garrison == null || remainingByUnitType == null)
         {
             return;
-        }
-
-        Dictionary<string, int> remainingByUnitType = new Dictionary<string, int>();
-        if (survivingUnits != null)
-        {
-            foreach (UnitSurvivalData item in survivingUnits)
-            {
-                if (!string.IsNullOrEmpty(item.unitBaseAssetName) && item.survivingCount > 0)
-                {
-                    remainingByUnitType[item.unitBaseAssetName] = item.survivingCount;
-                }
-            }
         }
 
         List<CampaignUnit> updatedGarrison = new List<CampaignUnit>();

@@ -15,7 +15,8 @@ public class SpeechSnippetEditor : ScriptableObjectButtonEditor<SpeechSnippet>
         "Relative Manpower",
         "Enemy Trait",
         "Coastal Battle",
-        "Player attacking"
+        "Player attacking",
+        "Undefeated General"
     };
 
     protected override Action<SpeechSnippet>[] ButtonActions => new Action<SpeechSnippet>[]
@@ -24,6 +25,7 @@ public class SpeechSnippetEditor : ScriptableObjectButtonEditor<SpeechSnippet>
         (s) => s.AddCondition(new RelativeNumbersSnippet()),
         (s) => s.AddCondition(new EnemyTraitCondition()),
         (s) => s.AddCondition(new CoastalBattleCondition()),
-        (s) => s.AddCondition(new AttackingOrDefendingTraitReq())
+        (s) => s.AddCondition(new AttackingOrDefendingTraitReq()),
+        (s) => s.AddCondition(new UndefeatedGeneralCondition())
     };
 }

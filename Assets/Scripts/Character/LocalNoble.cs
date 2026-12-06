@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,6 +7,7 @@ public class Noble : ScriptableObject
 {
     [SerializeField] private string nobleName;
     [SerializeField] private General associatedGeneral;
+    [NonSerialized] private General runtimeAssociatedGeneral;
     [SerializeField] private NobleHouse house;
     [SerializeField] private Noble mother;
     [SerializeField] private Noble father;
@@ -20,7 +22,23 @@ public class Noble : ScriptableObject
     public int Age { get { return age; } }
     public bool Male { get { return male; } }
     public Sprite Portrait { get { return portrait; } }
-    public General AssociatedGeneral { get { return associatedGeneral; } }
+    public General AssociatedGeneral
+    {
+        get
+        {
+            if (associatedGeneral == null) return null;
+            if (runtimeAssociatedGeneral == null)
+            {
+                runtimeAssociatedGeneral = General.EnsureRuntimeInstance(associatedGeneral);
+            }
+            return runtimeAssociatedGeneral;
+        }
+    }
+
+    public void ResetRuntimeGeneral()
+    {
+        runtimeAssociatedGeneral = null;
+    }
     public Noble(string nobleName, Noble mother, Noble father, NobleHouse house, int age, bool male)
     {
         this.nobleName = nobleName;

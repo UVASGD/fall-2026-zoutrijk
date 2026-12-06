@@ -14,6 +14,9 @@ public class SpeechSnippet : ScriptableObject
     [TextArea(1,3)] [SerializeField] List<string> snippetText; //the content of the snippet (formatted as a text area in the inspector)
     public List<string> SnippetText => snippetText;
     [SerializeField] float snippetChance; //if all conditions are met, what is the chance that this snippet is chosen for a speech
+    [Tooltip("If enabled, this snippet will be the only snippet said during the speech when chosen.")]
+    [SerializeField] bool exclusiveSpeech;
+    public bool ExclusiveSpeech => exclusiveSpeech;
     [SerializeReference] List<SnippetCondition> conditions; //the conditions for causing the snippet to trigger
 
     public bool RollSnippetChance()

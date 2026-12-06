@@ -67,6 +67,21 @@ public class GeneralScorecard
     public List<GeneralBattleRecord> battleHistory = new List<GeneralBattleRecord>();
     public List<GeneralRivalryRecord> rivalries = new List<GeneralRivalryRecord>();
 
+    public void Clear()
+    {
+        battlesFought = 0;
+        victories = 0;
+        defeats = 0;
+        siegesWon = 0;
+        totalEnemiesDefeated = 0;
+        totalFriendlyCasualties = 0;
+        totalPrisonersCaptured = 0;
+        battleHistory ??= new List<GeneralBattleRecord>();
+        battleHistory.Clear();
+        rivalries ??= new List<GeneralRivalryRecord>();
+        rivalries.Clear();
+    }
+
     public GeneralRivalryRecord RecordBattle(BattleSummary summary, bool forPlayerGeneral)
     {
         if (summary == null)

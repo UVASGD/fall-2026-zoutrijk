@@ -11,6 +11,7 @@ public class BattlefieldAnnouncer : MonoBehaviour
 {
     public static BattlefieldAnnouncer i;
     public static BattlefieldAnnouncer generalSpeechBubble; //I call this a doubleton (crap architecture but terse coding)
+    public static BattlefieldAnnouncer enemyGeneralSpeechBubble;
     [SerializeField] bool cornerAnnouncer = false; //whether or not this is the main UI announcer in the corner (general's speeches use a separate one)
     [SerializeField] bool isGeneralSpeechBubble = false;
     [SerializeField] Vector3 speechBubbleOffset = new Vector3(0f, 1.25f, 0f);
@@ -26,8 +27,53 @@ public class BattlefieldAnnouncer : MonoBehaviour
     void Awake()
     {
         if(i==null && cornerAnnouncer) i = this;
-        else if(isGeneralSpeechBubble) generalSpeechBubble = this;
+        else if(isGeneralSpeechBubble && generalSpeechBubble == null) generalSpeechBubble = this;
         parentCanvas = GetComponentInParent<Canvas>();
+        if (isGeneralSpeechBubble)
+        {
+            transform.SetAsLastSibling();
+        }
+    }
+
+    void OnDestroy()
+    {
+        if (i == this) i = null;
+        if (generalSpeechBubble == this) generalSpeechBubble = null;
+        if (enemyGeneralSpeechBubble == this) enemyGeneralSpeechBubble = null;
+    }
+
+    /// <summary>
+    /// Returns a dedicated speech bubble for the enemy general, cloning the player speech bubble if needed.
+    /// </summary>
+    public static BattlefieldAnnouncer GetOrCreateEnemySpeechBubble()
+    {
+        if (enemyGeneralSpeechBubble != null)
+        {
+            return enemyGeneralSpeechBubble;
+        }
+
+        if (generalSpeechBubble == null)
+        {
+            return null;
+        }
+
+        GameObject clone = Instantiate(generalSpeechBubble.gameObject, generalSpeechBubble.transform.parent);
+        clone.name = "EnemyGeneralSpeechBubble";
+        enemyGeneralSpeechBubble = clone.GetComponent<BattlefieldAnnouncer>();
+        if (enemyGeneralSpeechBubble != null)
+        {
+            enemyGeneralSpeechBubble.cornerAnnouncer = false;
+            enemyGeneralSpeechBubble.isGeneralSpeechBubble = true;
+            if (enemyGeneralSpeechBubble.textParent != null)
+            {
+                for (int idx = enemyGeneralSpeechBubble.textParent.childCount - 1; idx >= 0; idx--)
+                {
+                    Destroy(enemyGeneralSpeechBubble.textParent.GetChild(idx).gameObject);
+                }
+            }
+            enemyGeneralSpeechBubble.transform.SetAsLastSibling();
+        }
+        return enemyGeneralSpeechBubble;
     }
 
     void LateUpdate()
@@ -57,6 +103,11 @@ public class BattlefieldAnnouncer : MonoBehaviour
 
     private void AnnounceBattlefieldMessage(string message)
     {
+        if (isGeneralSpeechBubble)
+        {
+            transform.SetAsLastSibling();
+        }
+
         TMP_Text newText = Instantiate(textPrefab, textParent).GetComponent<TMP_Text>();
 
         newText.text = message;
@@ -99,6 +150,10 @@ public class BattlefieldAnnouncer : MonoBehaviour
     public void AttachToSpeaker(Transform speakerTransform)
     {
         followTarget = speakerTransform;
+        if (isGeneralSpeechBubble)
+        {
+            transform.SetAsLastSibling();
+        }
         if (speakerTransform == null) return;
 
         if (parentCanvas == null) parentCanvas = GetComponentInParent<Canvas>();
@@ -109,7 +164,8 @@ public class BattlefieldAnnouncer : MonoBehaviour
         }
         else if (Camera.main != null)
         {
-            transform.position = Camera.main.WorldToScreenPoint(speakerTransform.position + speechBubbleOffset);
+            Vector3 screenPos = Camera.main.WorldToScreenPoint(speakerTransform.position + speechBubbleOffset);
+            transform.position = screenPos;
         }
     }
 }

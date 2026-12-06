@@ -12,14 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5bbc305217bc2748a480b6f62b94822, type: 3}
   m_Name: Body_Mercenary_01
   m_EditorClassIdentifier: Assembly-CSharp::SpeechSnippet
-  snippetType: 0
+  snippetType: 1
   snippetText:
   - And worry not! I know better than to chant of honor among good soldiers.
   - Know only that coin is a stranger to cowards, and a dear friend to the valiant.
   snippetChance: 0.2
+  exclusiveSpeech: 0
   conditions:
   - rid: 6706315269582094402
-  exportString: []
+  exportString:
+  - And worry not! I know better than to chant of honor among good soldiers.
+  - Know only that coin is a stranger to cowards, and a dear friend to the valiant.
   references:
     version: 2
     RefIds:

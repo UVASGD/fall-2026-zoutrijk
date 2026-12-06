@@ -12,15 +12,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5bbc305217bc2748a480b6f62b94822, type: 3}
   m_Name: Body_RoyalBlood_02
   m_EditorClassIdentifier: Assembly-CSharp::SpeechSnippet
-  snippetType: 0
+  snippetType: 1
   snippetText:
   - You enter the good graces of {1} through your courage.
   - A true act of bravery could be the source of your blessings.
   - So be valiant!
   snippetChance: 0.2
+  exclusiveSpeech: 0
   conditions:
   - rid: 6706315269582094402
-  exportString: []
+  exportString:
+  - You enter the good graces of Breskvutt through your courage.
+  - A true act of bravery could be the source of your blessings.
+  - So be valiant!
   references:
     version: 2
     RefIds:

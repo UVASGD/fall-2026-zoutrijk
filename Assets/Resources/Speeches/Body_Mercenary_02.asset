@@ -12,14 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5bbc305217bc2748a480b6f62b94822, type: 3}
   m_Name: Body_Mercenary_02
   m_EditorClassIdentifier: Assembly-CSharp::SpeechSnippet
-  snippetType: 0
+  snippetType: 1
   snippetText:
   - "The wages of a good day\u2019s battle are many, and hardly redolent of the blood spilt in their earning."
   - Let us earn our bread.
   snippetChance: 0.2
+  exclusiveSpeech: 0
   conditions:
   - rid: 6706315269582094402
-  exportString: []
+  exportString:
+  - "The wages of a good day\u2019s battle are many, and hardly redolent of the blood spilt in their earning."
+  - Let us earn our bread.
   references:
     version: 2
     RefIds:

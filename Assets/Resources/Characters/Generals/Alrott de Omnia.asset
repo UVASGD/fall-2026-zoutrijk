@@ -16,7 +16,7 @@ MonoBehaviour:
   epithet: ', High Sherif of Omnia'
   stats:
   - key: 0
-    value: 4
+    value: 3
   - key: 1
     value: 6
   - key: 2
@@ -49,14 +49,14 @@ MonoBehaviour:
     - key: VETERAN
       value:
         TraitDef: {fileID: 11400000, guid: ba3995c565c532f44bdaaa7ca6b3931f, type: 2}
-        CurrentPoints: 3
+        CurrentPoints: 7
   scorecard:
-    battlesFought: 1
+    battlesFought: 5
     victories: 0
-    defeats: 1
+    defeats: 5
     siegesWon: 0
-    totalEnemiesDefeated: 3
-    totalFriendlyCasualties: 25
+    totalEnemiesDefeated: 133
+    totalFriendlyCasualties: 430
     totalPrisonersCaptured: 0
     battleHistory:
     - opponentName: Wayne Breskvutt The Hylic
@@ -70,13 +70,57 @@ MonoBehaviour:
       enemyCasualties: 3
       prisonersCaptured: 0
       summaryLine: "Defeat vs. Wayne Breskvutt The Hylic (Battle at Doleb) \u2014 25 vs. 5, 25 lost, 3 slain"
+    - opponentName: Wayne Breskvutt The Hylic
+      opponentAssetName: WayneBreskvutt
+      locationName: Doleb
+      victory: 0
+      isSiege: 0
+      friendlyStrength: 110
+      enemyStrength: 376
+      friendlyCasualties: 88
+      enemyCasualties: 64
+      prisonersCaptured: 0
+      summaryLine: "Defeat vs. Wayne Breskvutt The Hylic (Battle at Doleb) \u2014 110 vs. 376, 88 lost, 64 slain"
+    - opponentName: Wayne Breskvutt The Hylic
+      opponentAssetName: WayneBreskvutt
+      locationName: Doleb
+      victory: 0
+      isSiege: 0
+      friendlyStrength: 110
+      enemyStrength: 371
+      friendlyCasualties: 110
+      enemyCasualties: 21
+      prisonersCaptured: 0
+      summaryLine: "Defeat vs. Wayne Breskvutt The Hylic (Battle at Doleb) \u2014 110 vs. 371, 110 lost, 21 slain"
+    - opponentName: Wayne Breskvutt The Hylic
+      opponentAssetName: WayneBreskvutt
+      locationName: Doleb
+      victory: 0
+      isSiege: 0
+      friendlyStrength: 104
+      enemyStrength: 370
+      friendlyCasualties: 104
+      enemyCasualties: 34
+      prisonersCaptured: 0
+      summaryLine: "Defeat vs. Wayne Breskvutt The Hylic (Battle at Doleb) \u2014 104 vs. 370, 104 lost, 34 slain"
+    - opponentName: Wayne Breskvutt The Hylic
+      opponentAssetName: WayneBreskvutt
+      locationName: Doleb
+      victory: 0
+      isSiege: 0
+      friendlyStrength: 103
+      enemyStrength: 367
+      friendlyCasualties: 103
+      enemyCasualties: 11
+      prisonersCaptured: 0
+      summaryLine: "Defeat vs. Wayne Breskvutt The Hylic (Battle at Doleb) \u2014 103 vs. 367, 103 lost, 11 slain"
     rivalries:
     - rivalGeneralName: Wayne Breskvutt The Hylic
       rivalGeneralAssetName: WayneBreskvutt
-      encounters: 1
+      encounters: 5
       winsAgainst: 0
-      lossesAgainst: 1
-      rivalryScore: 3
+      lossesAgainst: 5
+      rivalryScore: 11
       isRival: 1
-      rivalryStatus: Rival
+      rivalryStatus: Arch-Rival
   customDynamicTraitRules: []

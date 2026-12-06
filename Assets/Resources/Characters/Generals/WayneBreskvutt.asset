@@ -18,11 +18,11 @@ MonoBehaviour:
   - key: 0
     value: 6
   - key: 1
-    value: 0
-  - key: 2
-    value: -1
-  - key: 3
     value: 5
+  - key: 2
+    value: 2
+  - key: 3
+    value: 3
   associatedNoble: {fileID: 11400000, guid: cdba0e71a68e4b5459da6deecbe121fe, type: 2}
   traitController:
     activeTraits:
@@ -53,15 +53,23 @@ MonoBehaviour:
     - key: VETERAN
       value:
         TraitDef: {fileID: 11400000, guid: ba3995c565c532f44bdaaa7ca6b3931f, type: 2}
-        CurrentPoints: 1
+        CurrentPoints: 5
+    - key: COMMAND_TALENT
+      value:
+        TraitDef: {fileID: 11400000, guid: 974d21f292411914687b7bd754660ad0, type: 2}
+        CurrentPoints: 4
+    - key: RESPECT_OF_PRISONERS
+      value:
+        TraitDef: {fileID: 11400000, guid: 8e2be482076c92646af6f97c30347195, type: 2}
+        CurrentPoints: -2
   scorecard:
-    battlesFought: 1
-    victories: 1
+    battlesFought: 5
+    victories: 5
     defeats: 0
     siegesWon: 0
-    totalEnemiesDefeated: 25
-    totalFriendlyCasualties: 3
-    totalPrisonersCaptured: 25
+    totalEnemiesDefeated: 430
+    totalFriendlyCasualties: 133
+    totalPrisonersCaptured: 104
     battleHistory:
     - opponentName: Alrott , High Sherif of Omnia
       opponentAssetName: Alrott de Omnia
@@ -74,13 +82,57 @@ MonoBehaviour:
       enemyCasualties: 25
       prisonersCaptured: 25
       summaryLine: "Victory vs. Alrott , High Sherif of Omnia (Battle at Doleb) \u2014 5 vs. 25, 3 lost, 25 slain"
+    - opponentName: Alrott , High Sherif of Omnia
+      opponentAssetName: Alrott de Omnia
+      locationName: Doleb
+      victory: 1
+      isSiege: 0
+      friendlyStrength: 376
+      enemyStrength: 110
+      friendlyCasualties: 64
+      enemyCasualties: 88
+      prisonersCaptured: 13
+      summaryLine: "Victory vs. Alrott , High Sherif of Omnia (Battle at Doleb) \u2014 376 vs. 110, 64 lost, 88 slain"
+    - opponentName: Alrott , High Sherif of Omnia
+      opponentAssetName: Alrott de Omnia
+      locationName: Doleb
+      victory: 1
+      isSiege: 0
+      friendlyStrength: 371
+      enemyStrength: 110
+      friendlyCasualties: 21
+      enemyCasualties: 110
+      prisonersCaptured: 14
+      summaryLine: "Victory vs. Alrott , High Sherif of Omnia (Battle at Doleb) \u2014 371 vs. 110, 21 lost, 110 slain"
+    - opponentName: Alrott , High Sherif of Omnia
+      opponentAssetName: Alrott de Omnia
+      locationName: Doleb
+      victory: 1
+      isSiege: 0
+      friendlyStrength: 370
+      enemyStrength: 104
+      friendlyCasualties: 34
+      enemyCasualties: 104
+      prisonersCaptured: 25
+      summaryLine: "Victory vs. Alrott , High Sherif of Omnia (Battle at Doleb) \u2014 370 vs. 104, 34 lost, 104 slain"
+    - opponentName: Alrott , High Sherif of Omnia
+      opponentAssetName: Alrott de Omnia
+      locationName: Doleb
+      victory: 1
+      isSiege: 0
+      friendlyStrength: 367
+      enemyStrength: 103
+      friendlyCasualties: 11
+      enemyCasualties: 103
+      prisonersCaptured: 27
+      summaryLine: "Victory vs. Alrott , High Sherif of Omnia (Battle at Doleb) \u2014 367 vs. 103, 11 lost, 103 slain"
     rivalries:
     - rivalGeneralName: Alrott , High Sherif of Omnia
       rivalGeneralAssetName: Alrott de Omnia
-      encounters: 1
-      winsAgainst: 1
+      encounters: 5
+      winsAgainst: 5
       lossesAgainst: 0
-      rivalryScore: 2
+      rivalryScore: 6
       isRival: 1
-      rivalryStatus: Rival
+      rivalryStatus: Arch-Rival
   customDynamicTraitRules: []

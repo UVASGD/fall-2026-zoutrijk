@@ -16,17 +16,29 @@ public class BattlePreviewScreen : MonoBehaviour
 
     [SerializeField] Button FightBattleButton;
     [SerializeField] Button AutoresolveButton;
+    [SerializeField] Button RetreatButton;
 
     private void OnEnable()
     {
+        if (RetreatButton == null && GraphicsParent != null)
+        {
+            Transform retreatTransform = GraphicsParent.transform.Find("Retreat");
+            if (retreatTransform != null)
+            {
+                RetreatButton = retreatTransform.GetComponent<Button>();
+            }
+        }
+
         FightBattleButton?.onClick.AddListener(OnFightBattle);
         AutoresolveButton?.onClick.AddListener(OnAutoresolveBattle);
+        RetreatButton?.onClick.AddListener(OnRetreatBattle);
     }
 
     private void OnDisable()
     {
         FightBattleButton?.onClick.RemoveListener(OnFightBattle);
         AutoresolveButton?.onClick.RemoveListener(OnAutoresolveBattle);
+        RetreatButton?.onClick.RemoveListener(OnRetreatBattle);
     }
 
     /// <summary>
@@ -35,7 +47,7 @@ public class BattlePreviewScreen : MonoBehaviour
     /// <param name="attacker"></param>
     /// <param name="defender"></param>
     /// <param name="currentRegion"></param>
-    public void PopulatePreviewScreen(FieldArmy attacker, FieldArmy defender, Region currentRegion)
+    public void PopulatePreviewScreen(FieldArmy attacker, FieldArmy defender, Region currentRegion, float extraAttackerManpower = 0f, float extraDefenderManpower = 0f)
     {
         string regionName = currentRegion != null ? currentRegion.RegionName : "the Field";
         headerText.text = $"Battle of {regionName}"; //add "siege of City" logic if this is a city assault
@@ -45,16 +57,17 @@ public class BattlePreviewScreen : MonoBehaviour
         atkGenName.text = attacker.General != null ? attacker.General.FullName : attacker.name;
         defGenName.text = defender.General != null ? defender.General.FullName : defender.name;
 
-        float attackerManpowerValue = attacker.units.Sum(unit => unit.UnitHealth);
-        float defenderManpowerValue = defender.units.Sum(unit => unit.UnitHealth);
+        float attackerManpowerValue = attacker.units.Sum(unit => unit.UnitHealth) + extraAttackerManpower;
+        float defenderManpowerValue = defender.units.Sum(unit => unit.UnitHealth) + extraDefenderManpower;
         attackerManpower.text = $"{attackerManpowerValue} men";
         defenderManpower.text = $"{defenderManpowerValue} men";
+        SetRetreatInteractable(true);
     }
 
     /// <summary>
     /// Populates the preview screen UI for a siege against a garrisoned city.
     /// </summary>
-    public void PopulateSiegePreviewScreen(FieldArmy attacker, MapCity targetCity)
+    public void PopulateSiegePreviewScreen(FieldArmy attacker, MapCity targetCity, bool canRetreat = true, float extraAttackerManpower = 0f, float extraDefenderManpower = 0f)
     {
         headerText.text = $"Siege of {targetCity.cityName}";
 
@@ -63,10 +76,19 @@ public class BattlePreviewScreen : MonoBehaviour
         atkGenName.text = attacker.General != null ? attacker.General.FullName : attacker.name;
         defGenName.text = targetCity.Governor != null ? targetCity.Governor.NobleName : $"{targetCity.cityName} Garrison";
 
-        float attackerManpowerValue = attacker.units.Sum(unit => unit.UnitHealth);
-        float defenderManpowerValue = targetCity.Garrison.Sum(unit => unit.UnitHealth);
+        float attackerManpowerValue = attacker.units.Sum(unit => unit.UnitHealth) + extraAttackerManpower;
+        float defenderManpowerValue = targetCity.Garrison.Sum(unit => unit.UnitHealth) + extraDefenderManpower;
         attackerManpower.text = $"{attackerManpowerValue} men";
         defenderManpower.text = $"{defenderManpowerValue} men";
+        SetRetreatInteractable(canRetreat);
+    }
+
+    public void SetRetreatInteractable(bool canRetreat)
+    {
+        if (RetreatButton != null)
+        {
+            RetreatButton.interactable = canRetreat;
+        }
     }
 
     private static Sprite ResolveGeneralPortrait(General general, MapFaction owner)
@@ -98,5 +120,10 @@ public class BattlePreviewScreen : MonoBehaviour
     private void OnAutoresolveBattle()
     {
         CampaignMapManager.i.AutoresolvePendingBattle();
+    }
+
+    private void OnRetreatBattle()
+    {
+        CampaignMapManager.i.RetreatPendingBattle();
     }
 }

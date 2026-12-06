@@ -14,6 +14,9 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     [SerializeField] bool isGeneral; //whether or not the fieldCharacter is a general
     public bool IsGeneral => isGeneral;
     [SerializeField] General generalName; //used if the general dies in battle
+    public General AttachedGeneral => generalName;
+    [SerializeField, Min(1)] int generalAuraRadius = 10;
+    public int GeneralAuraRadius => Mathf.Max(1, generalAuraRadius);
     [SerializeField] GameObject healthbarPrefab;
     private OverlayTile tilePosition;
     public OverlayTile TilePosition => tilePosition;
@@ -57,11 +60,14 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     public bool IsExecutingMoveOrder { get; private set; }
     public float MaxMorale { get; private set; } = 50f;
     public float CurrentMorale { get; private set; } = 50f;
+    private float baseBattleMaxMorale = 50f;
+    private const float GeneralAuraBaseMoraleBonus = 0.15f;
     public float MaxFatigue { get; private set; } = 100f;
     public float CurrentFatigue { get; private set; } = 100f;
     public float FatigueRatio => MaxFatigue > 0f ? Mathf.Clamp01(CurrentFatigue / MaxFatigue) : 1f;
     public float AttackDamageMultiplier { get; private set; } = 1f;
     public bool IsShattered { get; private set; }
+    public bool IsRoutingToEdge { get; private set; }
     private Coroutine routRoutine;
     private const float DefaultUnitMorale = 5f;
     private const float MoralePerPoint = 10f;
@@ -200,7 +206,8 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         totalReloadDuration = 0f;
         reloadBar?.CancelHealthbar();
         float baseMorale = uBase != null ? uBase.Morale : DefaultUnitMorale;
-        MaxMorale = Mathf.Max(20f, baseMorale * MoralePerPoint);
+        baseBattleMaxMorale = Mathf.Max(20f, baseMorale * MoralePerPoint);
+        MaxMorale = baseBattleMaxMorale;
         CurrentMorale = MaxMorale;
         MaxFatigue = 100f;
         CurrentFatigue = MaxFatigue;
@@ -239,15 +246,98 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         ApplyGeneralStatModifiers(discipline, respect, enemyDread);
     }
 
+    public void ConfigureAsGeneral(General general, int auraRadius = -1)
+    {
+        isGeneral = true;
+        generalName = general;
+        if (auraRadius > 0)
+        {
+            generalAuraRadius = auraRadius;
+        }
+    }
+
     public void ApplyGeneralStatModifiers(int discipline, int respect, int enemyDread)
     {
         float baseMorale = unit != null && unit._base != null ? unit._base.Morale : DefaultUnitMorale;
         float moraleMultiplier = Mathf.Max(
             0.25f,
             1f + (discipline * ZUtilities.DISCIPLINE_MORALE_BONUS_PER_POINT) - (enemyDread * ZUtilities.DREAD_ENEMY_MORALE_PENALTY_PER_POINT));
-        MaxMorale = Mathf.Max(20f, baseMorale * MoralePerPoint * moraleMultiplier);
+        baseBattleMaxMorale = Mathf.Max(20f, baseMorale * MoralePerPoint * moraleMultiplier);
+        MaxMorale = baseBattleMaxMorale;
         CurrentMorale = MaxMorale;
         AttackDamageMultiplier = Mathf.Max(0.25f, 1f + (respect * ZUtilities.RESPECT_ATTACK_POWER_MULTIPLIER));
+    }
+
+    /// <summary>
+    /// Applies proximity morale buffs from nearby friendly generals and dread morale debuffs from nearby enemy generals.
+    /// </summary>
+    public void UpdateGeneralAuraMorale()
+    {
+        if (isDead)
+        {
+            return;
+        }
+
+        float friendlyBonus = 0f;
+        float enemyDreadPenalty = 0f;
+
+        foreach (FieldCharacter other in ActiveCharacters)
+        {
+            if (other == null || other.IsDead || !other.IsGeneral)
+            {
+                continue;
+            }
+
+            if (!IsWithinTileRadius(other, other.GeneralAuraRadius))
+            {
+                continue;
+            }
+
+            if (other.PlayerControlled == PlayerControlled)
+            {
+                int respect = other.AttachedGeneral != null ? other.AttachedGeneral.GetStatType(StatType.Respect) : 0;
+                float bonus = GeneralAuraBaseMoraleBonus + (respect * ZUtilities.DISCIPLINE_MORALE_BONUS_PER_POINT);
+                if (bonus > friendlyBonus)
+                {
+                    friendlyBonus = bonus;
+                }
+            }
+            else
+            {
+                int enemyDread = other.AttachedGeneral != null ? other.AttachedGeneral.GetStatType(StatType.Dread) : 0;
+                float penalty = Mathf.Max(0f, enemyDread * ZUtilities.DREAD_ENEMY_MORALE_PENALTY_PER_POINT);
+                if (penalty > enemyDreadPenalty)
+                {
+                    enemyDreadPenalty = penalty;
+                }
+            }
+        }
+
+        float auraMultiplier = Mathf.Max(0.25f, 1f + friendlyBonus - enemyDreadPenalty);
+        float effectiveMaxMorale = Mathf.Max(20f, baseBattleMaxMorale * auraMultiplier);
+        if (!Mathf.Approximately(effectiveMaxMorale, MaxMorale))
+        {
+            float ratio = MaxMorale > 0f ? Mathf.Clamp01(CurrentMorale / MaxMorale) : 1f;
+            MaxMorale = effectiveMaxMorale;
+            CurrentMorale = Mathf.Clamp(MaxMorale * ratio, 0f, MaxMorale);
+        }
+    }
+
+    private bool IsWithinTileRadius(FieldCharacter other, int radius)
+    {
+        if (other == null || radius < 0)
+        {
+            return false;
+        }
+
+        if (tilePosition != null && other.TilePosition != null)
+        {
+            int dx = Mathf.Abs(tilePosition.gridLocation.x - other.TilePosition.gridLocation.x);
+            int dy = Mathf.Abs(tilePosition.gridLocation.y - other.TilePosition.gridLocation.y);
+            return Mathf.Max(dx, dy) <= radius;
+        }
+
+        return Vector3.Distance(transform.position, other.transform.position) <= radius;
     }
 
     public void UpdateShatteredMoraleRecovery(float scaledDeltaTime)
@@ -525,6 +615,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         float scaledDeltaTime = Time.deltaTime * Mathf.Max(1f, timeScale);
 
         UpdateFatigue(scaledDeltaTime);
+        UpdateGeneralAuraMorale();
 
         if (IsShattered)
         {
@@ -573,7 +664,9 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
             }
 
             int targetDistance = GetTileDistanceTo(attackTarget);
-            if (targetDistance <= enemyAggroRange)
+            float retainRange = IsRanged ? Mathf.Max(enemyAggroRange, MaximumRangedRange) : enemyAggroRange;
+            float maxRetainRange = IsRanged ? Mathf.Max(enemyAggroRange * 2, MaximumRangedRange) : enemyAggroRange * 2;
+            if (targetDistance <= retainRange)
             {
                 if (CurrentBehavior == BehaviorState.Idle)
                 {
@@ -582,7 +675,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
                 return;
             }
 
-            if (targetDistance > enemyAggroRange * 2)
+            if (targetDistance > maxRetainRange)
             {
                 attackTarget = null;
                 CurrentBehavior = BehaviorState.Idle;
@@ -594,9 +687,9 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         if (ShouldCheckForIdleTarget())
         {
             FieldCharacter nearestPlayerTarget = FindNearestPlayerTarget();
-            float effectiveAggroRange = IsAIFormationControlled
-                ? Mathf.Min(3f, enemyAggroRange)
-                : enemyAggroRange;
+            float effectiveAggroRange = IsRanged
+                ? Mathf.Max(enemyAggroRange, MaximumRangedRange)
+                : (IsAIFormationControlled ? Mathf.Min(3f, enemyAggroRange) : enemyAggroRange);
             if (nearestPlayerTarget != null && GetTileDistanceTo(nearestPlayerTarget) <= effectiveAggroRange)
             {
                 IsAIFormationControlled = false;
@@ -819,9 +912,10 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
                 }
             }
         }
-        bool surrendered = unit != null
-            && unit._base != null
-            && UnityEngine.Random.value < unit._base.SurrenderChance;
+        float effectiveSurrenderChance = unit != null && unit._base != null
+            ? Mathf.Clamp01(unit._base.SurrenderChance + (IsShattered ? 0.15f : 0f))
+            : 0f;
+        bool surrendered = effectiveSurrenderChance > 0f && UnityEngine.Random.value < effectiveSurrenderChance;
         if (surrendered)
         {
             BattleManager.i?.RegisterPrisoner(this);
@@ -908,6 +1002,200 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
             }
         }
 
+    }
+
+    /// <summary>
+    /// Removes this unit from combat as a prisoner without counting it as a battle fatality.
+    /// </summary>
+    /// <summary>
+    /// Forces this unit into a total rout toward the nearest edge of the screen/map, then despawns it.
+    /// </summary>
+    public void BeginTotalRoutToEdge()
+    {
+        if (isDead || IsRoutingToEdge)
+        {
+            return;
+        }
+
+        IsShattered = true;
+        IsRoutingToEdge = true;
+        IsExecutingMoveOrder = false;
+        attackTarget = null;
+        CurrentBehavior = BehaviorState.Moving;
+
+        if (attackRoutine != null)
+        {
+            StopCoroutine(attackRoutine);
+            attackRoutine = null;
+        }
+
+        if (routRoutine != null)
+        {
+            StopCoroutine(routRoutine);
+            routRoutine = null;
+        }
+
+        if (movementOrders != null)
+        {
+            movementOrders.Clear();
+        }
+
+        if (tilePosition != null)
+        {
+            tilePosition.ClearRestingObject();
+            tilePosition.HideTile();
+            tilePosition = null;
+        }
+
+        Vector3 edgeTarget = ResolveRoutEdgeWorldPosition();
+        routRoutine = StartCoroutine(RoutToEdgeAndDespawnRoutine(edgeTarget));
+    }
+
+    private Vector3 ResolveRoutEdgeWorldPosition()
+    {
+        Camera cam = Camera.main;
+        if (cam != null)
+        {
+            Vector3 vp = cam.WorldToViewportPoint(transform.position);
+            float distLeft = Mathf.Abs(vp.x);
+            float distRight = Mathf.Abs(1f - vp.x);
+            float distBottom = Mathf.Abs(vp.y);
+            float distTop = Mathf.Abs(1f - vp.y);
+            float minDist = Mathf.Min(Mathf.Min(distLeft, distRight), Mathf.Min(distBottom, distTop));
+
+            Vector3 targetVp = vp;
+            if (Mathf.Approximately(minDist, distLeft)) targetVp.x = -0.1f;
+            else if (Mathf.Approximately(minDist, distRight)) targetVp.x = 1.1f;
+            else if (Mathf.Approximately(minDist, distBottom)) targetVp.y = -0.1f;
+            else targetVp.y = 1.1f;
+
+            Vector3 worldTarget = cam.ViewportToWorldPoint(targetVp);
+            worldTarget.z = transform.position.z;
+            return worldTarget;
+        }
+
+        return transform.position + Vector3.right * 15f;
+    }
+
+    private IEnumerator RoutToEdgeAndDespawnRoutine(Vector3 targetWorldPos)
+    {
+        float routSpeed = Mathf.Max(0.45f, (BaseMoveSpeed / moveSpeedConstant) * 1.35f);
+        Vector2 delta = (Vector2)(targetWorldPos - transform.position);
+        if (delta.sqrMagnitude > 0.001f)
+        {
+            SetFacingDirection(new Vector2Int(
+                delta.x >= 0f ? 1 : -1,
+                delta.y >= 0f ? 1 : -1));
+        }
+
+        while (!isDead && Vector2.Distance(transform.position, targetWorldPos) > 0.15f)
+        {
+            float timeScale = BattleManager.i != null ? Mathf.Max(0f, BattleManager.i.TimeScaleMultiplier) : 1f;
+            float dt = Time.deltaTime * timeScale;
+            float step = routSpeed * dt;
+            transform.position = Vector3.MoveTowards(transform.position, targetWorldPos, step);
+            spriteHandler?.UpdateWalkingAnimation(facingDirection, dt);
+            yield return null;
+        }
+
+        DespawnFromRout();
+    }
+
+    public void DespawnFromRout()
+    {
+        if (isDead)
+        {
+            return;
+        }
+
+        isDead = true;
+        IsRoutingToEdge = false;
+        IsExecutingMoveOrder = false;
+        CurrentBehavior = BehaviorState.Idle;
+        attackTarget = null;
+        routRoutine = null;
+
+        if (healthBar != null)
+        {
+            healthBar.CancelHealthbar();
+            healthBar = null;
+        }
+
+        if (reloadBar != null)
+        {
+            reloadBar.CancelHealthbar();
+            reloadBar = null;
+        }
+
+        if (spriteHandler != null)
+        {
+            spriteHandler.StopHitFlash();
+            StopIdleAnimation();
+            spriteHandler.gameObject.SetActive(false);
+        }
+
+        onFieldCharacterDied?.Invoke(this);
+        BattleManager.i?.OnUnitDied(this);
+        gameObject.SetActive(false);
+    }
+
+    public void SurrenderUnit()
+    {
+        if (isDead)
+        {
+            return;
+        }
+
+        isDead = true;
+        IsExecutingMoveOrder = false;
+        IsShattered = true;
+
+        if (reloadBar != null)
+        {
+            reloadBar.CancelHealthbar();
+            reloadBar = null;
+        }
+
+        if (healthBar != null)
+        {
+            healthBar.CancelHealthbar();
+            healthBar = null;
+        }
+
+        if (routRoutine != null)
+        {
+            StopCoroutine(routRoutine);
+            routRoutine = null;
+        }
+
+        if (attackRoutine != null)
+        {
+            StopCoroutine(attackRoutine);
+            attackRoutine = null;
+        }
+
+        if (tilePosition != null)
+        {
+            tilePosition.ClearRestingObject();
+            tilePosition.HideTile();
+            tilePosition = null;
+        }
+
+        if (movementOrders != null)
+        {
+            movementOrders.Clear();
+        }
+
+        if (spriteHandler != null)
+        {
+            spriteHandler.StopHitFlash();
+            StopIdleAnimation();
+            spriteHandler.gameObject.SetActive(false);
+        }
+
+        CurrentBehavior = BehaviorState.Idle;
+        attackTarget = null;
+        onFieldCharacterDied?.Invoke(this);
     }
 
     private IEnumerator PlayDyingAnimationAndDisable()

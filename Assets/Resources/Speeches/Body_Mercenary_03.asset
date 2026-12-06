@@ -12,15 +12,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5bbc305217bc2748a480b6f62b94822, type: 3}
   m_Name: Body_Mercenary_03
   m_EditorClassIdentifier: Assembly-CSharp::SpeechSnippet
-  snippetType: 0
+  snippetType: 1
   snippetText:
   - "Let the world whisper no longer of \u2018avarice.\u2019"
   - We are virtuous men - no doubt - forged in gilded flame.
   - Purveyors of justice - to the righteous bidder.
   snippetChance: 0.2
+  exclusiveSpeech: 0
   conditions:
   - rid: 6706315269582094402
-  exportString: []
+  exportString:
+  - "Let the world whisper no longer of \u2018avarice.\u2019"
+  - We are virtuous men - no doubt - forged in gilded flame.
+  - Purveyors of justice - to the righteous bidder.
   references:
     version: 2
     RefIds:

@@ -12,14 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5bbc305217bc2748a480b6f62b94822, type: 3}
   m_Name: Body_Hedonist_01
   m_EditorClassIdentifier: Assembly-CSharp::SpeechSnippet
-  snippetType: 0
+  snippetType: 1
   snippetText:
   - "The blood of one\u2019s foes - those gentle libations - you have not felt pleasure until you\u2019ve bathed in it."
   - Today you shall know luxury.
   snippetChance: 0.2
+  exclusiveSpeech: 0
   conditions:
   - rid: 6706315269582094407
-  exportString: []
+  exportString:
+  - "The blood of one\u2019s foes - those gentle libations - you have not felt pleasure until you\u2019ve bathed in it."
+  - Today you shall know luxury.
   references:
     version: 2
     RefIds:

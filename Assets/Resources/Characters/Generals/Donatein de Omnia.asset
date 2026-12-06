@@ -16,7 +16,7 @@ MonoBehaviour:
   epithet: of Safross
   stats:
   - key: 0
-    value: -6
+    value: -7
   - key: 1
     value: 14
   - key: 2
@@ -37,7 +37,7 @@ MonoBehaviour:
     - key: HEALTH
       value:
         TraitDef: {fileID: 11400000, guid: 56c1112de3cf32a458f6a8539206ae05, type: 2}
-        CurrentPoints: -1
+        CurrentPoints: -2
     - key: HEDONISM
       value:
         TraitDef: {fileID: 11400000, guid: 301f28318481db9439126463d1ce54b7, type: 2}

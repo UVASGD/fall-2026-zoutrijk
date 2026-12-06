@@ -15,7 +15,7 @@ public class FieldArmy : MonoBehaviour
 
     public void AssignGeneral(General newGeneral)
     {
-        general = newGeneral;
+        general = General.EnsureRuntimeInstance(newGeneral);
     }
     private float remainingMovement;
     public float RemainingMovement => remainingMovement;
@@ -81,6 +81,7 @@ public class FieldArmy : MonoBehaviour
             this.owner.fieldArmies.Add(this);
         }
         this.currentRegion = CampaignMapManager.i.getRegionByCode(startingRegion);
+        general = General.EnsureRuntimeInstance(general);
         general?.InitializeInnateTraits();
         OnTurnStart();
     }
@@ -95,7 +96,7 @@ public class FieldArmy : MonoBehaviour
         startingOwner = ownerFaction != null && ownerFaction.fBase != null ? ownerFaction.fBase.FactionTag : string.Empty;
         currentRegion = region;
         startingRegion = region != null ? region.RegionCode : string.Empty;
-        general = assignedGeneral;
+        general = General.EnsureRuntimeInstance(assignedGeneral);
         units ??= new List<CampaignUnit>();
 
         if (owner != null && !owner.fieldArmies.Contains(this))
@@ -225,6 +226,34 @@ public class FieldArmy : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Moves the army away during a campaign retreat, temporarily providing enough
+    /// movement budget to disengage if the army has already spent its movement this turn.
+    /// </summary>
+    public bool TryRetreatMove(Region targetRegion, Vector2 targetPos, float minimumRetreatDistance)
+    {
+        bool wasIndicatorActive = movementRangeIndicator != null && movementRangeIndicator.activeSelf;
+        bool usedEmergencyMovement = remainingMovement < minimumRetreatDistance;
+        if (usedEmergencyMovement)
+        {
+            remainingMovement = minimumRetreatDistance;
+        }
+
+        bool moved = MoveArmyToward(targetRegion, targetPos);
+        if (usedEmergencyMovement)
+        {
+            remainingMovement = 0f;
+        }
+
+        if (wasIndicatorActive && movementRangeIndicator != null)
+        {
+            movementRangeIndicator.SetActive(true);
+        }
+        RefreshMovementIndicator();
+
+        return moved;
+    }
+
     private IEnumerator MoveArmyWaypointsRoutine(List<Vector2> waypoints, Action onArrived)
     {
         IsMoving = true;
@@ -246,12 +275,14 @@ public class FieldArmy : MonoBehaviour
 
         if (totalLength <= 0.0001f)
         {
-            transform.position = points[points.Count - 1];
+            Vector2 endPoint = points[points.Count - 1];
+            transform.position = new Vector3(endPoint.x, endPoint.y, transform.position.z);
             IsMoving = false;
             onArrived?.Invoke();
             yield break;
         }
 
+        float preservedZ = transform.position.z;
         float elapsed = 0f;
         while (elapsed < 1f)
         {
@@ -265,7 +296,8 @@ public class FieldArmy : MonoBehaviour
                 if (accum + segLen >= targetDist || i == points.Count - 2)
                 {
                     float t = segLen > 0.0001f ? (targetDist - accum) / segLen : 1f;
-                    transform.position = Vector2.Lerp(points[i], points[i + 1], Mathf.Clamp01(t));
+                    Vector2 lerped = Vector2.Lerp(points[i], points[i + 1], Mathf.Clamp01(t));
+                    transform.position = new Vector3(lerped.x, lerped.y, preservedZ);
                     break;
                 }
                 accum += segLen;
@@ -273,7 +305,8 @@ public class FieldArmy : MonoBehaviour
             yield return null;
         }
 
-        transform.position = points[points.Count - 1];
+        Vector2 finalPoint = points[points.Count - 1];
+        transform.position = new Vector3(finalPoint.x, finalPoint.y, preservedZ);
         IsMoving = false;
         onArrived?.Invoke();
     }
@@ -282,16 +315,18 @@ public class FieldArmy : MonoBehaviour
     {
         IsMoving = true;
         Vector2 startingPosition = transform.position;
+        float preservedZ = transform.position.z;
         float elapsed = 0f;
 
         while (elapsed < 1f)
         {
             elapsed += Time.deltaTime;
-            transform.position = Vector2.Lerp(startingPosition, targetPos, Mathf.Clamp01(elapsed));
+            Vector2 lerped = Vector2.Lerp(startingPosition, targetPos, Mathf.Clamp01(elapsed));
+            transform.position = new Vector3(lerped.x, lerped.y, preservedZ);
             yield return null;
         }
 
-        transform.position = targetPos;
+        transform.position = new Vector3(targetPos.x, targetPos.y, preservedZ);
         IsMoving = false;
         onArrived?.Invoke();
     }
@@ -487,11 +522,12 @@ public class FieldArmy : MonoBehaviour
 
     public void ApplySurvivingUnits(List<UnitSurvivalData> survivingUnits)
     {
-        if (units == null)
-        {
-            return;
-        }
+        Dictionary<string, int> remainingByUnitType = BuildSurvivalMap(survivingUnits);
+        ApplySurvivingUnits(remainingByUnitType);
+    }
 
+    public static Dictionary<string, int> BuildSurvivalMap(List<UnitSurvivalData> survivingUnits)
+    {
         Dictionary<string, int> remainingByUnitType = new Dictionary<string, int>();
         if (survivingUnits != null)
         {
@@ -499,9 +535,20 @@ public class FieldArmy : MonoBehaviour
             {
                 if (!string.IsNullOrEmpty(item.unitBaseAssetName) && item.survivingCount > 0)
                 {
-                    remainingByUnitType[item.unitBaseAssetName] = item.survivingCount;
+                    remainingByUnitType[item.unitBaseAssetName] = remainingByUnitType.TryGetValue(item.unitBaseAssetName, out int existing)
+                        ? existing + item.survivingCount
+                        : item.survivingCount;
                 }
             }
+        }
+        return remainingByUnitType;
+    }
+
+    public void ApplySurvivingUnits(Dictionary<string, int> remainingByUnitType)
+    {
+        if (units == null || remainingByUnitType == null)
+        {
+            return;
         }
 
         List<CampaignUnit> updatedUnits = new List<CampaignUnit>();

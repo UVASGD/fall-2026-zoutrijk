@@ -332,21 +332,21 @@ public class CampaignUI : MonoBehaviour
         }
     }
 
-    public void ShowBattleDecision(FieldArmy attacker, FieldArmy defender, Region battleRegion = null)
+    public void ShowBattleDecision(FieldArmy attacker, FieldArmy defender, Region battleRegion = null, float extraAttackerManpower = 0f, float extraDefenderManpower = 0f)
     {
         if (previewScreen != null)
         {
             Region region = battleRegion != null ? battleRegion : (defender != null ? defender.currentRegion : null);
-            previewScreen.PopulatePreviewScreen(attacker, defender, region);
+            previewScreen.PopulatePreviewScreen(attacker, defender, region, extraAttackerManpower, extraDefenderManpower);
             previewScreen.ToggleBattleUI(true);
         }
     }
 
-    public void ShowSiegeDecision(FieldArmy playerArmy, MapCity targetCity)
+    public void ShowSiegeDecision(FieldArmy playerArmy, MapCity targetCity, bool canRetreat = true, float extraAttackerManpower = 0f, float extraDefenderManpower = 0f)
     {
         if (previewScreen != null)
         {
-            previewScreen.PopulateSiegePreviewScreen(playerArmy, targetCity);
+            previewScreen.PopulateSiegePreviewScreen(playerArmy, targetCity, canRetreat, extraAttackerManpower, extraDefenderManpower);
             previewScreen.ToggleBattleUI(true);
         }
     }

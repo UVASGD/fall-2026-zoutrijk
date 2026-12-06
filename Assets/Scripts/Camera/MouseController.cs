@@ -21,10 +21,8 @@ public class MouseController : MonoBehaviour
     private readonly List<OverlayTile> rangedSplashPreviewTiles = new List<OverlayTile>();
     private OverlayTile rangedSplashPreviewOrigin;
     private int rangedSplashPreviewRadius = -1;
-    private LineRenderer rangedRangeBoundary;
-    private FieldCharacter rangedRangeUnit;
-    private int rangedRange = -1;
-    private Vector3 rangedRangeCenter;
+    private readonly TileRadiusOverlay rangedRangeOverlay = new TileRadiusOverlay("Ranged Range", Color.red);
+    private readonly TileRadiusOverlay generalAuraOverlay = new TileRadiusOverlay("General Aura", new Color(1f, 0.41f, 0.71f, 1f));
     private bool isRightDraggingFormation;
     private bool suppressRegularRightClickThisFrame;
     private OverlayTile formationDragOrigin;
@@ -217,139 +215,24 @@ public class MouseController : MonoBehaviour
             transform.position = focusedTile.transform.position;
         }
 
-        UpdateRangedRangeBoundary(battleState);
+        UpdateUnitRadiusOverlays(battleState);
         UpdateRangedSplashPreview(battleState);
         HandleFocusedTile(battleState);
     }
 
-    private void UpdateRangedRangeBoundary(BattleState battleState)
+    private void UpdateUnitRadiusOverlays(BattleState battleState)
     {
+        bool isUnitSelected = battleState == BattleState.UnitSelected;
+
         FieldCharacter selectedRangedUnit = selectedCharacters?
             .FirstOrDefault(unit => unit != null && !unit.IsDead && unit.IsRanged);
-        int range = selectedRangedUnit != null
-            ? selectedRangedUnit.MaximumRangedRange
-            : -1;
+        int rangedRadius = selectedRangedUnit != null ? selectedRangedUnit.MaximumRangedRange : -1;
+        rangedRangeOverlay.Update(isUnitSelected, selectedRangedUnit, rangedRadius);
 
-        if (battleState != BattleState.UnitSelected
-            || selectedRangedUnit == null
-            || selectedRangedUnit.TilePosition == null
-            || range < 0)
-        {
-            ClearRangedRangeBoundary();
-            return;
-        }
-
-        Vector3 center = selectedRangedUnit.GroundWorldPosition;
-        if (rangedRangeBoundary != null
-            && rangedRangeUnit == selectedRangedUnit
-            && rangedRange == range)
-        {
-            if ((center - rangedRangeCenter).sqrMagnitude <= 0.000001f)
-            {
-                return;
-            }
-
-            if (TryGetGridAxisSteps(selectedRangedUnit.TilePosition, out Vector3 existingXStep, out Vector3 existingYStep))
-            {
-                SetRangedRangeBoundaryPositions(center, existingXStep, existingYStep, range);
-            }
-            return;
-        }
-
-        ClearRangedRangeBoundary();
-
-        if (MapManager.i == null || MapManager.i.map == null)
-        {
-            return;
-        }
-
-        OverlayTile origin = selectedRangedUnit.TilePosition;
-        if (!TryGetGridAxisSteps(origin, out Vector3 xStep, out Vector3 yStep))
-        {
-            return;
-        }
-
-        GameObject boundaryObject = new GameObject($"{selectedRangedUnit.name} Ranged Range");
-        rangedRangeBoundary = boundaryObject.AddComponent<LineRenderer>();
-        rangedRangeBoundary.useWorldSpace = true;
-        rangedRangeBoundary.loop = true;
-        rangedRangeBoundary.positionCount = 4;
-        rangedRangeBoundary.startWidth = 0.08f;
-        rangedRangeBoundary.endWidth = 0.08f;
-        rangedRangeBoundary.startColor = Color.red;
-        rangedRangeBoundary.endColor = Color.red;
-        rangedRangeBoundary.sortingLayerName = "Floor Highlight";
-        rangedRangeBoundary.sortingOrder = 5;
-        rangedRangeBoundary.material = new Material(Shader.Find("Sprites/Default"));
-        SetRangedRangeBoundaryPositions(center, xStep, yStep, range);
-
-        rangedRangeUnit = selectedRangedUnit;
-        rangedRange = range;
-    }
-
-    private void SetRangedRangeBoundaryPositions(Vector3 center, Vector3 xStep, Vector3 yStep, int range)
-    {
-        float boundaryDistance = range + 0.5f;
-        rangedRangeBoundary.SetPositions(new[]
-        {
-            center + (xStep + yStep) * boundaryDistance,
-            center + (xStep - yStep) * boundaryDistance,
-            center - (xStep + yStep) * boundaryDistance,
-            center + (-xStep + yStep) * boundaryDistance
-        });
-        rangedRangeCenter = center;
-    }
-
-    private static bool TryGetGridAxisSteps(OverlayTile origin, out Vector3 xStep, out Vector3 yStep)
-    {
-        xStep = Vector3.zero;
-        yStep = Vector3.zero;
-        if (origin == null || MapManager.i == null)
-        {
-            return false;
-        }
-
-        Vector3 originPos = origin.transform.position;
-        if (MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.right, out OverlayTile rightTile) && rightTile != null)
-        {
-            xStep = rightTile.transform.position - originPos;
-        }
-        else if (MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.left, out OverlayTile leftTile) && leftTile != null)
-        {
-            xStep = originPos - leftTile.transform.position;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.up, out OverlayTile upTile) && upTile != null)
-        {
-            yStep = upTile.transform.position - originPos;
-        }
-        else if (MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.down, out OverlayTile downTile) && downTile != null)
-        {
-            yStep = originPos - downTile.transform.position;
-        }
-        else
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    private void ClearRangedRangeBoundary()
-    {
-        if (rangedRangeBoundary != null)
-        {
-            Destroy(rangedRangeBoundary.gameObject);
-            rangedRangeBoundary = null;
-        }
-
-        rangedRangeUnit = null;
-        rangedRange = -1;
-        rangedRangeCenter = default;
+        FieldCharacter selectedGeneral = selectedCharacters?
+            .FirstOrDefault(unit => unit != null && !unit.IsDead && unit.IsGeneral);
+        int generalRadius = selectedGeneral != null ? selectedGeneral.GeneralAuraRadius : -1;
+        generalAuraOverlay.Update(isUnitSelected, selectedGeneral, generalRadius);
     }
 
     private void UpdateRangedSplashPreview(BattleState battleState)

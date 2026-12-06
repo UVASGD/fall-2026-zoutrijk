@@ -17,10 +17,13 @@ MonoBehaviour:
   - You may be inclined to bow away from these insects, in their multitude.
   - I say squash them now, before they lay eggs.
   snippetChance: 0.5
+  exclusiveSpeech: 0
   conditions:
   - rid: 2180910256908664894
   - rid: 3172787489865990206
-  exportString: []
+  exportString:
+  - You may be inclined to bow away from these insects, in their multitude.
+  - I say squash them now, before they lay eggs.
   references:
     version: 2
     RefIds:
@@ -38,4 +41,4 @@ MonoBehaviour:
         conditionTitle: Outnumbered by at least 50%
         invertLogic: 0
         orCause: 0
-        ratioThreshold: 2
+        ratioThreshold: 1.5

@@ -14,10 +14,15 @@ public class BattleMapMessenger : MonoBehaviour
     public string returnSceneName = "TestCampaign";
     public string playerArmyId;
     public string enemyArmyId;
+    public string enemyFactionTag;
+    public Vector2 battleWorldPosition;
+    public List<string> reinforcingPlayerArmyIds = new List<string>();
+    public List<string> reinforcingEnemyArmyIds = new List<string>();
     public string targetCityName;
     public string battleRegionCode;
     public string battleRegionName;
     public Vector2 playerApproachDirection;
+    public bool playerGeneralDeployedOnField = true;
     [HideInInspector] public CampaignStateCapture campaignSnapshot;
     [HideInInspector] public BattleOutcomeData battleOutcome;
 
@@ -35,10 +40,15 @@ public class BattleMapMessenger : MonoBehaviour
         campaignSnapshot = null;
         playerArmyId = null;
         enemyArmyId = null;
+        enemyFactionTag = null;
+        battleWorldPosition = Vector2.zero;
+        reinforcingPlayerArmyIds.Clear();
+        reinforcingEnemyArmyIds.Clear();
         targetCityName = null;
         battleRegionCode = null;
         battleRegionName = null;
         playerApproachDirection = Vector2.zero;
+        playerGeneralDeployedOnField = true;
         hasRandomizedLighting = false;
         isWinterBattle = false;
         battleLightingMood = BattleLightingController.LightingMood.Auto;
@@ -126,6 +136,7 @@ public class BattleOutcomeData
     public bool hasOutcome;
     public bool playerVictory;
     public int prisonersCaptured;
+    public PrisonerDisposition prisonerDisposition = PrisonerDisposition.Ransom;
     public int playerCasualties;
     public int enemyCasualties;
     public BattleSummary battleSummary;
@@ -171,6 +182,22 @@ public class BattleArmyData
         }
 
         foreach (CampaignUnit unit in sourceUnits)
+        {
+            if (unit != null)
+            {
+                units.Add(unit.DeepClone());
+            }
+        }
+    }
+
+    public void AddReinforcements(FieldArmy reinforcementArmy)
+    {
+        if (reinforcementArmy == null || reinforcementArmy.units == null)
+        {
+            return;
+        }
+
+        foreach (CampaignUnit unit in reinforcementArmy.units)
         {
             if (unit != null)
             {

@@ -28,6 +28,12 @@ public class BattleUI : MonoBehaviour
     [SerializeField] private TMP_Text battleResultsTitleText;
     [SerializeField] private TMP_Text battleResultsSummaryText;
     [SerializeField] private Button returnToCampaignButton;
+    [Header("Prisoner Disposition Menu")]
+    [SerializeField] private GameObject prisonerDispositionMenu;
+    [SerializeField] private TMP_Text prisonerDispositionStatusText;
+    [SerializeField] private Button ransomPrisonersButton;
+    [SerializeField] private Button releasePrisonersButton;
+    [SerializeField] private Button executePrisonersButton;
     private readonly List<LineRenderer> activeMovementLines = new List<LineRenderer>();
 
     public List<FieldCharacter> HighlightedUnits => highlightedUnits;
@@ -78,17 +84,42 @@ public class BattleUI : MonoBehaviour
     public void PlaceSelectorOrigin(Vector2 origin)
     {
         selectorOrigin = origin;
-        selectorBox.rectTransform.position = origin;
+        UpdateSelectorCorner();
     }
 
     public void UpdateSelectorCorner()
     {
-        Vector2 currentPosition = MouseController.i.CurrentMousePos;
+        if (selectorBox == null)
+        {
+            return;
+        }
+
+        Vector2 currentPosition = MouseController.i != null ? MouseController.i.CurrentMousePos : selectorOrigin;
         Vector2 bottomLeft = new Vector2(Mathf.Min(selectorOrigin.x, currentPosition.x), Mathf.Min(selectorOrigin.y, currentPosition.y));
         Vector2 topRight = new Vector2(Mathf.Max(selectorOrigin.x, currentPosition.x), Mathf.Max(selectorOrigin.y, currentPosition.y));
 
-        selectorBox.rectTransform.position = bottomLeft;
-        selectorBox.rectTransform.sizeDelta = topRight - bottomLeft;
+        RectTransform boxRect = selectorBox.rectTransform;
+        RectTransform parentRect = boxRect.parent as RectTransform;
+        if (parentRect != null)
+        {
+            Canvas canvas = selectorBox.canvas;
+            Camera uiCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? canvas.worldCamera
+                : null;
+
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, bottomLeft, uiCamera, out Vector2 localBottomLeft) &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, topRight, uiCamera, out Vector2 localTopRight))
+            {
+                Vector2 size = localTopRight - localBottomLeft;
+                Vector2 pivotOffset = new Vector2(size.x * boxRect.pivot.x, size.y * boxRect.pivot.y);
+                boxRect.localPosition = localBottomLeft + pivotOffset;
+                boxRect.sizeDelta = size;
+                return;
+            }
+        }
+
+        boxRect.position = bottomLeft;
+        boxRect.sizeDelta = topRight - bottomLeft;
     }
 
     void Update()
@@ -140,6 +171,8 @@ public class BattleUI : MonoBehaviour
                 $"Prisoners captured: {outcome.prisonersCaptured}";
         }
 
+        ConfigurePrisonerDispositionMenu(outcome);
+
         if (returnToCampaignButton != null)
         {
             returnToCampaignButton.onClick.RemoveAllListeners();
@@ -148,5 +181,62 @@ public class BattleUI : MonoBehaviour
 
         battleResultsPanel.SetActive(true);
         AudioManager.Instance?.PlaySfx(outcome.playerVictory ? AudioId.battleWon : AudioId.battleLost);
+    }
+
+    private void ConfigurePrisonerDispositionMenu(BattleOutcomeData outcome)
+    {
+        if (prisonerDispositionMenu == null)
+        {
+            return;
+        }
+
+        bool hasPrisonersToResolve = outcome != null && outcome.playerVictory && outcome.prisonersCaptured > 0;
+        prisonerDispositionMenu.SetActive(hasPrisonersToResolve);
+        if (!hasPrisonersToResolve)
+        {
+            return;
+        }
+
+        BindPrisonerButton(ransomPrisonersButton, outcome, PrisonerDisposition.Ransom);
+        BindPrisonerButton(releasePrisonersButton, outcome, PrisonerDisposition.Release);
+        BindPrisonerButton(executePrisonersButton, outcome, PrisonerDisposition.Execute);
+        SelectPrisonerDisposition(outcome, outcome.prisonerDisposition);
+    }
+
+    private void BindPrisonerButton(Button button, BattleOutcomeData outcome, PrisonerDisposition disposition)
+    {
+        if (button == null)
+        {
+            return;
+        }
+
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(() => SelectPrisonerDisposition(outcome, disposition));
+    }
+
+    private void SelectPrisonerDisposition(BattleOutcomeData outcome, PrisonerDisposition disposition)
+    {
+        if (outcome == null)
+        {
+            return;
+        }
+
+        outcome.prisonerDisposition = disposition;
+
+        if (ransomPrisonersButton != null) ransomPrisonersButton.interactable = disposition != PrisonerDisposition.Ransom;
+        if (releasePrisonersButton != null) releasePrisonersButton.interactable = disposition != PrisonerDisposition.Release;
+        if (executePrisonersButton != null) executePrisonersButton.interactable = disposition != PrisonerDisposition.Execute;
+
+        if (prisonerDispositionStatusText != null)
+        {
+            const int prisonerRansomValue = 25;
+            prisonerDispositionStatusText.text = disposition switch
+            {
+                PrisonerDisposition.Ransom => $"Ransom {outcome.prisonersCaptured} prisoners (+{outcome.prisonersCaptured * prisonerRansomValue} gold, +Respect)",
+                PrisonerDisposition.Release => $"Release {outcome.prisonersCaptured} prisoners (++Respect)",
+                PrisonerDisposition.Execute => $"Execute {outcome.prisonersCaptured} prisoners (--Respect)",
+                _ => string.Empty
+            };
+        }
     }
 }

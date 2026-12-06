@@ -12,14 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5bbc305217bc2748a480b6f62b94822, type: 3}
   m_Name: Body_RoyalBlood_04
   m_EditorClassIdentifier: Assembly-CSharp::SpeechSnippet
-  snippetType: 0
+  snippetType: 1
   snippetText:
   - All {0}| has it owes to treachery and wickedness.
   - "{1} shall set right what has long been wrong.\u201D"
   snippetChance: 0.2
+  exclusiveSpeech: 0
   conditions:
   - rid: 6706315269582094402
-  exportString: []
+  exportString:
+  - All Omnia| has it owes to treachery and wickedness.
+  - "Breskvutt shall set right what has long been wrong.\u201D"
   references:
     version: 2
     RefIds:

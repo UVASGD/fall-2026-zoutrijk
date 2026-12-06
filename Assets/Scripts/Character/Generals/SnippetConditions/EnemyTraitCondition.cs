@@ -6,6 +6,8 @@ public class EnemyTraitCondition : SnippetCondition
     [SerializeField] int pointThreshold;
     public override bool OnCauseCheck(BattleContext context)
     {
-        return context.enemyGeneral.HasTraitLevel(new TraitBuilder { traitName = traitID, traitPoints = pointThreshold });
+        return context != null
+            && context.enemyGeneral != null
+            && context.enemyGeneral.HasTraitLevel(new TraitBuilder { traitName = traitID, traitPoints = pointThreshold });
     }
 }

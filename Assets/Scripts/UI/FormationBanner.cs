@@ -382,6 +382,141 @@ public class FormationBannerManager : MonoBehaviour
         }
     }
 
+    public struct UnitGroupSnapshot
+    {
+        public string GroupKey;
+        public string Title;
+        public bool IsPlayerGroup;
+        public List<FieldCharacter> Units;
+    }
+
+    /// <summary>
+    /// Collects the active battle unit groups matching the overhead formation banners
+    /// (player SoldierGroups first, then ungrouped player and enemy units bucketed by UnitBase).
+    /// </summary>
+    public static void CollectUnitGroups(List<UnitGroupSnapshot> results, FieldCharacter excludedUnit = null)
+    {
+        if (results == null)
+        {
+            return;
+        }
+
+        results.Clear();
+        HashSet<FieldCharacter> groupedPlayers = new HashSet<FieldCharacter>();
+
+        if (GroupUI.i != null && GroupUI.i.SoldierGroups != null)
+        {
+            IReadOnlyList<SoldierGroup> groups = GroupUI.i.SoldierGroups;
+            for (int i = 0; i < groups.Count; i++)
+            {
+                SoldierGroup group = groups[i];
+                if (group == null || group.AssignedSoldiers == null || group.AssignedSoldiers.Count == 0)
+                {
+                    continue;
+                }
+
+                List<FieldCharacter> living = new List<FieldCharacter>();
+                foreach (FieldCharacter soldier in group.AssignedSoldiers)
+                {
+                    if (soldier != null && soldier != excludedUnit && !soldier.IsDead && soldier.Unit != null)
+                    {
+                        living.Add(soldier);
+                        groupedPlayers.Add(soldier);
+                    }
+                }
+
+                if (living.Count > 0)
+                {
+                    UnitBase prevalent = group.GetMostPrevalentUnitBase();
+                    string title = prevalent != null ? prevalent.UnitName : $"Group {i + 1}";
+                    results.Add(new UnitGroupSnapshot
+                    {
+                        GroupKey = $"SG_{group.GetHashCode()}",
+                        Title = title,
+                        IsPlayerGroup = true,
+                        Units = living
+                    });
+                }
+            }
+        }
+
+        Dictionary<UnitBase, List<FieldCharacter>> playerBuckets = new Dictionary<UnitBase, List<FieldCharacter>>();
+        Dictionary<UnitBase, List<FieldCharacter>> enemyBuckets = new Dictionary<UnitBase, List<FieldCharacter>>();
+        List<FieldCharacter> playerFallback = new List<FieldCharacter>();
+        List<FieldCharacter> enemyFallback = new List<FieldCharacter>();
+
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || character == excludedUnit || character.IsDead || character.Unit == null)
+            {
+                continue;
+            }
+
+            UnitBase unitBase = character.Unit._base;
+            if (character.PlayerControlled)
+            {
+                if (!groupedPlayers.Contains(character))
+                {
+                    AddToGroupBucket(playerBuckets, playerFallback, unitBase, character);
+                }
+            }
+            else
+            {
+                AddToGroupBucket(enemyBuckets, enemyFallback, unitBase, character);
+            }
+        }
+
+        foreach (KeyValuePair<UnitBase, List<FieldCharacter>> entry in playerBuckets)
+        {
+            if (entry.Value.Count > 0)
+            {
+                results.Add(new UnitGroupSnapshot
+                {
+                    GroupKey = $"P_{entry.Key.GetEntityId()}",
+                    Title = entry.Key.UnitName,
+                    IsPlayerGroup = true,
+                    Units = entry.Value
+                });
+            }
+        }
+
+        if (playerFallback.Count > 0)
+        {
+            results.Add(new UnitGroupSnapshot
+            {
+                GroupKey = "P_Fallback",
+                Title = "Army",
+                IsPlayerGroup = true,
+                Units = playerFallback
+            });
+        }
+
+        foreach (KeyValuePair<UnitBase, List<FieldCharacter>> entry in enemyBuckets)
+        {
+            if (entry.Value.Count > 0)
+            {
+                results.Add(new UnitGroupSnapshot
+                {
+                    GroupKey = $"E_{entry.Key.GetEntityId()}",
+                    Title = entry.Key.UnitName,
+                    IsPlayerGroup = false,
+                    Units = entry.Value
+                });
+            }
+        }
+
+        if (enemyFallback.Count > 0)
+        {
+            results.Add(new UnitGroupSnapshot
+            {
+                GroupKey = "E_Fallback",
+                Title = "Enemy",
+                IsPlayerGroup = false,
+                Units = enemyFallback
+            });
+        }
+    }
+
     private static void AddToGroupBucket(
         Dictionary<UnitBase, List<FieldCharacter>> buckets,
         List<FieldCharacter> fallback,

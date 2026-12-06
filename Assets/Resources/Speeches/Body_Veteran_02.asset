@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5bbc305217bc2748a480b6f62b94822, type: 3}
+  m_Name: Body_Veteran_02
+  m_EditorClassIdentifier: Assembly-CSharp::SpeechSnippet
+  snippetType: 0
+  snippetText:
+  - In darker days we have yet found triumph; fret nevermore.
+  snippetChance: 1
+  exclusiveSpeech: 0
+  conditions:
+  - rid: 6303898340186652738
+  - rid: 6303898340186652739
+  exportString: []
+  references:
+    version: 2
+    RefIds:
+    - rid: 6303898340186652738
+      type: {class: PlayerTraitReqSnippet, ns: , asm: Assembly-CSharp}
+      data:
+        conditionTitle: VETERAN
+        invertLogic: 0
+        orCause: 0
+        traitID: VETERAN
+        pointThreshold: 2
+    - rid: 6303898340186652739
+      type: {class: RelativeNumbersSnippet, ns: , asm: Assembly-CSharp}
+      data:
+        conditionTitle: 
+        invertLogic: 0
+        orCause: 0
+        ratioThreshold: 1.5

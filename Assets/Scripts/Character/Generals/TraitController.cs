@@ -61,7 +61,7 @@ public class TraitController
     /// <summary>
     /// Recalculates the stats for a general, often after changing traits.
     /// </summary>
-    private void RecalculateStats()
+    public void RecalculateStats()
     {
 
         OnTraitsChanged?.Invoke();

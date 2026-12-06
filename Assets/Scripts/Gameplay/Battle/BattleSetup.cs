@@ -22,6 +22,7 @@ public class BattleSetup : MonoBehaviour
     private FieldCharacter lastDeployedCharacter;
     private readonly List<UnitDeploymentCount> deploymentCounts = new List<UnitDeploymentCount>();
     private List<string> deploymentSpeech;
+    private List<string> enemyDeploymentSpeech;
     private BattleArmyData enemyArmy;
     private int initialPlayerUnitCount;
     private int initialEnemyUnitCount;
@@ -103,6 +104,12 @@ public class BattleSetup : MonoBehaviour
         }
         initialEnemyUnitCount = CountArmyUnits(enemyArmy);
 
+        if (battleMapMessenger.battleContext != null)
+        {
+            battleMapMessenger.battleContext.playerArmySize = initialPlayerUnitCount;
+            battleMapMessenger.battleContext.enemyArmySize = initialEnemyUnitCount;
+        }
+
         if (poolWarmCoroutine != null)
         {
             StopCoroutine(poolWarmCoroutine);
@@ -124,7 +131,7 @@ public class BattleSetup : MonoBehaviour
             deploymentPhaseUI.UpdatePhaseText("Deployment Phase");
         }
 
-        deploymentSpeech = speechStitcher.StitchSpeeches(battleMapMessenger.battleContext);
+        StitchOpeningSpeeches(battleMapMessenger.battleContext);
         CombatMusicManager.i.PlayDeploymentTheme();
         AudioManager.Instance?.PlayAmbience(
             battleMapMessenger.isWinterBattle ? AudioId.winterIncidental : AudioId.summerIncidental);
@@ -682,6 +689,10 @@ public class BattleSetup : MonoBehaviour
         FieldCharacter character = RentCharacter();
         character.PlayerControlled = true;
         character.SetupUnit(unitBase, tile.gridLocation);
+        if (IsGeneralUnitBase(unitBase))
+        {
+            character.ConfigureAsGeneral(messenger?.battleContext?.playerGeneral);
+        }
         if (messenger != null && messenger.battleContext != null)
         {
             character.ApplyGeneralStatModifiers(messenger.battleContext.playerGeneral, messenger.battleContext.enemyGeneral);
@@ -697,6 +708,23 @@ public class BattleSetup : MonoBehaviour
     {
         selectedUnitBase = null;
         ClearPlayerDeploymentZoneBoundary();
+
+        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        if (messenger != null && messenger.battleContext != null)
+        {
+            if (messenger.battleContext.playerGeneral != null)
+            {
+                messenger.playerGeneralDeployedOnField = HasDeployedPlayerGeneral();
+            }
+
+            int deployedPlayerUnits = CountDeployedPlayerUnits();
+            if (deployedPlayerUnits != messenger.battleContext.playerArmySize)
+            {
+                messenger.battleContext.playerArmySize = deployedPlayerUnits;
+                StitchOpeningSpeeches(messenger.battleContext);
+            }
+        }
+
         DeployEnemyArmy();
         if (lastDeployedCharacter != null)
         {
@@ -704,24 +732,116 @@ public class BattleSetup : MonoBehaviour
             cameraController?.PlaceCamera(lastDeployedCharacter.transform.position);
         }
 
-        FieldCharacter speaker = FindSpeechSpeaker();
-        if (speaker != null)
+        FieldCharacter playerSpeaker = FindSpeechSpeaker(true);
+        FieldCharacter enemySpeaker = FindSpeechSpeaker(false);
+        if (playerSpeaker != null)
         {
-            BattlefieldAnnouncer.generalSpeechBubble?.AttachToSpeaker(speaker.transform);
+            BattlefieldAnnouncer.generalSpeechBubble?.AttachToSpeaker(playerSpeaker.transform);
         }
 
         firstDeployedCharacter = null;
         lastDeployedCharacter = null;
         BattleManager.i.EndDeployment();
-        StartCoroutine(speechStitcher.ReadSpeech(deploymentSpeech));
+        if (speechStitcher != null)
+        {
+            StartOpeningSpeeches(playerSpeaker, enemySpeaker);
+        }
     }
 
-    private FieldCharacter FindSpeechSpeaker()
+    private void StartOpeningSpeeches(FieldCharacter playerSpeaker, FieldCharacter enemySpeaker)
+    {
+        ClickDragCam cameraController = Camera.main != null ? Camera.main.GetComponent<ClickDragCam>() : null;
+        if (playerSpeaker != null)
+        {
+            cameraController?.PlaceCamera(playerSpeaker.transform.position);
+        }
+
+        if (deploymentSpeech != null && deploymentSpeech.Count > 0)
+        {
+            BattlefieldAnnouncer playerBubble = BattlefieldAnnouncer.generalSpeechBubble;
+            if (playerBubble != null && playerSpeaker != null)
+            {
+                playerBubble.AttachToSpeaker(playerSpeaker.transform);
+            }
+            StartCoroutine(speechStitcher.ReadSpeech(deploymentSpeech, playerBubble, playerSpeaker));
+        }
+
+        if (enemyDeploymentSpeech != null && enemyDeploymentSpeech.Count > 0)
+        {
+            BattlefieldAnnouncer enemyBubble = BattlefieldAnnouncer.GetOrCreateEnemySpeechBubble();
+            if (enemyBubble != null && enemySpeaker != null && !enemySpeaker.IsDead)
+            {
+                enemyBubble.AttachToSpeaker(enemySpeaker.transform);
+                StartCoroutine(speechStitcher.ReadSpeech(enemyDeploymentSpeech, enemyBubble, enemySpeaker));
+            }
+        }
+    }
+
+    private void StitchOpeningSpeeches(BattleContext context)
+    {
+        if (speechStitcher == null)
+        {
+            deploymentSpeech = new List<string>();
+            enemyDeploymentSpeech = new List<string>();
+            return;
+        }
+
+        deploymentSpeech = speechStitcher.StitchSpeeches(context);
+        enemyDeploymentSpeech = context != null && enemyArmy != null && enemyArmy.UnitCount > 0
+            ? speechStitcher.StitchSpeeches(context.CreateReversedForEnemy())
+            : new List<string>();
+    }
+
+    private static int CountDeployedPlayerUnits()
+    {
+        int count = 0;
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character != null && character.PlayerControlled && !character.IsDead)
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static bool IsGeneralUnitBase(UnitBase unitBase)
+    {
+        if (unitBase == null)
+        {
+            return false;
+        }
+
+        return (!string.IsNullOrEmpty(unitBase.UnitName) &&
+                unitBase.UnitName.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            || (!string.IsNullOrEmpty(unitBase.name) &&
+                unitBase.name.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+
+    private static bool HasDeployedPlayerGeneral()
+    {
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || !character.PlayerControlled || character.IsDead)
+            {
+                continue;
+            }
+
+            if (character.IsGeneral || (character.Unit != null && IsGeneralUnitBase(character.Unit._base)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private FieldCharacter FindSpeechSpeaker(bool playerControlled = true)
     {
         FieldCharacter generalUnit = null;
         foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
         {
-            if (character == null || !character.PlayerControlled || character.IsDead) continue;
+            if (character == null || character.PlayerControlled != playerControlled || character.IsDead) continue;
             if (character.IsGeneral)
             {
                 return character;
@@ -734,11 +854,11 @@ public class BattleSetup : MonoBehaviour
         }
 
         if (generalUnit != null) return generalUnit;
-        if (firstDeployedCharacter != null && !firstDeployedCharacter.IsDead) return firstDeployedCharacter;
+        if (playerControlled && firstDeployedCharacter != null && !firstDeployedCharacter.IsDead) return firstDeployedCharacter;
 
         foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
         {
-            if (character != null && character.PlayerControlled && !character.IsDead)
+            if (character != null && character.PlayerControlled == playerControlled && !character.IsDead)
             {
                 return character;
             }
@@ -845,6 +965,10 @@ public class BattleSetup : MonoBehaviour
                 FieldCharacter character = RentCharacter();
                 character.PlayerControlled = false;
                 character.SetupUnit(unitGroup.Key, tile.gridLocation);
+                if (IsGeneralUnitBase(unitGroup.Key))
+                {
+                    character.ConfigureAsGeneral(enemyGeneral);
+                }
                 if (enemyGeneral != null || playerGeneral != null)
                 {
                     character.ApplyGeneralStatModifiers(enemyGeneral, playerGeneral);
