@@ -357,7 +357,7 @@ public class MouseController : MonoBehaviour
         int splashRadius = selectedCharacters != null
             ? selectedCharacters
                 .Where(unit => unit != null && !unit.IsDead && unit.IsRanged && unit.RangedProjectile != null)
-                .Select(unit => unit.RangedProjectile.SplashRadius)
+                .Select(unit => BattleManager.GetEffectiveSplashRadius(unit, selectedCharacters))
                 .DefaultIfEmpty(-1)
                 .Max()
             : -1;

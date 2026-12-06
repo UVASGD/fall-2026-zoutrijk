@@ -99,8 +99,12 @@ public class EnemyBattleAI : MonoBehaviour
 
         CurrentState = AIState.FormingLine;
         IssueLineFormationOrders(enemies, lineAnchor, initialAdvanceDir);
+        AssignRangedTargets(enemies, players);
 
-        yield return WaitBattleSeconds(1.0f);
+        yield return WaitBattleSeconds(0.5f);
+
+        float formationStepTimer = 0f;
+        const float targetScanInterval = 0.45f;
 
         while (BattleManager.i != null && BattleManager.i.battleState != BattleState.BattleEnded)
         {
@@ -127,32 +131,38 @@ public class EnemyBattleAI : MonoBehaviour
                 CommitMeleeEngagement(enemies, players);
             }
 
-            if (isSiegeDefense && closestUnitDistance > siegeDefenseTriggerDistance)
+            if (formationStepTimer <= 0f)
             {
-                CurrentState = AIState.FormingLine;
-                IssueLineFormationOrders(enemies, lineAnchor, advanceDir);
-                yield return WaitBattleSeconds(1.5f);
-                continue;
+                if (isSiegeDefense && closestUnitDistance > siegeDefenseTriggerDistance)
+                {
+                    CurrentState = AIState.FormingLine;
+                    IssueLineFormationOrders(enemies, lineAnchor, advanceDir);
+                    formationStepTimer = 1.5f;
+                }
+                else
+                {
+                    if (closestUnitDistance > meleeEngageDistance)
+                    {
+                        CurrentState = AIState.Advancing;
+                    }
+
+                    Vector2 nextAnchor = Vector2.MoveTowards(lineAnchor, playerCenter, advanceStepTiles);
+                    Vector2 frontAnchor = formationUnits.Count > 0
+                        ? ComputeFrontAnchor(formationUnits, formationCenter, advanceDir)
+                        : formationCenter;
+                    float maxAnchorLead = advanceStepTiles * 1.5f;
+                    if (Vector2.Distance(nextAnchor, frontAnchor) > maxAnchorLead)
+                    {
+                        nextAnchor = Vector2.MoveTowards(frontAnchor, playerCenter, maxAnchorLead);
+                    }
+                    lineAnchor = nextAnchor;
+                    IssueLineFormationOrders(enemies, lineAnchor, advanceDir);
+                    formationStepTimer = closestUnitDistance <= meleeEngageDistance ? 0.9f : advanceStepInterval;
+                }
             }
 
-            if (closestUnitDistance > meleeEngageDistance)
-            {
-                CurrentState = AIState.Advancing;
-            }
-
-            Vector2 nextAnchor = Vector2.MoveTowards(lineAnchor, playerCenter, advanceStepTiles);
-            Vector2 frontAnchor = formationUnits.Count > 0
-                ? ComputeFrontAnchor(formationUnits, formationCenter, advanceDir)
-                : formationCenter;
-            float maxAnchorLead = advanceStepTiles * 1.5f;
-            if (Vector2.Distance(nextAnchor, frontAnchor) > maxAnchorLead)
-            {
-                nextAnchor = Vector2.MoveTowards(frontAnchor, playerCenter, maxAnchorLead);
-            }
-            lineAnchor = nextAnchor;
-            IssueLineFormationOrders(enemies, lineAnchor, advanceDir);
-
-            yield return WaitBattleSeconds(closestUnitDistance <= meleeEngageDistance ? 0.9f : advanceStepInterval);
+            yield return WaitBattleSeconds(targetScanInterval);
+            formationStepTimer -= targetScanInterval;
         }
 
         CurrentState = AIState.Inactive;
@@ -227,12 +237,6 @@ public class EnemyBattleAI : MonoBehaviour
         foreach (FieldCharacter rangedUnit in ranged)
         {
             if (rangedUnit == null || rangedUnit.IsDead) continue;
-
-            // Long-range artillery (e.g. Bombards) and ranged units already in firing range hold position.
-            if (rangedUnit.MaximumRangedRange >= 20 && CurrentState != AIState.FormingLine)
-            {
-                continue;
-            }
 
             if (HasAnyTargetInRangedRange(rangedUnit, players))
             {
@@ -316,9 +320,9 @@ public class EnemyBattleAI : MonoBehaviour
                     + advanceDir * (rankDepthOffset - rank * 2)
                     + sideDir * (centeredFile * step);
 
-                Vector2Int desiredCoord = new Vector2Int(
+                Vector2Int desiredCoord = ClampToMapBounds(new Vector2Int(
                     Mathf.RoundToInt(targetFloat.x),
-                    Mathf.RoundToInt(targetFloat.y));
+                    Mathf.RoundToInt(targetFloat.y)));
 
                 OverlayTile targetTile = FindNearestFreeLineTile(unit, desiredCoord, reservedTiles, movingUnitTiles);
                 if (targetTile == null)
@@ -425,6 +429,19 @@ public class EnemyBattleAI : MonoBehaviour
                 enemy.IsAIFormationControlled = false;
                 enemy.SetAttackTarget(bestTarget);
             }
+            else if (enemy.MaximumRangedRange >= 20
+                && !isSiegeDefense
+                && (enemy.AttackTarget == null || enemy.AttackTarget.IsDead)
+                && enemy.CurrentBehavior == FieldCharacter.BehaviorState.Idle
+                && !activeMoveRoutines.ContainsKey(enemy))
+            {
+                FieldCharacter nearestPlayer = FindNearestUnit(enemy, players);
+                if (nearestPlayer != null && enemy.GetTileDistanceTo(nearestPlayer) <= range + 12)
+                {
+                    enemy.IsAIFormationControlled = false;
+                    enemy.SetAttackTarget(nearestPlayer);
+                }
+            }
         }
     }
 
@@ -485,6 +502,30 @@ public class EnemyBattleAI : MonoBehaviour
         }
     }
 
+    private static Vector2Int ClampToMapBounds(Vector2Int coord)
+    {
+        if (MapManager.i == null || MapManager.i.map == null || MapManager.i.map.Count == 0)
+        {
+            return coord;
+        }
+
+        int minX = int.MaxValue;
+        int maxX = int.MinValue;
+        int minY = int.MaxValue;
+        int maxY = int.MinValue;
+        foreach (Vector2Int key in MapManager.i.map.Keys)
+        {
+            if (key.x < minX) minX = key.x;
+            if (key.x > maxX) maxX = key.x;
+            if (key.y < minY) minY = key.y;
+            if (key.y > maxY) maxY = key.y;
+        }
+
+        return new Vector2Int(
+            Mathf.Clamp(coord.x, minX + 1, Mathf.Max(minX + 1, maxX - 1)),
+            Mathf.Clamp(coord.y, minY + 1, Mathf.Max(minY + 1, maxY - 1)));
+    }
+
     private OverlayTile FindNearestFreeLineTile(
         FieldCharacter unit,
         Vector2Int desiredCoord,
@@ -493,7 +534,7 @@ public class EnemyBattleAI : MonoBehaviour
     {
         if (MapManager.i == null) return null;
 
-        for (int radius = 0; radius <= 6; radius++)
+        for (int radius = 0; radius <= 12; radius++)
         {
             for (int dx = -radius; dx <= radius; dx++)
             {

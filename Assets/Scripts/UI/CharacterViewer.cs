@@ -26,12 +26,14 @@ public class CharacterViewer : MonoBehaviour
     /// Updates the character viewer UI to display the general's portrait and traits
     /// </summary>
     /// <param name="general"></param>
-    public void ViewCharacter(General general)
+    public void ViewCharacter(General general, Sprite defaultFactionBanner = null)
     {
         //View a character's traits in the UI.
         Noble noble = general.noble;
         nameText.text = general.FullName;
-        portrait.sprite = noble?.Portrait; //small null check incase there isn't an associated noble
+        portrait.sprite = noble != null && noble.Portrait != null
+            ? noble.Portrait
+            : defaultFactionBanner;
 
         //Refresh the traits list and refill with general's current trait levels. Hover text should be configured for each trait flavor text.
         ZUtilities.DestroyAllChildren(traitTextParent.gameObject);

@@ -223,9 +223,10 @@ public partial class FieldCharacter
                     continue;
                 }
 
-                if (reservedTiles != null
-                    && reservedTiles.Contains(tile)
-                    && currentTile != tile)
+                if ((reservedTiles != null
+                        && reservedTiles.Contains(tile)
+                        && currentTile != tile)
+                    || IsTileReservedByOther(tile, this))
                 {
                     continue;
                 }
@@ -349,9 +350,10 @@ public partial class FieldCharacter
                         continue;
                     }
 
-                    if (reservedTiles != null
-                        && reservedTiles.Contains(tile)
-                        && currentReservedTile != tile)
+                    if ((reservedTiles != null
+                            && reservedTiles.Contains(tile)
+                            && currentReservedTile != tile)
+                        || IsTileReservedByOther(tile, this))
                     {
                         continue;
                     }
@@ -449,7 +451,8 @@ public partial class FieldCharacter
             yield return null;
         }
 
-        float aimDelay = rangedAimDelay;
+        bool isCannonball = RangedProjectile != null && RangedProjectile.LeaveCraterOnImpact;
+        float aimDelay = isCannonball ? 0.10f : rangedAimDelay;
         while (aimDelay > 0f)
         {
             while (MouseController.i != null && MouseController.i.MovementPaused)
@@ -470,14 +473,27 @@ public partial class FieldCharacter
 
         FaceTile(targetTile);
         AudioManager.Instance?.PlaySfxAt(RangedAttackSfx, transform.position);
+        Coroutine rangedAnimRoutine = null;
         if (spriteHandler != null && spriteHandler.HasRangedAnimation)
         {
-            yield return StartCoroutine(spriteHandler.PlayRangedAnimation());
+            if (isCannonball)
+            {
+                rangedAnimRoutine = StartCoroutine(spriteHandler.PlayRangedAnimation());
+            }
+            else
+            {
+                yield return StartCoroutine(spriteHandler.PlayRangedAnimation());
+            }
         }
 
         if (BattleManager.i != null)
         {
             BattleManager.i.PerformGroundAttack(this, targetTile);
+        }
+
+        if (rangedAnimRoutine != null)
+        {
+            yield return rangedAnimRoutine;
         }
 
         if (unit != null && unit._base != null && (unit._base.ReloadTime > 0f || (spriteHandler != null && spriteHandler.HasReloadAnimation)))
@@ -723,7 +739,8 @@ public partial class FieldCharacter
                 CurrentBehavior = BehaviorState.RangeAttacking;
                 FaceTile(target.TilePosition);
 
-                float aimDelay = rangedAimDelay + attackSlot * 0.08f;
+                bool isCannonball = RangedProjectile != null && RangedProjectile.LeaveCraterOnImpact;
+                float aimDelay = isCannonball ? 0.10f : rangedAimDelay + attackSlot * 0.08f;
                 while (aimDelay > 0f)
                 {
                     while (MouseController.i != null && MouseController.i.MovementPaused)
@@ -752,10 +769,59 @@ public partial class FieldCharacter
                 }
 
                 AudioManager.Instance?.PlaySfxAt(RangedAttackSfx, transform.position);
+                Coroutine rangedAnimRoutine = null;
                 if (spriteHandler != null && spriteHandler.HasRangedAnimation)
                 {
-                    yield return StartCoroutine(spriteHandler.PlayRangedAnimation());
+                    if (isCannonball)
+                    {
+                        rangedAnimRoutine = StartCoroutine(spriteHandler.PlayRangedAnimation());
+                    }
+                    else
+                    {
+                        yield return StartCoroutine(spriteHandler.PlayRangedAnimation());
+                    }
                 }
+
+                if (attackTarget != target || target == null || target.UnitHP <= 0 || !target.gameObject.activeInHierarchy)
+                {
+                    ReleaseAttackSlot(target);
+                    attackRoutine = null;
+                    yield break;
+                }
+
+                if (!IsTargetInWeaponRange(target))
+                {
+                    ReleaseAttackSlot(target);
+                    CurrentBehavior = BehaviorState.Moving;
+                    attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
+                    yield break;
+                }
+
+                if (BattleManager.i != null)
+                {
+                    BattleManager.i.PerformAttack(this, target, attackType);
+                }
+
+                if (rangedAnimRoutine != null)
+                {
+                    yield return rangedAnimRoutine;
+                }
+
+                ReleaseAttackSlot(target);
+
+                if (unit._base.ReloadTime > 0f || (spriteHandler != null && spriteHandler.HasReloadAnimation))
+                {
+                    yield return StartCoroutine(ReloadRangedWeapon());
+                }
+
+                if (target.UnitHP <= 0 || !target.gameObject.activeInHierarchy)
+                {
+                    attackTarget = null;
+                    CurrentBehavior = BehaviorState.Idle;
+                    attackRoutine = null;
+                    yield break;
+                }
+                continue;
             }
 
             if (attackTarget != target || target == null || target.UnitHP <= 0 || !target.gameObject.activeInHierarchy)

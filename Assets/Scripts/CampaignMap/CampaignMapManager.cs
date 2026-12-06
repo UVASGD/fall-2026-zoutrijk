@@ -1055,7 +1055,20 @@ public class CampaignMapManager : MonoBehaviour
         factionDictionary = new Dictionary<string, MapFaction>();
 
         fieldArmies = new List<FieldArmy>();
-        fieldArmies.AddRange(startingArmies); //add all starting armies to the field armies list.
+        foreach (FieldArmy startingArmy in startingArmies)
+        {
+            if (startingArmy != null && !fieldArmies.Contains(startingArmy))
+            {
+                fieldArmies.Add(startingArmy);
+            }
+        }
+        foreach (FieldArmy sceneArmy in FindObjectsByType<FieldArmy>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        {
+            if (sceneArmy != null && !fieldArmies.Contains(sceneArmy))
+            {
+                fieldArmies.Add(sceneArmy);
+            }
+        }
         cities = new List<MapCity>();
 
         foreach (var region in regions)

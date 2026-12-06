@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UnitBase
   unitName: Sallet Glaivemen
   unitType: 0
-  combatSprites: {fileID: 11400000, guid: 277621b44d1d5d749b4e726f760b16f0, type: 2}
+  combatSprites: {fileID: 11400000, guid: 84010262be9fde048b2485d7f2278c8f, type: 2}
   rangedProjectile: {fileID: 0}
   allowedPrimaryWeapons: 02000000i
   basePrimaryWeapon: {fileID: 11400000, guid: 7e635f5bf4f8e4c43b1fbfb8aeca0226, type: 2}

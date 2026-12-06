@@ -40,8 +40,8 @@ public class BattlePreviewScreen : MonoBehaviour
         string regionName = currentRegion != null ? currentRegion.RegionName : "the Field";
         headerText.text = $"Battle of {regionName}"; //add "siege of City" logic if this is a city assault
 
-        attackerGeneral.sprite = attacker.General != null && attacker.General.noble != null ? attacker.General.noble.Portrait : null;
-        defenderGeneral.sprite = defender.General != null && defender.General.noble != null ? defender.General.noble.Portrait : null;
+        attackerGeneral.sprite = ResolveGeneralPortrait(attacker.General, attacker.owner);
+        defenderGeneral.sprite = ResolveGeneralPortrait(defender.General, defender.owner);
         atkGenName.text = attacker.General != null ? attacker.General.FullName : attacker.name;
         defGenName.text = defender.General != null ? defender.General.FullName : defender.name;
 
@@ -58,10 +58,8 @@ public class BattlePreviewScreen : MonoBehaviour
     {
         headerText.text = $"Siege of {targetCity.cityName}";
 
-        attackerGeneral.sprite = attacker.General != null && attacker.General.noble != null
-            ? attacker.General.noble.Portrait
-            : null;
-        defenderGeneral.sprite = targetCity.Governor != null ? targetCity.Governor.Portrait : null;
+        attackerGeneral.sprite = ResolveGeneralPortrait(attacker.General, attacker.owner);
+        defenderGeneral.sprite = ResolveNobleOrFactionPortrait(targetCity.Governor, targetCity.owner);
         atkGenName.text = attacker.General != null ? attacker.General.FullName : attacker.name;
         defGenName.text = targetCity.Governor != null ? targetCity.Governor.NobleName : $"{targetCity.cityName} Garrison";
 
@@ -69,6 +67,22 @@ public class BattlePreviewScreen : MonoBehaviour
         float defenderManpowerValue = targetCity.Garrison.Sum(unit => unit.UnitHealth);
         attackerManpower.text = $"{attackerManpowerValue} men";
         defenderManpower.text = $"{defenderManpowerValue} men";
+    }
+
+    private static Sprite ResolveGeneralPortrait(General general, MapFaction owner)
+    {
+        Noble noble = general != null ? general.noble : null;
+        return ResolveNobleOrFactionPortrait(noble, owner);
+    }
+
+    private static Sprite ResolveNobleOrFactionPortrait(Noble noble, MapFaction owner)
+    {
+        if (noble != null && noble.Portrait != null)
+        {
+            return noble.Portrait;
+        }
+
+        return owner != null && owner.fBase != null ? owner.fBase.FactionBanner : null;
     }
 
     public void ToggleBattleUI(bool enable)

@@ -27,7 +27,7 @@ MonoBehaviour:
   strength: 10
   attackDelay: 0.5
   reloadTime: 10
-  maximumRangedRange: 50
+  maximumRangedRange: 75
   unitMaintenance: 10
   recruitmentCost: 10
   recruitmentTime: 10

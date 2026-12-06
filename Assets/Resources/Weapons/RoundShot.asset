@@ -15,6 +15,11 @@ MonoBehaviour:
   sprite: {fileID: 21300000, guid: e094059013eb5714d9ed852381051df1, type: 3}
   damage: 100
   splashRadius: 5
+  leaveCraterOnImpact: 1
   craterTile: {fileID: 11400000, guid: 384960028c952dd44a26cbc668b1a610, type: 2}
   craterStructure: {fileID: 11400000, guid: 37e38a1868e52c44a89d48b5658f0071, type: 2}
   impactParticlesPrefab: {fileID: 3307501319124612149, guid: fdb29c4a916a94c4dbfc7d7fb8a6b3ea, type: 3}
+  causeScreenShakeOnFire: 1
+  fireShakeIntensity: 0.85
+  fireShakeDuration: 0.5
+  fireShakeMaxDistance: 26

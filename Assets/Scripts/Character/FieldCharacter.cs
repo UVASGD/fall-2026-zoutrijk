@@ -786,6 +786,11 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
 
         isDead = true;
         IsShattered = false;
+        ReleaseAttackTile(attackTarget);
+        if (tilePosition != null && ReferenceEquals(tilePosition.RestingObject, this))
+        {
+            tilePosition.ClearRestingObject();
+        }
         if (routRoutine != null)
         {
             StopCoroutine(routRoutine);

@@ -179,6 +179,18 @@ public partial class FieldCharacter
         activeMeleeAttackCountByTarget[target] = count - 1;
     }
 
+    private static readonly Dictionary<OverlayTile, FieldCharacter> globalAttackTileOwner = new Dictionary<OverlayTile, FieldCharacter>();
+
+    private static bool IsTileReservedByOther(OverlayTile tile, FieldCharacter requester)
+    {
+        if (tile == null) return false;
+        if (!globalAttackTileOwner.TryGetValue(tile, out FieldCharacter owner) || owner == null || owner.IsDead || !owner.gameObject.activeInHierarchy)
+        {
+            return false;
+        }
+        return owner != requester;
+    }
+
     private void ReserveAttackTile(FieldCharacter target, OverlayTile tile)
     {
         if (target == null || tile == null)
@@ -199,6 +211,7 @@ public partial class FieldCharacter
 
         tiles.Add(tile);
         reservedAttackTileByAttacker[this] = tile;
+        globalAttackTileOwner[tile] = this;
     }
 
     private void ReleaseAttackTile(FieldCharacter target)
@@ -221,6 +234,11 @@ public partial class FieldCharacter
             {
                 reservedAttackTilesByTarget.Remove(target);
             }
+        }
+
+        if (globalAttackTileOwner.TryGetValue(tile, out FieldCharacter owner) && owner == this)
+        {
+            globalAttackTileOwner.Remove(tile);
         }
 
         reservedAttackTileByAttacker.Remove(this);

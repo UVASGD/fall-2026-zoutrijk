@@ -318,9 +318,13 @@ public partial class FieldCharacter
                     }
                     else if (upcomingOccupant.CurrentBehavior != BehaviorState.Moving)
                     {
-                        movementOrders.Clear();
-                        if (elapsedTime <= 0f) yield return null;
-                        yield break;
+                        bool allowFriendlyPassthrough = (IsExecutingMoveOrder || IsAIFormationControlled) && upcomingTile != targetTile;
+                        if (!allowFriendlyPassthrough)
+                        {
+                            movementOrders.Clear();
+                            if (elapsedTime <= 0f) yield return null;
+                            yield break;
+                        }
                     }
                 }
             }
@@ -425,7 +429,8 @@ public partial class FieldCharacter
                     if (!MapManager.i.TryGetOverlayTile(origin + new Vector2Int(dx, dy), out OverlayTile candidate)
                         || candidate == null
                         || candidate.isBlocked
-                        || candidate.RestingObject != null)
+                        || candidate.RestingObject != null
+                        || IsTileReservedByOther(candidate, this))
                     {
                         continue;
                     }

@@ -357,9 +357,7 @@ public class BattleManager : MonoBehaviour
             List<FieldCharacter> opponentArmy = FieldCharacter.ActiveCharacters
                 .Where(character => character != null && !character.IsDead && (character.PlayerControlled ^ attacker.PlayerControlled) && character.TilePosition != null)
                 .ToList();
-            int splashRadius = attacker.RangedProjectile != null
-                ? attacker.RangedProjectile.SplashRadius
-                : 0;
+            int splashRadius = GetEffectiveSplashRadius(attacker);
             foreach (FieldCharacter opponent in opponentArmy)
             {
                 if (attacker.AttackTarget.GetTileDistanceTo(opponent) <= splashRadius)
@@ -378,13 +376,16 @@ public class BattleManager : MonoBehaviour
         GameObject projectileObject = new GameObject($"{attacker.name} Projectile");
         projectileObject.transform.position = attacker.transform.position;
         ProjectileInstance projectileInstance = projectileObject.AddComponent<ProjectileInstance>();
+        int effectiveSplash = GetEffectiveSplashRadius(attacker);
         projectileInstance.Initialize(
             attacker.RangedProjectile,
             attacker.AttackTarget,
             attacker.UnitWeapon.DamageType,
             attacker.PlayerControlled,
-            0.2f,
-            attacker.AttackDamageMultiplier);
+            0.40f,
+            attacker.AttackDamageMultiplier,
+            null,
+            effectiveSplash);
     }
 
     public void PerformGroundAttack(FieldCharacter attacker, OverlayTile targetTile)
@@ -405,32 +406,101 @@ public class BattleManager : MonoBehaviour
         projectileObject.transform.position = attacker.transform.position;
         ProjectileInstance projectileInstance = projectileObject.AddComponent<ProjectileInstance>();
         DamageType damageType = attacker.UnitWeapon != null ? attacker.UnitWeapon.DamageType : DamageType.Blunt;
+        int effectiveSplash = GetEffectiveSplashRadius(attacker);
         projectileInstance.Initialize(
             attacker.RangedProjectile,
             null,
             damageType,
             attacker.PlayerControlled,
-            0.2f,
+            0.40f,
             attacker.AttackDamageMultiplier,
-            targetTile);
+            targetTile,
+            effectiveSplash);
+    }
+
+    /// <summary>
+    /// Computes effective AOE radius for a ranged unit. Non-crater projectiles (e.g. archers)
+    /// scale wider when more matching ranged units are grouped in the formation.
+    /// </summary>
+    public static int GetEffectiveSplashRadius(FieldCharacter attacker, IReadOnlyList<FieldCharacter> formationUnits = null)
+    {
+        if (attacker == null || attacker.RangedProjectile == null)
+        {
+            return 0;
+        }
+
+        Projectile projectile = attacker.RangedProjectile;
+        int baseSplash = projectile.SplashRadius;
+        if (projectile.LeaveCraterOnImpact)
+        {
+            return baseSplash;
+        }
+
+        int formationCount = 0;
+        if (formationUnits != null && formationUnits.Count > 0)
+        {
+            for (int i = 0; i < formationUnits.Count; i++)
+            {
+                FieldCharacter member = formationUnits[i];
+                if (member != null && !member.IsDead && member.IsRanged && member.RangedProjectile == projectile)
+                {
+                    formationCount++;
+                }
+            }
+        }
+        else
+        {
+            if (attacker.PlayerControlled
+                && MouseController.i != null
+                && MouseController.i.selectedCharacters != null
+                && MouseController.i.selectedCharacters.Contains(attacker))
+            {
+                foreach (FieldCharacter selected in MouseController.i.selectedCharacters)
+                {
+                    if (selected != null && !selected.IsDead && selected.IsRanged && selected.RangedProjectile == projectile)
+                    {
+                        formationCount++;
+                    }
+                }
+            }
+
+            if (attacker.TilePosition != null)
+            {
+                int nearbyCount = 0;
+                foreach (FieldCharacter ally in FieldCharacter.ActiveCharacters)
+                {
+                    if (ally != null
+                        && !ally.IsDead
+                        && ally.PlayerControlled == attacker.PlayerControlled
+                        && ally.IsRanged
+                        && ally.RangedProjectile == projectile
+                        && ally.TilePosition != null
+                        && attacker.GetTileDistanceTo(ally) <= 10)
+                    {
+                        nearbyCount++;
+                    }
+                }
+                formationCount = Mathf.Max(formationCount, nearbyCount);
+            }
+        }
+
+        int bonus = formationCount <= 1
+            ? 0
+            : Mathf.Clamp(Mathf.FloorToInt(Mathf.Sqrt(formationCount) * 0.65f) - 1, 0, 5);
+        return baseSplash + bonus;
     }
 
     private static void TriggerBombardFireShake(FieldCharacter attacker)
     {
-        if (!IsBombardUnit(attacker)) return;
-        CameraEffects.ShakeNear(attacker.transform.position, 0.85f, 0.5f, 26f);
-    }
+        if (attacker == null || attacker.RangedProjectile == null) return;
+        Projectile projectile = attacker.RangedProjectile;
+        if (!projectile.CauseScreenShakeOnFire) return;
 
-    private static bool IsBombardUnit(FieldCharacter attacker)
-    {
-        if (attacker == null || attacker.RangedProjectile == null) return false;
-        if (attacker.RangedProjectile.SplashRadius > 0 || attacker.RangedProjectile.CraterTile != null) return true;
-        if (attacker.Unit != null && attacker.Unit._base != null &&
-            attacker.Unit._base.name.IndexOf("Bombard", System.StringComparison.OrdinalIgnoreCase) >= 0)
-        {
-            return true;
-        }
-        return attacker.RangedProjectile.name.IndexOf("Bombard", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        CameraEffects.ShakeNear(
+            attacker.transform.position,
+            projectile.FireShakeIntensity,
+            projectile.FireShakeDuration,
+            projectile.FireShakeMaxDistance);
     }
 
     /// <summary>

@@ -25,6 +25,13 @@ public class ProjectileInstance : MonoBehaviour
     private static Sprite cachedCraterSprite;
     private static Texture2D cachedSmokeTexture;
     private static Material cachedSmokeMaterial;
+    private static Texture2D cachedArrowTrailTexture;
+    private static Material cachedArrowTrailMaterial;
+    private static Texture2D cachedCannonballTexture;
+    private static Sprite cachedCannonballSprite;
+
+    private GameObject trailObject;
+    private ParticleSystem trailSystem;
 
     public void Initialize(
         Projectile projectile,
@@ -33,18 +40,16 @@ public class ProjectileInstance : MonoBehaviour
         bool attackerPlayerControlled,
         float travelDuration,
         float damageMultiplier = 1f,
-        OverlayTile explicitTargetTile = null)
+        OverlayTile explicitTargetTile = null,
+        int? overrideSplashRadius = null)
     {
         this.target = target;
         this.damageType = damageType;
         damage = Mathf.Max(1, Mathf.RoundToInt(projectile.Damage * Mathf.Max(0.1f, damageMultiplier)));
-        splashRadius = projectile.SplashRadius;
+        splashRadius = overrideSplashRadius.HasValue ? Mathf.Max(0, overrideSplashRadius.Value) : projectile.SplashRadius;
         craterTile = projectile.CraterTile;
         craterStructure = projectile.CraterStructure;
-        isBombardProjectile = projectile.SplashRadius > 0
-            || projectile.CraterTile != null
-            || projectile.CraterStructure != null
-            || projectile.name.IndexOf("Bombard", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        isBombardProjectile = projectile.LeaveCraterOnImpact;
         impactParticlesPrefab = projectile.ImpactParticlesPrefab;
         this.attackerPlayerControlled = attackerPlayerControlled;
         this.travelDuration = Mathf.Max(0.01f, travelDuration);
@@ -57,7 +62,19 @@ public class ProjectileInstance : MonoBehaviour
             spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
         }
 
-        spriteRenderer.sprite = projectile.Sprite;
+        spriteRenderer.sprite = isBombardProjectile
+            ? GetOrCreateCannonballSprite()
+            : projectile.Sprite;
+        spriteRenderer.sortingLayerName = "Wall";
+        spriteRenderer.sortingOrder = 60;
+
+        if (isBombardProjectile && hasFixedImpactPoint)
+        {
+            float dist = Vector3.Distance(transform.position, impactWorldPosition);
+            this.travelDuration = Mathf.Clamp(dist * 0.03f, 0.35f, 0.85f);
+        }
+
+        AttachFlightTrailParticles();
         StartCoroutine(TravelToTarget());
     }
 
@@ -124,19 +141,27 @@ public class ProjectileInstance : MonoBehaviour
         }
 
         Vector3 startPosition = transform.position;
+        float arcHeight = isBombardProjectile
+            ? Mathf.Clamp(Vector3.Distance(startPosition, impactWorldPosition) * 0.14f, 0.4f, 2.5f)
+            : 0f;
         float elapsed = 0f;
 
         while (elapsed < travelDuration)
         {
-            elapsed += Time.deltaTime;
-            transform.position = Vector3.Lerp(
-                startPosition,
-                impactWorldPosition,
-                Mathf.Clamp01(elapsed / travelDuration));
+            float timeScale = BattleManager.i != null ? Mathf.Max(1f, BattleManager.i.TimeScaleMultiplier) : 1f;
+            elapsed += Time.deltaTime * timeScale;
+            float t = Mathf.Clamp01(elapsed / travelDuration);
+            Vector3 pos = Vector3.Lerp(startPosition, impactWorldPosition, t);
+            if (arcHeight > 0f)
+            {
+                pos.y += Mathf.Sin(t * Mathf.PI) * arcHeight;
+            }
+            transform.position = pos;
             yield return null;
         }
 
         transform.position = impactWorldPosition;
+        ReleaseFlightTrailParticles();
         ApplyImpactDamage();
         SpawnImpactParticles();
         PlaceCraterTile();
@@ -204,6 +229,7 @@ public class ProjectileInstance : MonoBehaviour
         fxObj.transform.position = impactWorldPosition;
 
         ParticleSystem ps = fxObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         ParticleSystemRenderer psRenderer = fxObj.GetComponent<ParticleSystemRenderer>();
         if (psRenderer != null)
         {
@@ -252,6 +278,7 @@ public class ProjectileInstance : MonoBehaviour
         smokeObj.transform.position = impactWorldPosition;
 
         ParticleSystem ps = smokeObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         ParticleSystemRenderer psRenderer = smokeObj.GetComponent<ParticleSystemRenderer>();
         if (psRenderer != null)
         {
@@ -345,6 +372,180 @@ public class ProjectileInstance : MonoBehaviour
         if (spriteShader == null) spriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
         cachedSmokeMaterial = new Material(spriteShader) { mainTexture = cachedSmokeTexture };
         return cachedSmokeMaterial;
+    }
+
+    private void AttachFlightTrailParticles()
+    {
+        if (!hasFixedImpactPoint) return;
+
+        trailObject = new GameObject(isBombardProjectile ? "RoundShotTrail" : "ArrowTrail");
+        trailObject.transform.SetParent(transform, false);
+        trailObject.transform.localPosition = Vector3.zero;
+
+        trailSystem = trailObject.AddComponent<ParticleSystem>();
+        trailSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        ParticleSystemRenderer psRenderer = trailObject.GetComponent<ParticleSystemRenderer>();
+        if (psRenderer != null)
+        {
+            psRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+            psRenderer.sharedMaterial = isBombardProjectile
+                ? GetOrCreateSmokeMaterial()
+                : GetOrCreateArrowTrailMaterial();
+            psRenderer.sortingLayerName = "Wall";
+            psRenderer.sortingOrder = 54;
+        }
+
+        var main = trailSystem.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var emission = trailSystem.emission;
+        var shape = trailSystem.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+
+        var col = trailSystem.colorOverLifetime;
+        col.enabled = true;
+
+        if (isBombardProjectile)
+        {
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.55f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.55f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.20f, 0.38f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.32f, 0.28f, 0.26f, 0.72f),
+                new Color(0.88f, 0.48f, 0.18f, 0.78f));
+            main.maxParticles = 120;
+
+            emission.rateOverTime = 35f;
+            emission.rateOverDistance = 10f;
+            shape.radius = 0.08f;
+
+            Gradient grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(new Color(1f, 0.75f, 0.45f), 0f), new GradientColorKey(new Color(0.35f, 0.33f, 0.32f), 0.35f), new GradientColorKey(new Color(0.25f, 0.25f, 0.25f), 1f) },
+                new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0.55f, 0.4f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+        }
+        else
+        {
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.10f, 0.18f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.20f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.09f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.86f, 0.92f, 1.00f, 0.55f),
+                new Color(1.00f, 1.00f, 1.00f, 0.70f));
+            main.maxParticles = 64;
+
+            emission.rateOverTime = 45f;
+            emission.rateOverDistance = 12f;
+            shape.radius = 0.02f;
+
+            Gradient grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0.75f, 0f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+        }
+
+        trailSystem.Play();
+    }
+
+    private void ReleaseFlightTrailParticles()
+    {
+        if (trailObject == null || trailSystem == null) return;
+
+        trailObject.transform.SetParent(null, true);
+        var emission = trailSystem.emission;
+        emission.rateOverTime = 0f;
+        emission.rateOverDistance = 0f;
+        trailSystem.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+
+        float lingerDuration = isBombardProjectile ? 0.65f : 0.25f;
+        Destroy(trailObject, lingerDuration);
+        trailObject = null;
+        trailSystem = null;
+    }
+
+    private static Material GetOrCreateArrowTrailMaterial()
+    {
+        if (cachedArrowTrailMaterial != null) return cachedArrowTrailMaterial;
+
+        if (cachedArrowTrailTexture == null)
+        {
+            cachedArrowTrailTexture = new Texture2D(4, 4, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            for (int y = 0; y < 4; y++)
+            {
+                for (int x = 0; x < 4; x++)
+                {
+                    float dx = Mathf.Abs(x - 1.5f);
+                    float dy = Mathf.Abs(y - 1.5f);
+                    float alpha = (dx + dy <= 2.0f) ? 1f : 0f;
+                    cachedArrowTrailTexture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            cachedArrowTrailTexture.Apply();
+        }
+
+        Shader spriteShader = Shader.Find("Sprites/Default");
+        if (spriteShader == null) spriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+        cachedArrowTrailMaterial = new Material(spriteShader) { mainTexture = cachedArrowTrailTexture };
+        return cachedArrowTrailMaterial;
+    }
+
+    private static Sprite GetOrCreateCannonballSprite()
+    {
+        if (cachedCannonballSprite != null) return cachedCannonballSprite;
+
+        const int size = 10;
+        if (cachedCannonballTexture == null)
+        {
+            cachedCannonballTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            float center = (size - 1) * 0.5f;
+            float radius = size * 0.44f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - center;
+                    float dy = y - center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (dist <= radius)
+                    {
+                        // Iron sphere with top-left specular highlight
+                        float shade = Mathf.Clamp01(1f - (dist / radius) * 0.45f);
+                        bool highlight = dx < -0.5f && dy > 0.5f && dist < radius * 0.65f;
+                        Color col = highlight
+                            ? new Color(0.62f, 0.64f, 0.68f, 1f)
+                            : new Color(0.16f * shade, 0.17f * shade, 0.19f * shade, 1f);
+                        cachedCannonballTexture.SetPixel(x, y, col);
+                    }
+                    else
+                    {
+                        cachedCannonballTexture.SetPixel(x, y, Color.clear);
+                    }
+                }
+            }
+            cachedCannonballTexture.Apply();
+        }
+
+        cachedCannonballSprite = Sprite.Create(
+            cachedCannonballTexture,
+            new Rect(0, 0, size, size),
+            new Vector2(0.5f, 0.5f),
+            32f);
+        return cachedCannonballSprite;
     }
 
     private void PlaceCraterTile()

@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44d7bc3de841e914ba3c2966654aa79e, type: 3}
+  m_Name: ironArrow
+  m_EditorClassIdentifier: Assembly-CSharp::Projectile
+  sprite: {fileID: 0}
+  damage: 10
+  splashRadius: 1
+  leaveCraterOnImpact: 0
+  craterTile: {fileID: 0}
+  craterStructure: {fileID: 0}
+  impactParticlesPrefab: {fileID: 0}
+  causeScreenShakeOnFire: 0
+  fireShakeIntensity: 0.85
+  fireShakeDuration: 0.5
+  fireShakeMaxDistance: 26

@@ -125,7 +125,10 @@ public class CampaignUI : MonoBehaviour
     public void ShowGeneralDetails(FieldArmy army)
     {
         characterViewer.OpenMenu(true);
-        characterViewer.ViewCharacter(army.General);
+        Sprite factionBanner = army != null && army.owner != null && army.owner.fBase != null
+            ? army.owner.fBase.FactionBanner
+            : null;
+        characterViewer.ViewCharacter(army.General, factionBanner);
         ShowArmyContents(army);
     }
 

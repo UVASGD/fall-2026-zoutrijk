@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aef8dad9a8ea0884490beeeb1f0e8e98, type: 3}
-  m_Name: GlaivemenBreskvutt
+  m_Name: SalletOmnia
   m_EditorClassIdentifier: Assembly-CSharp::CombatSpriteDepot
   idle:
     _downRightAnimationSprites:
