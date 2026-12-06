@@ -37,12 +37,13 @@ public class BattlePreviewScreen : MonoBehaviour
     /// <param name="currentRegion"></param>
     public void PopulatePreviewScreen(FieldArmy attacker, FieldArmy defender, Region currentRegion)
     {
-        headerText.text = $"Battle of {currentRegion.RegionName}"; //add "siege of City" logic if this is a city assault
+        string regionName = currentRegion != null ? currentRegion.RegionName : "the Field";
+        headerText.text = $"Battle of {regionName}"; //add "siege of City" logic if this is a city assault
 
-        attackerGeneral.sprite = attacker.General.noble.Portrait;
-        defenderGeneral.sprite = defender.General.noble.Portrait;
-        atkGenName.text = attacker.General.FullName;
-        defGenName.text = defender.General.FullName;
+        attackerGeneral.sprite = attacker.General != null && attacker.General.noble != null ? attacker.General.noble.Portrait : null;
+        defenderGeneral.sprite = defender.General != null && defender.General.noble != null ? defender.General.noble.Portrait : null;
+        atkGenName.text = attacker.General != null ? attacker.General.FullName : attacker.name;
+        defGenName.text = defender.General != null ? defender.General.FullName : defender.name;
 
         float attackerManpowerValue = attacker.units.Sum(unit => unit.UnitHealth);
         float defenderManpowerValue = defender.units.Sum(unit => unit.UnitHealth);

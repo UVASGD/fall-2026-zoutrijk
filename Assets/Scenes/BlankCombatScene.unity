@@ -1465,26 +1465,34 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AudioManager
   sfxList:
-  - id: 1
-    clip: {fileID: 8300000, guid: f5cd42e977f02f542b9f6e41cacb6306, type: 3}
-  - id: 9
-    clip: {fileID: 8300000, guid: dad6c9a81fc7de044b4dd65019156cc8, type: 3}
   - id: 3
-    clip: {fileID: 8300000, guid: 7949b89564e15564ea88e62e7c4bf40c, type: 3}
-  - id: 10
-    clip: {fileID: 8300000, guid: 3d08ac04b201df147b15ca83ddf4946e, type: 3}
-  - id: 11
-    clip: {fileID: 8300000, guid: 10366dafb9994f84e858df0eeb01c6fa, type: 3}
-  - id: 4
     clip: {fileID: 8300000, guid: d6465ec7001199245b6b0f6abf020a2d, type: 3}
-  - id: 7
+  - id: 6
     clip: {fileID: 8300000, guid: f375e53221a4de6468afbf11b33e08bd, type: 3}
-  - id: 8
+  - id: 7
     clip: {fileID: 8300000, guid: f95565539f0da6d44adb020f393dd71d, type: 3}
-  - id: 12
-    clip: {fileID: 8300000, guid: f5cd42e977f02f542b9f6e41cacb6306, type: 3}
-  - id: 14
+  - id: 8
+    clip: {fileID: 8300000, guid: dad6c9a81fc7de044b4dd65019156cc8, type: 3}
+  - id: 9
+    clip: {fileID: 8300000, guid: 3d08ac04b201df147b15ca83ddf4946e, type: 3}
+  - id: 10
+    clip: {fileID: 8300000, guid: 10366dafb9994f84e858df0eeb01c6fa, type: 3}
+  - id: 13
     clip: {fileID: 8300000, guid: 8b5784ee4a543b544b23704d652bd2a6, type: 3}
+  - id: 14
+    clip: {fileID: 8300000, guid: f5cd42e977f02f542b9f6e41cacb6306, type: 3}
+  - id: 15
+    clip: {fileID: 8300000, guid: 7949b89564e15564ea88e62e7c4bf40c, type: 3}
+  - id: 16
+    clip: {fileID: 8300000, guid: 28a639dd614d3a843bd0c307dd68ba37, type: 3}
+  - id: 17
+    clip: {fileID: 8300000, guid: f5c8b148c46b1094ba7e36fe0cc8487e, type: 3}
+  - id: 18
+    clip: {fileID: 8300000, guid: 374033b954af1b248a6a19ee4a4e1290, type: 3}
+  - id: 19
+    clip: {fileID: 8300000, guid: 0302b4b9bc5fcb748a96b890e2559731, type: 3}
+  - id: 20
+    clip: {fileID: 8300000, guid: db6533cdd1d012744bb751d490793e22, type: 3}
   sfxPlayer: {fileID: 900382453}
   musicPlayer: {fileID: 900382452}
 --- !u!1 &922054092

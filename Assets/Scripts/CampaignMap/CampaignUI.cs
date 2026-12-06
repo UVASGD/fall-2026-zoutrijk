@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -21,14 +22,50 @@ public class CampaignUI : MonoBehaviour
     [SerializeField] BattlePreviewScreen previewScreen;
     #endregion
 
+    private readonly HashSet<Button> registeredButtons = new HashSet<Button>();
+
+    void Start()
+    {
+        RegisterCampaignButtons();
+    }
+
     void OnEnable()
     {
         endTurnButton.onClick.AddListener(OnEndTurn);
+        RegisterCampaignButtons();
     }
 
     void OnDisable()
     {
-        endTurnButton.onClick.RemoveAllListeners();
+        endTurnButton.onClick.RemoveListener(OnEndTurn);
+        foreach (Button button in registeredButtons)
+        {
+            if (button != null)
+            {
+                button.onClick.RemoveListener(PlayButtonClickSfx);
+            }
+        }
+        registeredButtons.Clear();
+    }
+
+    public void RegisterCampaignButtons()
+    {
+        Button[] buttons = GetComponentsInChildren<Button>(true);
+        foreach (Button button in buttons)
+        {
+            if (button == null || registeredButtons.Contains(button))
+            {
+                continue;
+            }
+
+            button.onClick.AddListener(PlayButtonClickSfx);
+            registeredButtons.Add(button);
+        }
+    }
+
+    private void PlayButtonClickSfx()
+    {
+        AudioManager.Instance?.PlaySfx(AudioId.buttonClick);
     }
 
     /// <summary>
@@ -89,11 +126,7 @@ public class CampaignUI : MonoBehaviour
     {
         characterViewer.OpenMenu(true);
         characterViewer.ViewCharacter(army.General);
-        if (armyContentsViewer != null)
-        {
-            armyContentsViewer.OpenMenu(true);
-            armyContentsViewer.ViewArmy(army);
-        }
+        ShowArmyContents(army);
     }
 
     /// <summary>
@@ -102,10 +135,110 @@ public class CampaignUI : MonoBehaviour
     public void HideGeneralDetails()
     {
         characterViewer.OpenMenu(false);
+        HideArmyContents();
+    }
+
+    public void ShowArmyContents(FieldArmy army)
+    {
+        EnsureArmyContentsViewer();
+        if (armyContentsViewer != null && army != null)
+        {
+            armyContentsViewer.OpenMenu(true);
+            armyContentsViewer.ViewArmy(army);
+        }
+    }
+
+    public void ShowGarrisonContents(MapCity city)
+    {
+        EnsureArmyContentsViewer();
+        if (armyContentsViewer != null && city != null)
+        {
+            armyContentsViewer.OpenMenu(true);
+            armyContentsViewer.ViewGarrison(city);
+        }
+    }
+
+    public void HideArmyContents()
+    {
         if (armyContentsViewer != null)
         {
             armyContentsViewer.OpenMenu(false);
         }
+    }
+
+    private void EnsureArmyContentsViewer()
+    {
+        if (armyContentsViewer != null)
+        {
+            return;
+        }
+
+        GameObject panelObj = new GameObject("ArmyContentsViewer", typeof(RectTransform), typeof(ArmyContentsViewer));
+        panelObj.transform.SetParent(transform, false);
+
+        RectTransform panelRt = panelObj.GetComponent<RectTransform>();
+        panelRt.anchorMin = new Vector2(0.5f, 0f);
+        panelRt.anchorMax = new Vector2(0.5f, 0f);
+        panelRt.pivot = new Vector2(0.5f, 0f);
+        panelRt.anchoredPosition = new Vector2(0f, 16f);
+        panelRt.sizeDelta = new Vector2(520f, 130f);
+
+        GameObject graphicsRoot = new GameObject("Graphics", typeof(RectTransform), typeof(Image));
+        graphicsRoot.transform.SetParent(panelObj.transform, false);
+        RectTransform graphicsRt = graphicsRoot.GetComponent<RectTransform>();
+        graphicsRt.anchorMin = Vector2.zero;
+        graphicsRt.anchorMax = Vector2.one;
+        graphicsRt.offsetMin = Vector2.zero;
+        graphicsRt.offsetMax = Vector2.zero;
+        Image bg = graphicsRoot.GetComponent<Image>();
+        bg.color = new Color(0.10f, 0.10f, 0.12f, 0.88f);
+
+        GameObject headerObj = new GameObject("Header", typeof(RectTransform), typeof(TextMeshProUGUI));
+        headerObj.transform.SetParent(graphicsRoot.transform, false);
+        RectTransform headerRt = headerObj.GetComponent<RectTransform>();
+        headerRt.anchorMin = new Vector2(0f, 1f);
+        headerRt.anchorMax = new Vector2(1f, 1f);
+        headerRt.pivot = new Vector2(0.5f, 1f);
+        headerRt.anchoredPosition = new Vector2(0f, -6f);
+        headerRt.sizeDelta = new Vector2(-20f, 26f);
+        TMP_Text headerTmp = headerObj.GetComponent<TextMeshProUGUI>();
+        headerTmp.fontSize = 18f;
+        headerTmp.color = Color.white;
+        headerTmp.alignment = TextAlignmentOptions.Left;
+        headerTmp.raycastTarget = false;
+
+        GameObject emptyObj = new GameObject("EmptyText", typeof(RectTransform), typeof(TextMeshProUGUI));
+        emptyObj.transform.SetParent(graphicsRoot.transform, false);
+        RectTransform emptyRt = emptyObj.GetComponent<RectTransform>();
+        emptyRt.anchorMin = Vector2.zero;
+        emptyRt.anchorMax = Vector2.one;
+        emptyRt.offsetMin = new Vector2(12f, 10f);
+        emptyRt.offsetMax = new Vector2(-12f, -34f);
+        TMP_Text emptyTmp = emptyObj.GetComponent<TextMeshProUGUI>();
+        emptyTmp.text = "No units stationed";
+        emptyTmp.fontSize = 15f;
+        emptyTmp.color = new Color(0.75f, 0.75f, 0.75f, 1f);
+        emptyTmp.alignment = TextAlignmentOptions.Center;
+        emptyTmp.raycastTarget = false;
+
+        GameObject iconsObj = new GameObject("UnitIcons", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+        iconsObj.transform.SetParent(graphicsRoot.transform, false);
+        RectTransform iconsRt = iconsObj.GetComponent<RectTransform>();
+        iconsRt.anchorMin = Vector2.zero;
+        iconsRt.anchorMax = Vector2.one;
+        iconsRt.offsetMin = new Vector2(12f, 10f);
+        iconsRt.offsetMax = new Vector2(-12f, -34f);
+        HorizontalLayoutGroup layout = iconsObj.GetComponent<HorizontalLayoutGroup>();
+        layout.spacing = 10f;
+        layout.childAlignment = TextAnchor.MiddleLeft;
+        layout.childControlWidth = false;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+
+        armyContentsViewer = panelObj.GetComponent<ArmyContentsViewer>();
+        armyContentsViewer.ConfigureRuntimeUI(graphicsRoot, headerTmp, emptyTmp, iconsObj.transform);
+        armyContentsViewer.OpenMenu(false);
     }
 
     /// <summary>
@@ -182,13 +315,26 @@ public class CampaignUI : MonoBehaviour
     {
         if (city != null) cityPanel.RefreshPanelData(city);
         cityPanel.ShowCityPanel(show);
+        if (show)
+        {
+            RegisterCampaignButtons();
+            if (city != null)
+            {
+                ShowGarrisonContents(city);
+            }
+        }
+        else if (armyContentsViewer != null && armyContentsViewer.CurrentCity != null)
+        {
+            armyContentsViewer.OpenMenu(false);
+        }
     }
 
-    public void ShowBattleDecision(FieldArmy playerArmy, FieldArmy enemyArmy)
+    public void ShowBattleDecision(FieldArmy attacker, FieldArmy defender, Region battleRegion = null)
     {
         if (previewScreen != null)
         {
-            previewScreen.PopulatePreviewScreen(playerArmy, enemyArmy, enemyArmy.currentRegion);
+            Region region = battleRegion != null ? battleRegion : (defender != null ? defender.currentRegion : null);
+            previewScreen.PopulatePreviewScreen(attacker, defender, region);
             previewScreen.ToggleBattleUI(true);
         }
     }

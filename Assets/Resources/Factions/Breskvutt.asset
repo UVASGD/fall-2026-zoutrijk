@@ -24,4 +24,4 @@ MonoBehaviour:
   secondaryColor: {r: 1, g: 0.8266371, b: 0.6650944, a: 1}
   mapMaterial: {fileID: 2100000, guid: 71cb9747f8d4bfe469a01a37e6330b7a, type: 2}
   acceptedCultures: 0100000000000000i
-  startingMoney: 0
+  startingMoney: 500

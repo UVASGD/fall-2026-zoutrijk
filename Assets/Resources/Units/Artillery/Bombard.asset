@@ -19,7 +19,7 @@ MonoBehaviour:
   allowedPrimaryWeapons: 01000000i
   basePrimaryWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   baseSecondaryWeapon: {fileID: 0}
-  unitDescription: 
+  unitDescription: Black powder - a marvelous invention that combined saltpeter (harvested from pigeon droppings) and charcoal. This powder then explodes when sparked, allowing for metal projectiles to decimate enemy lines.
   portraitSprite: {fileID: 21300000, guid: e094059013eb5714d9ed852381051df1, type: 3}
   vitality: 10
   morale: 10

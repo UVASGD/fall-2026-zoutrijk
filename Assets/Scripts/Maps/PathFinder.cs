@@ -6,6 +6,13 @@ public class PathFinder
 {
     private const int DefaultMaxSearchNodes = 15000;
 
+    private readonly List<OverlayTile> openHeap = new List<OverlayTile>(128);
+    private readonly HashSet<OverlayTile> openSet = new HashSet<OverlayTile>();
+    private readonly HashSet<OverlayTile> closedList = new HashSet<OverlayTile>();
+    private readonly HashSet<OverlayTile> discoveredTiles = new HashSet<OverlayTile>();
+    private readonly List<OverlayTile> searchedTiles = new List<OverlayTile>(128);
+    private bool isSearching;
+
     private static readonly Vector2Int[] directions =
     {
         new Vector2Int(0, 1),
@@ -21,10 +28,15 @@ public class PathFinder
     //return a list of tiles a path must go through to reach a set target.
     public List<OverlayTile> FindPath(OverlayTile source, OverlayTile target)
     {
-        return FindPath(source, target, null);
+        return FindPath(source, target, null, DefaultMaxSearchNodes);
     }
 
     public List<OverlayTile> FindPath(OverlayTile source, OverlayTile target, HashSet<OverlayTile> ignoredTiles)
+    {
+        return FindPath(source, target, ignoredTiles, DefaultMaxSearchNodes);
+    }
+
+    public List<OverlayTile> FindPath(OverlayTile source, OverlayTile target, HashSet<OverlayTile> ignoredTiles, int maxSearchNodes)
     {
         if (source == null || target == null || MapManager.i == null || MapManager.i.map == null)
         {
@@ -42,83 +54,103 @@ public class PathFinder
             return new List<OverlayTile>();
         }
 
-        List<OverlayTile> openHeap = new List<OverlayTile>();
-        HashSet<OverlayTile> openSet = new HashSet<OverlayTile>();
-        HashSet<OverlayTile> closedList = new HashSet<OverlayTile>();
-        HashSet<OverlayTile> discoveredTiles = new HashSet<OverlayTile>();
-        List<OverlayTile> searchedTiles = new List<OverlayTile>();
+        bool usePooled = !isSearching;
+        List<OverlayTile> heap = usePooled ? openHeap : new List<OverlayTile>();
+        HashSet<OverlayTile> open = usePooled ? openSet : new HashSet<OverlayTile>();
+        HashSet<OverlayTile> closed = usePooled ? closedList : new HashSet<OverlayTile>();
+        HashSet<OverlayTile> discovered = usePooled ? discoveredTiles : new HashSet<OverlayTile>();
+        List<OverlayTile> searched = usePooled ? searchedTiles : new List<OverlayTile>();
 
-        source.G = 0;
-        source.H = GetDistance(target, source);
-        source.previous = null;
-
-        HeapPush(openHeap, source);
-        openSet.Add(source);
-        discoveredTiles.Add(source);
-        searchedTiles.Add(source);
-
-        int expandedNodes = 0;
-        while (openHeap.Count > 0 && expandedNodes < DefaultMaxSearchNodes)
+        if (usePooled)
         {
-            OverlayTile currentOverlayTile = HeapPopMin(openHeap);
-            openSet.Remove(currentOverlayTile);
-            closedList.Add(currentOverlayTile);
-            expandedNodes++;
-
-            if (currentOverlayTile == target)
-            {
-                //found target tile, finalize path
-                List<OverlayTile> finishedPath = GetFinishedList(source, target);
-                ResetSearchState(searchedTiles);
-                return finishedPath;
-            }
-
-            foreach (Vector2Int direction in directions)
-            {
-                if (!MapManager.i.map.TryGetValue(currentOverlayTile.gridLocation + direction, out OverlayTile neighbor))
-                {
-                    continue;
-                }
-
-                if (closedList.Contains(neighbor))
-                {
-                    continue;
-                }
-
-                bool isIgnoredTile = ignoredTiles != null && ignoredTiles.Contains(neighbor);
-                if (!isIgnoredTile && IsTileBlocked(neighbor, target))
-                {
-                    continue;
-                }
-
-                int movementCost = GetMovementCost(currentOverlayTile, neighbor);
-                int newG = currentOverlayTile.G + movementCost;
-
-                if (!discoveredTiles.Contains(neighbor) || newG < neighbor.G)
-                {
-                    if (discoveredTiles.Add(neighbor))
-                    {
-                        searchedTiles.Add(neighbor);
-                    }
-
-                    neighbor.G = newG;
-                    neighbor.H = GetDistance(target, neighbor);
-                    neighbor.previous = currentOverlayTile;
-
-                    if (openSet.Add(neighbor))
-                    {
-                        HeapPush(openHeap, neighbor);
-                    }
-                    else if (neighbor.heapIndex >= 0)
-                    {
-                        HeapSiftUp(openHeap, neighbor.heapIndex);
-                    }
-                }
-            }
+            isSearching = true;
         }
 
-        ResetSearchState(searchedTiles);
-        return new List<OverlayTile>();
+        try
+        {
+            int nodeBudget = maxSearchNodes > 0 ? maxSearchNodes : DefaultMaxSearchNodes;
+
+            source.G = 0;
+            source.H = GetDistance(target, source);
+            source.previous = null;
+
+            HeapPush(heap, source);
+            open.Add(source);
+            discovered.Add(source);
+            searched.Add(source);
+
+            int expandedNodes = 0;
+            while (heap.Count > 0 && expandedNodes < nodeBudget)
+            {
+                OverlayTile currentOverlayTile = HeapPopMin(heap);
+                open.Remove(currentOverlayTile);
+                closed.Add(currentOverlayTile);
+                expandedNodes++;
+
+                if (currentOverlayTile == target)
+                {
+                    return GetFinishedList(source, target);
+                }
+
+                foreach (Vector2Int direction in directions)
+                {
+                    if (!MapManager.i.map.TryGetValue(currentOverlayTile.gridLocation + direction, out OverlayTile neighbor))
+                    {
+                        continue;
+                    }
+
+                    if (closed.Contains(neighbor))
+                    {
+                        continue;
+                    }
+
+                    bool isIgnoredTile = ignoredTiles != null && ignoredTiles.Contains(neighbor);
+                    if (!isIgnoredTile && IsTileBlocked(neighbor, target))
+                    {
+                        continue;
+                    }
+
+                    int movementCost = GetMovementCost(currentOverlayTile, neighbor);
+                    int newG = currentOverlayTile.G + movementCost;
+
+                    if (!discovered.Contains(neighbor) || newG < neighbor.G)
+                    {
+                        if (discovered.Add(neighbor))
+                        {
+                            searched.Add(neighbor);
+                        }
+
+                        neighbor.G = newG;
+                        neighbor.H = GetDistance(target, neighbor);
+                        neighbor.previous = currentOverlayTile;
+
+                        if (open.Add(neighbor))
+                        {
+                            HeapPush(heap, neighbor);
+                        }
+                        else if (neighbor.heapIndex >= 0)
+                        {
+                            HeapSiftUp(heap, neighbor.heapIndex);
+                        }
+                    }
+                }
+            }
+
+            return new List<OverlayTile>();
+        }
+        finally
+        {
+            ResetSearchState(searched);
+            if (usePooled)
+            {
+                heap.Clear();
+                open.Clear();
+                closed.Clear();
+                discovered.Clear();
+                searched.Clear();
+                isSearching = false;
+            }
+        }
     }
 
     private static void HeapPush(List<OverlayTile> heap, OverlayTile tile)

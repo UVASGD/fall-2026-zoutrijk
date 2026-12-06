@@ -18,20 +18,53 @@ public partial class FieldCharacter
         }
 
         int clashRange = IsRangedUnit ? 1 : GetAttackRange();
-        if (GetTileDistanceTo(attackTarget) > clashRange)
+        if (GetTileDistanceTo(attackTarget) <= clashRange)
         {
+            if (CurrentBehavior == BehaviorState.Moving)
+            {
+                InterruptMovement();
+            }
+
+            if (attackTarget.CurrentBehavior == BehaviorState.Moving)
+            {
+                attackTarget.InterruptMovement();
+            }
             return;
         }
 
-        if (CurrentBehavior == BehaviorState.Moving)
+        // Prevent melee units from walking past adjacent enemies to reach a deeper target.
+        if (!IsRangedUnit && CurrentBehavior == BehaviorState.Moving && TilePosition != null)
         {
-            InterruptMovement();
+            FieldCharacter blockingEnemy = FindAdjacentEnemy(clashRange);
+            if (blockingEnemy != null && blockingEnemy != attackTarget)
+            {
+                SetAttackTarget(blockingEnemy);
+            }
+        }
+    }
+
+    private FieldCharacter FindAdjacentEnemy(int range)
+    {
+        if (TilePosition == null) return null;
+
+        FieldCharacter closest = null;
+        int bestDist = int.MaxValue;
+        foreach (FieldCharacter other in activeCharacters)
+        {
+            if (other == null || other == this || other.IsDead || other.PlayerControlled == PlayerControlled || other.TilePosition == null)
+            {
+                continue;
+            }
+
+            int dist = GetTileDistanceTo(other);
+            if (dist <= range && dist < bestDist)
+            {
+                bestDist = dist;
+                closest = other;
+            }
         }
 
-        if (attackTarget.CurrentBehavior == BehaviorState.Moving)
-        {
-            attackTarget.InterruptMovement();
-        }
+        return closest;
     }
 
     private int GetAttackRange()
@@ -73,26 +106,70 @@ public partial class FieldCharacter
         return true;
     }
 
+    private const int TacticalMaxSearchNodes = 2500;
+    private const int SupportMaxSearchNodes = 1500;
+    private const int MaxAttackTilePathChecks = 4;
+    private const int MaxSupportTilePathChecks = 3;
+
+    private struct CandidateTile
+    {
+        public OverlayTile tile;
+        public int primaryOrder;
+        public int secondaryOrder;
+        public int approxSteps;
+    }
+
+    private readonly PathFinder combatPathFinder = new PathFinder();
+    private static readonly List<CandidateTile> candidateScratch = new List<CandidateTile>(64);
+
     public bool TryFindNearestAttackTile(FieldCharacter target, out OverlayTile nearestTile)
     {
+        return TryFindNearestAttackTile(target, out nearestTile, out _);
+    }
+
+    private bool TryFindNearestAttackTile(FieldCharacter target, out OverlayTile nearestTile, out List<OverlayTile> bestPath)
+    {
         nearestTile = null;
+        bestPath = null;
 
         if (target == null || target.TilePosition == null || TilePosition == null || UnitWeapon == null || MapManager.i == null || MapManager.i.map == null)
         {
             return false;
         }
 
-        PathFinder pathFinder = new PathFinder();
-        OverlayTile bestTile = null;
-        int bestTargetDistance = int.MaxValue;
-        int bestPathLength = int.MaxValue;
-
         Vector2Int targetLocation = target.TilePosition.gridLocation;
+        Vector2Int selfLocation = TilePosition.gridLocation;
         int attackRange = GetAttackRange();
         int range = Mathf.Max(1, attackRange);
-        for (int x = targetLocation.x - range; x <= targetLocation.x + range; x++)
+
+        reservedAttackTilesByTarget.TryGetValue(target, out HashSet<OverlayTile> reservedTiles);
+        reservedAttackTileByAttacker.TryGetValue(this, out OverlayTile currentTile);
+
+        candidateScratch.Clear();
+        int minX = targetLocation.x - range;
+        int maxX = targetLocation.x + range;
+        int minY = targetLocation.y - range;
+        int maxY = targetLocation.y + range;
+
+        // For long-range units (e.g., Bombards with range 50), clamp the search box to a local window around the unit
+        // or along the approach vector so we don't scan 10,000+ tiles.
+        if (IsRangedUnit && range > 12)
         {
-            for (int y = targetLocation.y - range; y <= targetLocation.y + range; y++)
+            const int localSearchRadius = 10;
+            int currentDist = Mathf.Max(Mathf.Abs(selfLocation.x - targetLocation.x), Mathf.Abs(selfLocation.y - targetLocation.y));
+            Vector2Int windowCenter = currentDist <= range
+                ? selfLocation
+                : Vector2Int.RoundToInt(Vector2.MoveTowards(targetLocation, selfLocation, range - 2));
+
+            minX = Mathf.Max(minX, windowCenter.x - localSearchRadius);
+            maxX = Mathf.Min(maxX, windowCenter.x + localSearchRadius);
+            minY = Mathf.Max(minY, windowCenter.y - localSearchRadius);
+            maxY = Mathf.Min(maxY, windowCenter.y + localSearchRadius);
+        }
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
             {
                 if (!MapManager.i.TryGetOverlayTile(new Vector2Int(x, y), out OverlayTile tile)
                     || tile == null
@@ -107,9 +184,9 @@ public partial class FieldCharacter
                     continue;
                 }
 
-                if (reservedAttackTilesByTarget.TryGetValue(target, out HashSet<OverlayTile> reservedTiles)
+                if (reservedTiles != null
                     && reservedTiles.Contains(tile)
-                    && (!reservedAttackTileByAttacker.TryGetValue(this, out OverlayTile currentTile) || currentTile != tile))
+                    && currentTile != tile)
                 {
                     continue;
                 }
@@ -122,46 +199,67 @@ public partial class FieldCharacter
                     continue;
                 }
 
-                if (tileDistanceToTarget > bestTargetDistance)
-                {
-                    continue;
-                }
-
                 int approxSteps = Mathf.Max(
-                    Mathf.Abs(tile.gridLocation.x - TilePosition.gridLocation.x),
-                    Mathf.Abs(tile.gridLocation.y - TilePosition.gridLocation.y));
-                if (tileDistanceToTarget == bestTargetDistance && approxSteps >= bestPathLength)
-                {
-                    continue;
-                }
+                    Mathf.Abs(tile.gridLocation.x - selfLocation.x),
+                    Mathf.Abs(tile.gridLocation.y - selfLocation.y));
 
-                List<OverlayTile> path = pathFinder.FindPath(TilePosition, tile);
-                if (path == null || (path.Count == 0 && tile != TilePosition))
-                {
-                    continue;
-                }
+                int dx = tile.gridLocation.x - targetLocation.x;
+                int dy = tile.gridLocation.y - targetLocation.y;
+                Vector2Int selfToTarget = selfLocation - targetLocation;
+                bool sameSide = dx * selfToTarget.x + dy * selfToTarget.y >= 0;
 
-                if (tileDistanceToTarget < bestTargetDistance || (tileDistanceToTarget == bestTargetDistance && path.Count < bestPathLength))
+                candidateScratch.Add(new CandidateTile
                 {
-                    bestTile = tile;
-                    bestTargetDistance = tileDistanceToTarget;
-                    bestPathLength = path.Count;
-                }
+                    tile = tile,
+                    // Ranged units move the fewest steps needed to enter range (preferring max range);
+                    // melee units prefer tiles on their own side of the target to keep lines solid.
+                    primaryOrder = IsRangedUnit ? approxSteps : (sameSide ? tileDistanceToTarget : tileDistanceToTarget + 10),
+                    secondaryOrder = IsRangedUnit ? -tileDistanceToTarget : approxSteps,
+                    approxSteps = approxSteps
+                });
             }
         }
 
-        nearestTile = bestTile;
-        if (nearestTile != null)
+        if (candidateScratch.Count == 0)
         {
-            ReserveAttackTile(target, nearestTile);
+            return false;
         }
 
-        return nearestTile != null;
+        candidateScratch.Sort((a, b) =>
+        {
+            int cmp = a.primaryOrder.CompareTo(b.primaryOrder);
+            return cmp != 0 ? cmp : a.secondaryOrder.CompareTo(b.secondaryOrder);
+        });
+
+        int checks = Mathf.Min(MaxAttackTilePathChecks, candidateScratch.Count);
+        for (int i = 0; i < checks; i++)
+        {
+            OverlayTile candidate = candidateScratch[i].tile;
+            if (candidate == TilePosition)
+            {
+                nearestTile = candidate;
+                bestPath = new List<OverlayTile>();
+                ReserveAttackTile(target, nearestTile);
+                return true;
+            }
+
+            List<OverlayTile> path = combatPathFinder.FindPath(TilePosition, candidate, null, TacticalMaxSearchNodes);
+            if (path != null && path.Count > 0)
+            {
+                nearestTile = candidate;
+                bestPath = path;
+                ReserveAttackTile(target, nearestTile);
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private bool TryFindSupportTileBehindAlly(FieldCharacter target, out OverlayTile supportTile)
+    private bool TryFindSupportTileBehindAlly(FieldCharacter target, out OverlayTile supportTile, out List<OverlayTile> bestPath)
     {
         supportTile = null;
+        bestPath = null;
 
         if (target == null || target.TilePosition == null || TilePosition == null || MapManager.i == null || MapManager.i.map == null)
         {
@@ -169,122 +267,112 @@ public partial class FieldCharacter
         }
 
         Vector2Int targetPos = target.TilePosition.gridLocation;
-        Vector2Int selfToTarget = TilePosition.gridLocation - targetPos;
-        PathFinder pathFinder = new PathFinder();
+        Vector2Int selfPos = TilePosition.gridLocation;
+        Vector2Int selfToTarget = selfPos - targetPos;
 
         reservedAttackTilesByTarget.TryGetValue(target, out HashSet<OverlayTile> reservedTiles);
         reservedAttackTileByAttacker.TryGetValue(this, out OverlayTile currentReservedTile);
 
-        OverlayTile bestTile = null;
-        bool bestSameSide = false;
-        int bestRank = int.MaxValue;
-        int bestPathLength = int.MaxValue;
-
-        const int maxFileDepth = 6;
-        foreach (FieldCharacter ally in activeCharacters)
+        candidateScratch.Clear();
+        const int maxRingRadius = 4;
+        for (int ring = 2; ring <= maxRingRadius; ring++)
         {
-            if (ally == null
-                || ally == this
-                || ally.IsDead
-                || ally.PlayerControlled != PlayerControlled
-                || ally.TilePosition == null)
+            for (int dx = -ring; dx <= ring; dx++)
             {
-                continue;
-            }
-
-            if (ally.AttackTarget != target && ally.GetTileDistanceTo(target) > 1)
-            {
-                continue;
-            }
-
-            Vector2Int allyPos = reservedAttackTileByAttacker.TryGetValue(ally, out OverlayTile allyReservedTile) && allyReservedTile != null
-                ? allyReservedTile.gridLocation
-                : ally.TilePosition.gridLocation;
-
-            Vector2Int delta = allyPos - targetPos;
-            Vector2Int outwardDir = new Vector2Int(
-                delta.x == 0 ? 0 : (int)Mathf.Sign(delta.x),
-                delta.y == 0 ? 0 : (int)Mathf.Sign(delta.y));
-            if (outwardDir == Vector2Int.zero)
-            {
-                continue;
-            }
-
-            for (int rank = 1; rank <= maxFileDepth; rank++)
-            {
-                Vector2Int candidateLocation = allyPos + outwardDir * rank;
-                if (!MapManager.i.TryGetOverlayTile(candidateLocation, out OverlayTile tile)
-                    || tile == null
-                    || tile.isBlocked
-                    || tile == target.TilePosition)
+                for (int dy = -ring; dy <= ring; dy++)
                 {
-                    continue;
-                }
-
-                if (tile.RestingObject != null && !ReferenceEquals(tile.RestingObject, this))
-                {
-                    continue;
-                }
-
-                if (reservedTiles != null
-                    && reservedTiles.Contains(tile)
-                    && currentReservedTile != tile)
-                {
-                    continue;
-                }
-
-                bool sameSide = (candidateLocation.x - targetPos.x) * selfToTarget.x
-                    + (candidateLocation.y - targetPos.y) * selfToTarget.y >= 0;
-
-                if (bestTile != null)
-                {
-                    if (bestSameSide && !sameSide)
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != ring)
                     {
                         continue;
                     }
 
-                    if (bestSameSide == sameSide && rank > bestRank)
+                    Vector2Int candidateLocation = targetPos + new Vector2Int(dx, dy);
+                    if (!MapManager.i.TryGetOverlayTile(candidateLocation, out OverlayTile tile)
+                        || tile == null
+                        || tile.isBlocked
+                        || tile == target.TilePosition)
                     {
                         continue;
                     }
-                }
 
-                int pathLength = 0;
-                if (tile != TilePosition)
-                {
-                    List<OverlayTile> path = pathFinder.FindPath(TilePosition, tile);
-                    if (path == null || path.Count == 0)
+                    if (tile.RestingObject != null && !ReferenceEquals(tile.RestingObject, this))
                     {
                         continue;
                     }
-                    pathLength = path.Count;
-                }
 
-                bool isBetter = bestTile == null
-                    || (sameSide && !bestSameSide)
-                    || (sameSide == bestSameSide && (rank < bestRank || (rank == bestRank && pathLength < bestPathLength)));
+                    if (reservedTiles != null
+                        && reservedTiles.Contains(tile)
+                        && currentReservedTile != tile)
+                    {
+                        continue;
+                    }
 
-                if (isBetter)
-                {
-                    bestTile = tile;
-                    bestSameSide = sameSide;
-                    bestRank = rank;
-                    bestPathLength = pathLength;
+                    bool sameSide = dx * selfToTarget.x + dy * selfToTarget.y >= 0;
+                    if (!sameSide)
+                    {
+                        continue;
+                    }
+
+                    int approxSteps = Mathf.Max(
+                        Mathf.Abs(tile.gridLocation.x - selfPos.x),
+                        Mathf.Abs(tile.gridLocation.y - selfPos.y));
+
+                    candidateScratch.Add(new CandidateTile
+                    {
+                        tile = tile,
+                        primaryOrder = 0,
+                        secondaryOrder = ring,
+                        approxSteps = approxSteps
+                    });
                 }
             }
         }
 
-        supportTile = bestTile;
-        if (supportTile != null)
+        if (candidateScratch.Count == 0)
         {
-            ReserveAttackTile(target, supportTile);
+            return false;
         }
 
-        return supportTile != null;
+        candidateScratch.Sort((a, b) =>
+        {
+            int cmp = a.primaryOrder.CompareTo(b.primaryOrder);
+            if (cmp != 0) return cmp;
+            cmp = a.secondaryOrder.CompareTo(b.secondaryOrder);
+            return cmp != 0 ? cmp : a.approxSteps.CompareTo(b.approxSteps);
+        });
+
+        int checks = Mathf.Min(MaxSupportTilePathChecks, candidateScratch.Count);
+        for (int i = 0; i < checks; i++)
+        {
+            OverlayTile candidate = candidateScratch[i].tile;
+            if (candidate == TilePosition)
+            {
+                supportTile = candidate;
+                bestPath = new List<OverlayTile>();
+                ReserveAttackTile(target, supportTile);
+                return true;
+            }
+
+            List<OverlayTile> path = combatPathFinder.FindPath(TilePosition, candidate, null, SupportMaxSearchNodes);
+            if (path != null && path.Count > 0)
+            {
+                supportTile = candidate;
+                bestPath = path;
+                ReserveAttackTile(target, supportTile);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void SetAttackTarget(FieldCharacter target)
     {
+        if (IsShattered && target != null)
+        {
+            return;
+        }
+
         if (target == attackTarget && attackRoutine != null)
         {
             return;
@@ -320,8 +408,16 @@ public partial class FieldCharacter
 
         attackTarget = target;
         FaceTile(target.TilePosition);
-        CurrentBehavior = BehaviorState.Moving;
-        attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
+        if (IsTargetInWeaponRange(target))
+        {
+            CurrentBehavior = IsRangedUnit ? BehaviorState.RangeAttacking : BehaviorState.MeleeAttacking;
+            attackRoutine = StartCoroutine(AttackAfterDelay());
+        }
+        else
+        {
+            CurrentBehavior = BehaviorState.Moving;
+            attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
+        }
     }
 
     private IEnumerator MoveToNearestAttackTileAndAttack()
@@ -334,16 +430,16 @@ public partial class FieldCharacter
 
         while (attackTarget != null && attackTarget.gameObject.activeInHierarchy && attackTarget.UnitHP > 0)
         {
-            if (GetTileDistanceTo(attackTarget) <= GetAttackRange())
+            if (IsTargetInWeaponRange(attackTarget))
             {
                 CurrentBehavior = BehaviorState.MeleeAttacking;
                 attackRoutine = StartCoroutine(AttackAfterDelay());
                 yield break;
             }
 
-            if (!TryFindNearestAttackTile(attackTarget, out OverlayTile liveAttackTile))
+            if (!TryFindNearestAttackTile(attackTarget, out OverlayTile liveAttackTile, out List<OverlayTile> path))
             {
-                if (!TryFindSupportTileBehindAlly(attackTarget, out OverlayTile supportTile))
+                if (IsRangedUnit || !TryFindSupportTileBehindAlly(attackTarget, out OverlayTile supportTile, out List<OverlayTile> supportPath))
                 {
                     attackTarget = null;
                     CurrentBehavior = BehaviorState.Idle;
@@ -351,14 +447,10 @@ public partial class FieldCharacter
                     yield break;
                 }
 
-                if (supportTile != TilePosition)
+                if (supportTile != TilePosition && supportPath != null && supportPath.Count > 0)
                 {
-                    List<OverlayTile> supportPath = new PathFinder().FindPath(TilePosition, supportTile);
-                    if (supportPath != null && supportPath.Count > 0)
-                    {
-                        CurrentBehavior = BehaviorState.Moving;
-                        yield return FollowPath(SetMoveOrders(supportPath));
-                    }
+                    CurrentBehavior = BehaviorState.Moving;
+                    yield return FollowPath(SetMoveOrders(supportPath));
                 }
 
                 if (attackTarget == null || !attackTarget.gameObject.activeInHierarchy || attackTarget.UnitHP <= 0)
@@ -370,7 +462,7 @@ public partial class FieldCharacter
                 FaceTile(attackTarget.TilePosition);
                 CurrentBehavior = BehaviorState.Idle;
 
-                float waitTimer = 0.15f;
+                float waitTimer = 0.30f + UnityEngine.Random.Range(0f, 0.25f);
                 while (waitTimer > 0f && attackTarget != null && attackTarget.gameObject.activeInHierarchy && attackTarget.UnitHP > 0)
                 {
                     while (MouseController.i != null && MouseController.i.MovementPaused)
@@ -386,7 +478,6 @@ public partial class FieldCharacter
                 continue;
             }
 
-            List<OverlayTile> path = new PathFinder().FindPath(TilePosition, liveAttackTile);
             if (path != null && path.Count > 0)
             {
                 CurrentBehavior = BehaviorState.Moving;
@@ -399,7 +490,7 @@ public partial class FieldCharacter
                 yield break;
             }
 
-            if (GetTileDistanceTo(attackTarget) <= GetAttackRange())
+            if (IsTargetInWeaponRange(attackTarget))
             {
                 CurrentBehavior = BehaviorState.MeleeAttacking;
                 attackRoutine = StartCoroutine(AttackAfterDelay());
@@ -430,11 +521,32 @@ public partial class FieldCharacter
             if (!IsTargetInWeaponRange(target))
             {
                 CurrentBehavior = BehaviorState.Moving;
+                yield return null;
                 attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
                 yield break;
             }
 
             AttackType attackType = IsRangedUnit ? AttackType.Ranged : AttackType.Melee;
+            if (attackType == AttackType.Ranged && IsReloading)
+            {
+                while (IsReloading)
+                {
+                    if (attackTarget != target || target == null || target.UnitHP <= 0 || target.IsDead || !target.gameObject.activeInHierarchy)
+                    {
+                        attackRoutine = null;
+                        yield break;
+                    }
+                    yield return null;
+                }
+
+                if (!IsTargetInWeaponRange(target))
+                {
+                    CurrentBehavior = BehaviorState.Moving;
+                    attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
+                    yield break;
+                }
+            }
+
             int attackSlot = AcquireAttackSlot(target);
             float delay = attackType == AttackType.Ranged
                 ? attackSlot * 0.08f
@@ -513,7 +625,7 @@ public partial class FieldCharacter
                     yield break;
                 }
 
-                AudioManager.Instance?.PlaySfx(RangedAttackSfx);
+                AudioManager.Instance?.PlaySfxAt(RangedAttackSfx, transform.position);
                 if (spriteHandler != null && spriteHandler.HasRangedAnimation)
                 {
                     yield return StartCoroutine(spriteHandler.PlayRangedAnimation());
@@ -568,20 +680,22 @@ public partial class FieldCharacter
         float reloadAnimationDuration = spriteHandler != null && spriteHandler.HasReloadAnimation
             ? spriteHandler.ReloadAnimationDuration
             : 0f;
-        reloadTimer = Mathf.Max(0.01f, unit._base.ReloadTime, reloadAnimationDuration);
+        totalReloadDuration = Mathf.Max(0.01f, unit._base.ReloadTime, reloadAnimationDuration);
+        reloadTimer = totalReloadDuration;
+
+        if (reloadBar != null)
+        {
+            reloadBar.PromptHealthbar();
+            reloadBar.UpdateBarFill(0f);
+            reloadBar.UpdateBarPosition(transform.position);
+        }
+
         Coroutine reloadAnimationRoutine = spriteHandler != null && spriteHandler.HasReloadAnimation
             ? StartCoroutine(spriteHandler.PlayReloadAnimation())
             : null;
 
-        while (reloadTimer > 0f)
+        while (IsReloading)
         {
-            while (MouseController.i != null && MouseController.i.MovementPaused)
-            {
-                yield return null;
-            }
-
-            float timeScale = BattleManager.i != null ? BattleManager.i.TimeScaleMultiplier : 1f;
-            reloadTimer -= Time.deltaTime * Mathf.Max(1f, timeScale);
             yield return null;
         }
 

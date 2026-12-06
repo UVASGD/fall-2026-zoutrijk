@@ -7,6 +7,7 @@ public class WorldspaceHealthbar : MonoBehaviour
     [SerializeField] GameObject graphicsParent;
     [SerializeField] RectTransform fillImage;
     private RectTransform healthbarTransform;
+    private Camera cachedCamera;
     float verticalOffset = 35f; //the vertical offset of this bar off the fieldcharacter.
 
     private void Awake()
@@ -29,6 +30,7 @@ public class WorldspaceHealthbar : MonoBehaviour
     /// </summary>
     public void CancelHealthbar()
     {
+        barPrompted = false;
         graphicsParent.SetActive(false);
     }
 
@@ -38,7 +40,22 @@ public class WorldspaceHealthbar : MonoBehaviour
     /// <param name="newPct"></param>
     public void UpdateBarFill(float newPct)
     {
-        fillImage.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, baseFillWidth * newPct);
+        fillImage.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, baseFillWidth * Mathf.Clamp01(newPct));
+    }
+
+    public void SetFillColor(Color color)
+    {
+        if (fillImage == null) return;
+        UnityEngine.UI.Image img = fillImage.GetComponent<UnityEngine.UI.Image>();
+        if (img != null)
+        {
+            img.color = color;
+        }
+    }
+
+    public void SetVerticalOffset(float offset)
+    {
+        verticalOffset = offset;
     }
 
     /// <summary>
@@ -47,7 +64,17 @@ public class WorldspaceHealthbar : MonoBehaviour
     /// <param name="worldposition"></param>
     public void UpdateBarPosition(Vector2 worldposition)
     {
-        Vector3 screenPosition = Camera.main.WorldToScreenPoint(worldposition);
+        if (cachedCamera == null || !cachedCamera.isActiveAndEnabled)
+        {
+            cachedCamera = Camera.main;
+        }
+
+        if (cachedCamera == null || healthbarTransform == null)
+        {
+            return;
+        }
+
+        Vector3 screenPosition = cachedCamera.WorldToScreenPoint(worldposition);
         healthbarTransform.position = screenPosition + Vector3.up * verticalOffset;
     }
 }

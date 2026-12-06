@@ -35,6 +35,21 @@ public class BattleManager : MonoBehaviour
         {
             gameObject.AddComponent<EnemyBattleAI>();
         }
+
+        EnsureFormationBannerManager();
+    }
+
+    void Start()
+    {
+        EnsureFormationBannerManager();
+    }
+
+    private void EnsureFormationBannerManager()
+    {
+        if (BattleUI.i != null && BattleUI.i.GetComponent<FormationBannerManager>() == null)
+        {
+            BattleUI.i.gameObject.AddComponent<FormationBannerManager>();
+        }
     }
 
     public void RegisterPrisoner(FieldCharacter prisoner)
@@ -130,6 +145,11 @@ public class BattleManager : MonoBehaviour
         battleState = BattleState.BattleEnded;
         GetComponent<EnemyBattleAI>()?.StopBattleAI();
         SetBattleSpeed(0);
+        AudioManager.Instance?.StopMusic();
+        AudioManager.Instance?.StopSpeech();
+        AudioManager.Instance?.StopMeleeSfx();
+        AudioManager.Instance?.StopAmbience();
+        AudioManager.Instance?.StopBattleAmbience();
 
         BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
         BattleOutcomeData outcome = BuildBattleOutcome(playerVictory, lastDeadUnit, messenger);
@@ -292,6 +312,11 @@ public class BattleManager : MonoBehaviour
             return;
         }
 
+        if (attackType == AttackType.Ranged && attacker.IsReloading)
+        {
+            return;
+        }
+
         if (receiver is FieldCharacter targetCharacter)
         {
             if (targetCharacter.IsDead || !attacker.IsTargetInWeaponRange(targetCharacter))
@@ -302,12 +327,13 @@ public class BattleManager : MonoBehaviour
 
         if (attackType == AttackType.Melee)
         {
-            AudioManager.Instance?.PlaySfx(attacker.MeleeAttackSfx);
+            AudioManager.Instance?.PlayMeleeSfx(attacker.MeleeAttackSfx, attacker.transform.position);
         }
 
         if(attackType == AttackType.Melee)
         {
-            int attackerDamage = attacker.Unit.strength + attacker.UnitWeapon.BaseDamage;
+            int baseDamage = attacker.Unit.strength + attacker.UnitWeapon.BaseDamage;
+            int attackerDamage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * attacker.AttackDamageMultiplier));
             receiver.TakeDamage(attackerDamage, attacker.UnitWeapon.DamageType);
             if (receiver is FieldCharacter)
             {
@@ -337,7 +363,8 @@ public class BattleManager : MonoBehaviour
             {
                 if (attacker.AttackTarget.GetTileDistanceTo(opponent) <= splashRadius)
                 {
-                    opponent.TakeDamage(attacker.UnitWeapon.BaseDamage, attacker.UnitWeapon.DamageType);
+                    int rangedDamage = Mathf.Max(1, Mathf.RoundToInt(attacker.UnitWeapon.BaseDamage * attacker.AttackDamageMultiplier));
+                    opponent.TakeDamage(rangedDamage, attacker.UnitWeapon.DamageType);
                 }
             }
         }
@@ -353,7 +380,8 @@ public class BattleManager : MonoBehaviour
             attacker.AttackTarget,
             attacker.UnitWeapon.DamageType,
             attacker.PlayerControlled,
-            0.2f);
+            0.2f,
+            attacker.AttackDamageMultiplier);
     }
 
     /// <summary>

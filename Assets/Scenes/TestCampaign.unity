@@ -1609,8 +1609,8 @@ MonoBehaviour:
       plating: 0
       padding: 0
       mail: 0
-    unitHealth: 25
-    attachedUnit: {fileID: 11400000, guid: b2aac64e9b57beb4b98059fc3a69caea, type: 2}
+    unitHealth: 100
+    attachedUnit: {fileID: 11400000, guid: 9d4844cb415b6f046b2961df0c835eb7, type: 2}
   general: {fileID: 11400000, guid: 86605ce6292f8244994e7e894ee2e66a, type: 2}
   armyId: 
   startingRegion: DOL
@@ -6998,9 +6998,41 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d738bf3e6a9f1754d914e00b43cdfbe7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AudioManager
-  sfxList: []
+  sfxList:
+  - id: 3
+    clip: {fileID: 8300000, guid: d6465ec7001199245b6b0f6abf020a2d, type: 3}
+  - id: 6
+    clip: {fileID: 8300000, guid: f375e53221a4de6468afbf11b33e08bd, type: 3}
+  - id: 7
+    clip: {fileID: 8300000, guid: f95565539f0da6d44adb020f393dd71d, type: 3}
+  - id: 8
+    clip: {fileID: 8300000, guid: dad6c9a81fc7de044b4dd65019156cc8, type: 3}
+  - id: 9
+    clip: {fileID: 8300000, guid: 3d08ac04b201df147b15ca83ddf4946e, type: 3}
+  - id: 10
+    clip: {fileID: 8300000, guid: 10366dafb9994f84e858df0eeb01c6fa, type: 3}
+  - id: 13
+    clip: {fileID: 8300000, guid: 8b5784ee4a543b544b23704d652bd2a6, type: 3}
+  - id: 14
+    clip: {fileID: 8300000, guid: f5cd42e977f02f542b9f6e41cacb6306, type: 3}
+  - id: 15
+    clip: {fileID: 8300000, guid: 7949b89564e15564ea88e62e7c4bf40c, type: 3}
+  - id: 16
+    clip: {fileID: 8300000, guid: 28a639dd614d3a843bd0c307dd68ba37, type: 3}
+  - id: 17
+    clip: {fileID: 8300000, guid: f5c8b148c46b1094ba7e36fe0cc8487e, type: 3}
+  - id: 18
+    clip: {fileID: 8300000, guid: 374033b954af1b248a6a19ee4a4e1290, type: 3}
+  - id: 19
+    clip: {fileID: 8300000, guid: 0302b4b9bc5fcb748a96b890e2559731, type: 3}
+  - id: 20
+    clip: {fileID: 8300000, guid: db6533cdd1d012744bb751d490793e22, type: 3}
   sfxPlayer: {fileID: 871272127}
   musicPlayer: {fileID: 871272126}
+  minZoomVolume: 0.25
+  minDistanceVolume: 0.08
+  fallbackMinCamSize: 5
+  fallbackMaxCamSize: 25
 --- !u!1 &882185168
 GameObject:
   m_ObjectHideFlags: 0
@@ -7990,14 +8022,20 @@ MonoBehaviour:
       plating: 0
       padding: 0
       mail: 0
-    unitHealth: 5
+    unitHealth: 20
     attachedUnit: {fileID: 11400000, guid: cefd9faa47ece6640a666fb39f209acd, type: 2}
   - armor:
       plating: 0
       padding: 0
       mail: 0
-    unitHealth: 5
+    unitHealth: 100
     attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 250
+    attachedUnit: {fileID: 11400000, guid: e31dbc72fa2aecf4cbb9e1b6d8850acf, type: 2}
   general: {fileID: 11400000, guid: 43de047e8eef098448232f75b79f4517, type: 2}
   armyId: 
   startingRegion: VAL
@@ -8062,6 +8100,7 @@ MonoBehaviour:
   optionPrefab: {fileID: 2587012985213160131, guid: c9bc778101142b34cb8a49d264c5d30e, type: 3}
   constructionOptionsParent: {fileID: 1762860537}
   activeConstructionQueueParent: {fileID: 0}
+  recruitmentQueuePanel: {fileID: 0}
   recruitmentOptionPrefab: {fileID: 0}
   recruitmentOptionsParent: {fileID: 0}
   activeRecruitmentQueueParent: {fileID: 0}
@@ -9138,7 +9177,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 01d1a91606d407e4aae493c73d429e08, type: 2}
   - {fileID: 11400000, guid: a184f388c43358849ab1cfaeffc40793, type: 2}
   availableToBuildBuildings: []
-  recruitableUnits: []
+  recruitableUnits:
+  - unitBase: {fileID: 11400000, guid: e31dbc72fa2aecf4cbb9e1b6d8850acf, type: 2}
+    recruitmentCap: 25
   garrison: []
   siegeProfile:
     overrideCitySettings: 0
@@ -11600,6 +11641,7 @@ GameObject:
   - component: {fileID: 1551888695}
   - component: {fileID: 1551888697}
   - component: {fileID: 1551888698}
+  - component: {fileID: 1551888699}
   m_Layer: 0
   m_Name: CampaignManager
   m_TagString: Untagged
@@ -11675,6 +11717,8 @@ MonoBehaviour:
   - {fileID: 389537589}
   unitParent: {fileID: 1525017738}
   cityParent: {fileID: 445097056}
+  victoryCheck: {fileID: 1551888699}
+  resultsScreen: {fileID: 0}
   defaultRegionMaterial: {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
   campaignUI: {fileID: 871272123}
   cameraEffects: {fileID: 716901505}
@@ -11682,6 +11726,11 @@ MonoBehaviour:
   battleMapMessenger: {fileID: 1759856669}
   fieldArmyPrefab: {fileID: 0}
   battleEngagementDistance: 1
+  aiSettings:
+    retreatStrengthRatio: 0.7
+    minAttackStrengthRatio: 0.75
+    threatDetectionRange: 12
+    armyTargetDistanceBias: 1.5
 --- !u!114 &1551888695
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -11720,6 +11769,30 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5dacb6670c114e34d9cc53d0a1650223, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DBParent
+--- !u!114 &1551888699
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1551888691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 919bf469dab58d54ab28811044c16ffc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CampaignVictoryCondition
+  requiredVictoryRegions:
+  - DOL
+  - VAL
+  - ALA
+  - STA
+  - MEA
+  - ERI
+  - SIL
+  - POB
+  - TOL
+  - SAM
+  - LIR
 --- !u!1 &1552646429
 GameObject:
   m_ObjectHideFlags: 0
@@ -13815,6 +13888,8 @@ MonoBehaviour:
     playerAttacking: 0
     currentLocation: 
     coastalBattle: 0
+    playerFactionBanner: {fileID: 0}
+    enemyFactionBanner: {fileID: 0}
   unitDeploymentCounts: []
   returnSceneName: TestCampaign
   playerArmyId: 

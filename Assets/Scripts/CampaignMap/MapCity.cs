@@ -29,6 +29,14 @@ public class MapCity : MonoBehaviour
     private Noble governor;
     public Noble Governor => governor;
     private List<Noble> boardingNobles; //nobles currently staying in this city
+    public IReadOnlyList<Noble> BoardingNobles => boardingNobles;
+    private List<General> stationedGenerals = new List<General>();
+    public IReadOnlyList<General> StationedGenerals => stationedGenerals;
+
+    public void SetGovernor(Noble newGovernor)
+    {
+        governor = newGovernor;
+    }
 
     //queues for buildings and unit recruitment
     private List<BuildingConstruction> constructionQueue;//not done in a C# Queue due to serialization limitations
@@ -53,9 +61,14 @@ public class MapCity : MonoBehaviour
         if (buildings == null) buildings = new List<CityBuilding>();
         if (garrison == null) garrison = new List<CampaignUnit>();
         if (boardingNobles == null) boardingNobles = new List<Noble>();
+        if (stationedGenerals == null) stationedGenerals = new List<General>();
         constructionQueue = new List<BuildingConstruction>();
         recruitmentQueue = new List<UnitRecruiment>();
         availableToBuildBuildings = new List<CityBuilding>();
+        if (recruitablePopulation <= 0)
+        {
+            recruitablePopulation = Mathf.Max(5, (developmentLevel + 1) * 5);
+        }
 
         //occupation banner
         occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
@@ -94,6 +107,22 @@ public class MapCity : MonoBehaviour
             foreach (var building in buildings)
             {
                 building.EndTurnImpact(this);
+            }
+        }
+
+        if (governor != null && governor.AssociatedGeneral != null)
+        {
+            DynamicTraitEvaluator.EvaluateGovernorTurn(governor.AssociatedGeneral);
+        }
+
+        if (boardingNobles != null)
+        {
+            foreach (Noble noble in boardingNobles)
+            {
+                if (noble != null && noble.AssociatedGeneral != null)
+                {
+                    DynamicTraitEvaluator.EvaluateCityIdleTurn(noble.AssociatedGeneral);
+                }
             }
         }
 
@@ -154,7 +183,9 @@ public class MapCity : MonoBehaviour
 
     private void AddToRecruitmentQueue(UnitBase unitBase, int quantity)
     {
-        recruitmentQueue.Add(new UnitRecruiment(new Unit(unitBase), quantity));
+        UnitRecruiment entry = new UnitRecruiment(new Unit(unitBase), quantity);
+        recruitmentQueue.Add(entry);
+        Debug.Log($"[RecruitmentQueue] {cityName}: Queued {quantity}x {unitBase.UnitName} ({entry.turnsRemaining} turns)");
     }
 
     /// <summary>
@@ -172,28 +203,76 @@ public class MapCity : MonoBehaviour
         int recruitedThisTurn = recruitmentCountByUnitThisTurn.TryGetValue(unitBase, out int count) ? count : 0;
         if (recruitmentCap > 0 && recruitedThisTurn + quantity > recruitmentCap)
         {
+            Debug.LogWarning($"[RecruitmentQueue] {cityName}: Cannot queue {quantity}x {unitBase.UnitName} (remaining cap: {Mathf.Max(0, recruitmentCap - recruitedThisTurn)}).");
             return false;
         }
 
         int totalCost = unitBase.RecruitmentCost * quantity;
-        MapFaction playerFaction = CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null;
-        if (playerFaction != null && playerFaction.CurrentCurrency < totalCost)
+        MapFaction payingFaction = owner != null ? owner : (CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null);
+        if (payingFaction != null && payingFaction.CurrentCurrency < totalCost)
         {
+            Debug.LogWarning($"[RecruitmentQueue] {cityName}: Not enough funds to queue {quantity}x {unitBase.UnitName} (need {totalCost}, have {payingFaction.CurrentCurrency}).");
             return false;
         }
 
         if (recruitablePopulation < quantity)
         {
+            Debug.LogWarning($"[RecruitmentQueue] {cityName}: Not enough recruitable population to queue {quantity}x {unitBase.UnitName} (need {quantity}, have {recruitablePopulation}).");
             return false;
         }
 
-        playerFaction?.IncrementMoney(-totalCost);
+        payingFaction?.IncrementMoney(-totalCost);
         recruitablePopulation -= quantity;
         AddToRecruitmentQueue(unitBase, quantity);
         if (recruitmentCap > 0)
         {
             recruitmentCountByUnitThisTurn[unitBase] = recruitedThisTurn + quantity;
         }
+        return true;
+    }
+
+    /// <summary>
+    /// Cancels a queued recruitment batch at the given index, refunding gold, population, and any cap used this turn.
+    /// </summary>
+    public bool CancelRecruitmentAt(int index)
+    {
+        if (recruitmentQueue == null || index < 0 || index >= recruitmentQueue.Count)
+        {
+            return false;
+        }
+
+        UnitRecruiment item = recruitmentQueue[index];
+        recruitmentQueue.RemoveAt(index);
+
+        if (item == null || item.unitToRecruit == null || item.unitToRecruit._base == null)
+        {
+            return true;
+        }
+
+        UnitBase unitBase = item.unitToRecruit._base;
+        int batch = Mathf.Max(0, item.batchSize);
+
+        MapFaction refundFaction = owner != null ? owner : (CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null);
+        if (refundFaction != null && batch > 0)
+        {
+            refundFaction.IncrementMoney(unitBase.RecruitmentCost * batch);
+        }
+
+        recruitablePopulation += batch;
+
+        if (recruitmentCountByUnitThisTurn != null && recruitmentCountByUnitThisTurn.TryGetValue(unitBase, out int usedThisTurn) && usedThisTurn > 0)
+        {
+            int updated = Mathf.Max(0, usedThisTurn - batch);
+            if (updated == 0)
+            {
+                recruitmentCountByUnitThisTurn.Remove(unitBase);
+            }
+            else
+            {
+                recruitmentCountByUnitThisTurn[unitBase] = updated;
+            }
+        }
+
         return true;
     }
 
@@ -236,13 +315,13 @@ public class MapCity : MonoBehaviour
         if (building == null) return false;
         constructionQueue ??= new List<BuildingConstruction>();
 
-        MapFaction playerFaction = CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null;
-        if (playerFaction != null && playerFaction.CurrentCurrency < building.ConstructionCost)
+        MapFaction payingFaction = owner != null ? owner : (CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null);
+        if (payingFaction != null && payingFaction.CurrentCurrency < building.ConstructionCost)
         {
             return false;
         }
 
-        playerFaction?.IncrementMoney(-building.ConstructionCost);
+        payingFaction?.IncrementMoney(-building.ConstructionCost);
         AddToBuildingQueue(building);
         return true;
     }
@@ -253,6 +332,14 @@ public class MapCity : MonoBehaviour
     public void SetRecruitablePopulation(int amount)
     {
         recruitablePopulation = Mathf.Max(0, amount);
+    }
+
+    /// <summary>
+    /// Adjusts the recruitable population by the given delta, clamped at zero.
+    /// </summary>
+    public void IncrementRecruitablePopulation(int change)
+    {
+        recruitablePopulation = Mathf.Max(0, recruitablePopulation + change);
     }
 
     /// <summary>
@@ -281,13 +368,52 @@ public class MapCity : MonoBehaviour
             }
         }
 
-        if (army.General != null && army.General.noble != null && !boardingNobles.Contains(army.General.noble))
-        {
-            boardingNobles.Add(army.General.noble);
-        }
+        BoardGeneral(army.General);
 
         army.units.Clear();
         return true;
+    }
+
+    /// <summary>
+    /// Boards a general in this city so they are preserved when an army garrisons or disbands into it.
+    /// </summary>
+    public void BoardGeneral(General general)
+    {
+        if (general == null)
+        {
+            return;
+        }
+
+        stationedGenerals ??= new List<General>();
+        if (!stationedGenerals.Contains(general))
+        {
+            stationedGenerals.Add(general);
+        }
+
+        boardingNobles ??= new List<Noble>();
+        if (general.noble != null && !boardingNobles.Contains(general.noble))
+        {
+            boardingNobles.Add(general.noble);
+        }
+    }
+
+    /// <summary>
+    /// Removes and returns a stationed general for a newly deployed field army, falling back to the governor.
+    /// </summary>
+    public General TakeGeneralForDeployment()
+    {
+        if (stationedGenerals != null && stationedGenerals.Count > 0)
+        {
+            General deployed = stationedGenerals[0];
+            stationedGenerals.RemoveAt(0);
+            if (deployed != null && deployed.noble != null && boardingNobles != null)
+            {
+                boardingNobles.Remove(deployed.noble);
+            }
+            return deployed;
+        }
+
+        return governor != null ? governor.AssociatedGeneral : null;
     }
 
     /// <summary>

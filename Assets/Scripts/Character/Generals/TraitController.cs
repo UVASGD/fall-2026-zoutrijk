@@ -49,7 +49,7 @@ public class TraitController
                     if (mod.Stat == stat)
                     {
                         total += mod.Value;
-                        if(GlobalEditorSettings.i.RichDebugLogs) Debug.Log($"{stat} modified by {mod.Value} due to trait {trait.CurrentLevel.levelName}");
+                        if (GlobalEditorSettings.i != null && GlobalEditorSettings.i.RichDebugLogs) Debug.Log($"{stat} modified by {mod.Value} due to trait {trait.CurrentLevel.levelName}");
                     }
                 }
             }

@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af47a0843ed8af345a6c8366f1ea89da, type: 3}
+  m_Name: SalletGlaivemenBreskvutt
+  m_EditorClassIdentifier: Assembly-CSharp::UnitBase
+  unitName: Sallet Glaivemen
+  unitType: 0
+  combatSprites: {fileID: 11400000, guid: 84010262be9fde048b2485d7f2278c8f, type: 2}
+  rangedProjectile: {fileID: 0}
+  allowedPrimaryWeapons: 02000000i
+  basePrimaryWeapon: {fileID: 11400000, guid: 7e635f5bf4f8e4c43b1fbfb8aeca0226, type: 2}
+  baseSecondaryWeapon: {fileID: 0}
+  unitDescription: The sallet helm balances airflow with neck protection for a more comfortable helmet than many others. Combined with a glaive for preventing a cavalry strike, and you have a solid backbone of any fielded army.
+  portraitSprite: {fileID: 21300000, guid: 6bcd0f4ad0e6a984faef5b6d235d198a, type: 3}
+  vitality: 10
+  morale: 10
+  agility: 10
+  strength: 10
+  attackDelay: 2
+  reloadTime: 0.5
+  maximumRangedRange: 5
+  unitMaintenance: 0
+  recruitmentCost: 50
+  recruitmentTime: 1
+  startingArmor:
+    plating: 5
+    padding: 1
+    mail: 1

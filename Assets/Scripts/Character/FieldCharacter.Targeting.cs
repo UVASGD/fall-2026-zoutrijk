@@ -110,6 +110,13 @@ public partial class FieldCharacter
             }
 
             int enemyDistance = GetTileDistanceTo(potentialEnemy);
+            int maxPossiblePathReach = movementOrders.Count + playerPathThreatRange;
+            if (enemyDistance > maxPossiblePathReach)
+            {
+                continue;
+            }
+
+            Vector2Int enemyLoc = potentialEnemy.TilePosition.gridLocation;
             for (int i = 0; i < movementOrders.Count; i++)
             {
                 OverlayTile pathTile = movementOrders[i];
@@ -119,8 +126,8 @@ public partial class FieldCharacter
                 }
 
                 int pathDistance = Mathf.Max(
-                    Mathf.Abs(pathTile.gridLocation.x - potentialEnemy.TilePosition.gridLocation.x),
-                    Mathf.Abs(pathTile.gridLocation.y - potentialEnemy.TilePosition.gridLocation.y));
+                    Mathf.Abs(pathTile.gridLocation.x - enemyLoc.x),
+                    Mathf.Abs(pathTile.gridLocation.y - enemyLoc.y));
                 if (pathDistance > playerPathThreatRange)
                 {
                     continue;

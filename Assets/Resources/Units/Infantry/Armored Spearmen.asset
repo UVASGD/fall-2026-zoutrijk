@@ -29,8 +29,8 @@ MonoBehaviour:
   reloadTime: 0.1
   maximumRangedRange: 0
   unitMaintenance: 0
-  recruitmentCost: 0
-  recruitmentTime: 0
+  recruitmentCost: 50
+  recruitmentTime: 1
   startingArmor:
     plating: 0
     padding: 0

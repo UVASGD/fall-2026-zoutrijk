@@ -147,5 +147,6 @@ public class BattleUI : MonoBehaviour
         }
 
         battleResultsPanel.SetActive(true);
+        AudioManager.Instance?.PlaySfx(outcome.playerVictory ? AudioId.battleWon : AudioId.battleLost);
     }
 }

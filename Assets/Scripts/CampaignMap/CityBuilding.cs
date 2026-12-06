@@ -38,6 +38,7 @@ public class CityBuilding : ScriptableObject
     public int ConstructionCost {get {return constructionCost;}}
     public int ConstructionTime {get {return constructionTime;}}
     public StructureData BuildingData {get {return buildingData;}}
+    public IReadOnlyList<GenericTurnEndEffect> Effects => TurnEndEffects;
 
     public void AddOnTurnEndCause(GenericTurnEndEffect effect)
     {

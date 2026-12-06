@@ -15,6 +15,8 @@ public class BattleContext
     public bool playerAttacking;
     public string currentLocation;
     public bool coastalBattle; //true if there is at least one water pixel on the map
+    public UnityEngine.Sprite playerFactionBanner;
+    public UnityEngine.Sprite enemyFactionBanner;
     public BattleContext(General player, General enemy, int playerSize, int enemySize, bool playerAttacking)
     {
         playerGeneral = player;

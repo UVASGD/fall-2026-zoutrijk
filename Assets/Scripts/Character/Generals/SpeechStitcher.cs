@@ -10,20 +10,37 @@ using UnityEngine;
 public class SpeechStitcher : MonoBehaviour
 {
 
+    void OnDisable()
+    {
+        AudioManager.Instance?.StopSpeech();
+    }
+
     /// <summary>
     /// Uses the general's battlefield announcer to read the speech sequentially, with a small delay between each line.
     /// </summary>
     /// <param name="lines"></param>
     public IEnumerator ReadSpeech(List<string> lines)
     {
-        foreach(string line in lines)
+        if (lines == null || lines.Count == 0)
         {
-            BattlefieldAnnouncer.generalSpeechBubble.BattlefieldAnnouncement(line);
-
-            yield return new WaitForSeconds(4f);
+            yield break;
         }
 
-        yield return null;
+        AudioManager.Instance?.PlaySpeech();
+
+        try
+        {
+            foreach (string line in lines)
+            {
+                BattlefieldAnnouncer.generalSpeechBubble.BattlefieldAnnouncement(line);
+
+                yield return new WaitForSeconds(4f);
+            }
+        }
+        finally
+        {
+            AudioManager.Instance?.StopSpeech();
+        }
     }
 
     /// <summary>

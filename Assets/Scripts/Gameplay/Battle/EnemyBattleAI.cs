@@ -92,9 +92,10 @@ public class EnemyBattleAI : MonoBehaviour
             yield break;
         }
 
-        lineAnchor = ComputeCentroid(enemies);
         Vector2 playerCenter = ComputeCentroid(players);
-        Vector2 initialAdvanceDir = GetAdvanceDirection(lineAnchor, playerCenter);
+        Vector2 enemyCenter = ComputeCentroid(enemies);
+        Vector2 initialAdvanceDir = GetAdvanceDirection(enemyCenter, playerCenter);
+        lineAnchor = ComputeFrontAnchor(enemies, enemyCenter, initialAdvanceDir);
 
         CurrentState = AIState.FormingLine;
         IssueLineFormationOrders(enemies, lineAnchor, initialAdvanceDir);
@@ -140,10 +141,13 @@ public class EnemyBattleAI : MonoBehaviour
             }
 
             Vector2 nextAnchor = Vector2.MoveTowards(lineAnchor, playerCenter, advanceStepTiles);
+            Vector2 frontAnchor = formationUnits.Count > 0
+                ? ComputeFrontAnchor(formationUnits, formationCenter, advanceDir)
+                : formationCenter;
             float maxAnchorLead = advanceStepTiles * 1.5f;
-            if (Vector2.Distance(nextAnchor, formationCenter) > maxAnchorLead)
+            if (Vector2.Distance(nextAnchor, frontAnchor) > maxAnchorLead)
             {
-                nextAnchor = Vector2.MoveTowards(formationCenter, playerCenter, maxAnchorLead);
+                nextAnchor = Vector2.MoveTowards(frontAnchor, playerCenter, maxAnchorLead);
             }
             lineAnchor = nextAnchor;
             IssueLineFormationOrders(enemies, lineAnchor, advanceDir);
@@ -217,8 +221,29 @@ public class EnemyBattleAI : MonoBehaviour
         int frontlineWidth = Mathf.Clamp(frontline.Count, 1, Mathf.Max(1, maxFrontlineWidth));
         int frontlineRanks = frontline.Count > 0 ? Mathf.CeilToInt((float)frontline.Count / frontlineWidth) : 0;
         int rangedOffset = frontlineRanks > 0 ? (frontlineRanks - 1) * 2 + rangedBacklineOffset : 0;
+
+        List<FieldCharacter> advancingRanged = new List<FieldCharacter>();
+        List<FieldCharacter> players = GetLivingUnits(playerControlled: true);
+        foreach (FieldCharacter rangedUnit in ranged)
+        {
+            if (rangedUnit == null || rangedUnit.IsDead) continue;
+
+            // Long-range artillery (e.g. Bombards) and ranged units already in firing range hold position.
+            if (rangedUnit.MaximumRangedRange >= 20 && CurrentState != AIState.FormingLine)
+            {
+                continue;
+            }
+
+            if (HasAnyTargetInRangedRange(rangedUnit, players))
+            {
+                continue;
+            }
+
+            advancingRanged.Add(rangedUnit);
+        }
+
         AssignRankLinePositions(
-            ranged,
+            advancingRanged,
             anchor,
             advanceDir,
             sideDir,
@@ -226,6 +251,20 @@ public class EnemyBattleAI : MonoBehaviour
             deliberateSpeed,
             reservedTiles,
             movingUnitTiles);
+    }
+
+    private static bool HasAnyTargetInRangedRange(FieldCharacter rangedUnit, List<FieldCharacter> players)
+    {
+        if (rangedUnit == null || rangedUnit.TilePosition == null || players == null) return false;
+        int range = Mathf.Max(1, rangedUnit.MaximumRangedRange);
+        foreach (FieldCharacter player in players)
+        {
+            if (player != null && !player.IsDead && player.TilePosition != null && rangedUnit.GetTileDistanceTo(player) <= range)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void AssignRankLinePositions(
@@ -253,7 +292,8 @@ public class EnemyBattleAI : MonoBehaviour
             return;
         }
 
-        int width = Mathf.Clamp(depthOrdered.Count, 1, Mathf.Max(1, maxFrontlineWidth));
+        int effectiveMaxWidth = Mathf.Max(maxFrontlineWidth, Mathf.CeilToInt(Mathf.Sqrt(depthOrdered.Count) * 1.5f));
+        int width = Mathf.Clamp(depthOrdered.Count, 1, effectiveMaxWidth);
         int step = Mathf.Max(1, frontlineTileSpacing + 1);
         int totalRanks = Mathf.CeilToInt((float)depthOrdered.Count / width);
 
@@ -491,6 +531,7 @@ public class EnemyBattleAI : MonoBehaviour
         {
             if (character == null
                 || character.IsDead
+                || character.IsShattered
                 || !character.gameObject.activeInHierarchy
                 || character.TilePosition == null
                 || character.PlayerControlled != playerControlled)
@@ -501,6 +542,37 @@ public class EnemyBattleAI : MonoBehaviour
             result.Add(character);
         }
         return result;
+    }
+
+    private static Vector2 ComputeFrontAnchor(List<FieldCharacter> units, Vector2 center, Vector2 advanceDir)
+    {
+        if (units == null || units.Count == 0 || advanceDir.sqrMagnitude < 0.0001f)
+        {
+            return center;
+        }
+
+        float centerProj = Vector2.Dot(center, advanceDir);
+        float maxProj = float.MinValue;
+        foreach (FieldCharacter unit in units)
+        {
+            if (unit == null || unit.IsDead || unit.TilePosition == null)
+            {
+                continue;
+            }
+
+            float proj = Vector2.Dot(unit.TilePosition.gridLocation, advanceDir);
+            if (proj > maxProj)
+            {
+                maxProj = proj;
+            }
+        }
+
+        if (maxProj == float.MinValue)
+        {
+            return center;
+        }
+
+        return center + advanceDir * Mathf.Max(0f, maxProj - centerProj);
     }
 
     private static Vector2 ComputeCentroid(List<FieldCharacter> units)

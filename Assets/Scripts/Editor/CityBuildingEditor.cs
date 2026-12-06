@@ -12,7 +12,8 @@ public class CityBuildingEditor : ScriptableObjectButtonEditor<CityBuilding>
         "Unlock New Construction",
         "Compound Investment",
         "Unlock Recruitment",
-        "Unit Veterancy"
+        "Unit Veterancy",
+        "Recruitable Population"
     };
 
     protected override Action<CityBuilding>[] ButtonActions => new Action<CityBuilding>[]
@@ -22,7 +23,8 @@ public class CityBuildingEditor : ScriptableObjectButtonEditor<CityBuilding>
         (b) => b.AddOnTurnEndCause(new UnlockBuildingConstructionEffect()),
         (b) => b.AddOnTurnEndCause(new CompoundInterestEffect()),
         (b) => b.AddOnTurnEndCause(new EnableUnitRecruitmentEffect()),
-        (b) => b.AddOnTurnEndCause(new UnitVeterancy())
+        (b) => b.AddOnTurnEndCause(new UnitVeterancy()),
+        (b) => b.AddOnTurnEndCause(new RecruitablePopulationEffect())
 
     };
 }

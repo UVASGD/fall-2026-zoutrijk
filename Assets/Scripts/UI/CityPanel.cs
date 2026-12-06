@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// User Interface for viewing a city's details and buildings
@@ -9,6 +10,7 @@ public class CityPanel : MonoBehaviour
 {
     [SerializeField] TMP_Text cityName;
     [SerializeField] TMP_Text cityRecruitablePopulation;
+    [SerializeField] TMP_Text governorText;
     [Header("Building & Construction")]
     [SerializeField] Transform buildingIconParent;
     [SerializeField] GameObject buildingIconPrefab;
@@ -18,6 +20,7 @@ public class CityPanel : MonoBehaviour
     [SerializeField] Transform activeConstructionQueueParent;
 
     [Header("Recruitment & Garrison")]
+    [SerializeField] GameObject recruitmentQueuePanel;
     [SerializeField] GameObject recruitmentOptionPrefab;
     [SerializeField] GameObject recruitmentOptionsParent;
     [SerializeField] Transform activeRecruitmentQueueParent;
@@ -31,18 +34,26 @@ public class CityPanel : MonoBehaviour
     void OnEnable()
     {
         BuildingQueuePrefab.onBuidlingSelected += NotifyConstructionSelection;
-        RecruitmentQueuePrefab.onUnitSelected += NotifyRecruitmentSelection;
+        RecruitmentQueuePrefab.onUnitQuantitySelected += NotifyRecruitmentQuantitySelection;
     }
 
     void OnDisable()
     {
         BuildingQueuePrefab.onBuidlingSelected -= NotifyConstructionSelection;
-        RecruitmentQueuePrefab.onUnitSelected -= NotifyRecruitmentSelection;
+        RecruitmentQueuePrefab.onUnitQuantitySelected -= NotifyRecruitmentQuantitySelection;
     }
 
     public void ShowCityPanel(bool show)
     {
-        graphicsParent.SetActive(show);
+        EnsureRecruitmentUI();
+        if (graphicsParent != null)
+        {
+            graphicsParent.SetActive(show);
+        }
+        if (recruitmentQueuePanel != null)
+        {
+            recruitmentQueuePanel.SetActive(show);
+        }
     }
 
     private void NotifyConstructionSelection(BuildingConstruction construction)
@@ -54,11 +65,21 @@ public class CityPanel : MonoBehaviour
         }
     }
 
-    private void NotifyRecruitmentSelection(UnitRecruitmentCapability capability)
+    private void NotifyRecruitmentQuantitySelection(UnitRecruitmentCapability capability, int requestedQuantity)
     {
         if (currentCity == null || capability.UnitBase == null) return;
-        int batchSize = Mathf.Max(1, capability.RecruitmentCap);
-        if (currentCity.RequestAdditionToRecruitmentQueue(capability.UnitBase, batchSize))
+        int remainingCap = currentCity.GetRemainingRecruitmentCap(capability.UnitBase);
+        int quantity = Mathf.Clamp(requestedQuantity, 1, Mathf.Max(1, remainingCap));
+        if (currentCity.RequestAdditionToRecruitmentQueue(capability.UnitBase, quantity))
+        {
+            RefreshPanelData(currentCity);
+        }
+    }
+
+    private void OnCancelRecruitmentClicked(int queueIndex)
+    {
+        if (currentCity == null) return;
+        if (currentCity.CancelRecruitmentAt(queueIndex))
         {
             RefreshPanelData(currentCity);
         }
@@ -71,6 +92,7 @@ public class CityPanel : MonoBehaviour
         currentCity = mCity;
         cityName.text = mCity.cityName;
         cityRecruitablePopulation.text = $"Recruitable Population: {mCity.recruitablePopulation}";
+        RefreshGovernorDisplay(mCity);
 
         ZUtilities.DestroyAllChildren(buildingIconParent.gameObject);
         
@@ -82,10 +104,188 @@ public class CityPanel : MonoBehaviour
             icon.textHoverTrigger.UpdateTooltipText(building.GetPanelDisplayText());
         }
 
+        EnsureRecruitmentUI();
+        EnsureGovernorText();
         RefreshConstructionOptions(mCity);
         RefreshRecruitmentOptions(mCity);
         RefreshActiveQueues(mCity);
         RefreshGarrisonViewer(mCity);
+    }
+
+    private void RefreshGovernorDisplay(MapCity mCity)
+    {
+        EnsureGovernorText();
+        if (governorText == null || mCity == null)
+        {
+            return;
+        }
+
+        if (mCity.Governor == null)
+        {
+            governorText.text = "Governor: None";
+            return;
+        }
+
+        General govGeneral = mCity.Governor.AssociatedGeneral;
+        string govName = govGeneral != null && !string.IsNullOrWhiteSpace(govGeneral.FullName)
+            ? govGeneral.FullName.Trim()
+            : (!string.IsNullOrWhiteSpace(mCity.Governor.NobleName) ? mCity.Governor.NobleName : mCity.Governor.name);
+
+        if (govGeneral != null)
+        {
+            int admin = govGeneral.GetStatType(StatType.Administration);
+            governorText.text = $"Governor: {govName} (Admin: {admin})";
+        }
+        else
+        {
+            governorText.text = $"Governor: {govName}";
+        }
+    }
+
+    private void EnsureGovernorText()
+    {
+        if (governorText != null || graphicsParent == null)
+        {
+            return;
+        }
+
+        Transform existing = graphicsParent.transform.Find("GovernorText");
+        if (existing != null)
+        {
+            governorText = existing.GetComponent<TMP_Text>();
+            if (governorText != null)
+            {
+                return;
+            }
+        }
+
+        GameObject govObj = new GameObject("GovernorText", typeof(RectTransform), typeof(TextMeshProUGUI));
+        govObj.transform.SetParent(graphicsParent.transform, false);
+        RectTransform rt = govObj.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -56f);
+        rt.sizeDelta = new Vector2(-40f, 24f);
+
+        TextMeshProUGUI tmp = govObj.GetComponent<TextMeshProUGUI>();
+        tmp.fontSize = 16f;
+        tmp.alignment = TextAlignmentOptions.Left;
+        tmp.color = Color.white;
+        tmp.raycastTarget = false;
+        governorText = tmp;
+    }
+
+    private void EnsureRecruitmentUI()
+    {
+        if (recruitmentQueuePanel == null)
+        {
+            Transform recPanelTransform = transform.Find("RecruitmentQueue");
+            if (recPanelTransform != null)
+            {
+                recruitmentQueuePanel = recPanelTransform.gameObject;
+            }
+        }
+
+        if (recruitmentQueuePanel != null)
+        {
+            if (recruitmentOptionsParent == null)
+            {
+                Transform availableTransform = recruitmentQueuePanel.transform.Find("AvailableQueue");
+                UnityEngine.UI.ScrollRect availableScroll = availableTransform != null ? availableTransform.GetComponent<UnityEngine.UI.ScrollRect>() : null;
+                if (availableScroll != null && availableScroll.content != null)
+                {
+                    ConfigureScrollContent(availableScroll.content);
+                    recruitmentOptionsParent = availableScroll.content.gameObject;
+                }
+            }
+
+            if (activeRecruitmentQueueParent == null)
+            {
+                Transform currentTransform = recruitmentQueuePanel.transform.Find("CurrentQueue");
+                ScrollRect currentScroll = currentTransform != null ? currentTransform.GetComponent<ScrollRect>() : null;
+                if (currentScroll != null && currentScroll.content != null)
+                {
+                    ConfigureScrollContent(currentScroll.content);
+                    activeRecruitmentQueueParent = currentScroll.content;
+                }
+            }
+        }
+
+        if (graphicsParent == null)
+        {
+            return;
+        }
+
+        if (recruitmentOptionsParent == null)
+        {
+            recruitmentOptionsParent = CreateQueueRow(
+                "RecruitmentOptionsRow",
+                "Recruitable Units",
+                new Vector2(0f, -110f));
+        }
+
+        if (activeRecruitmentQueueParent == null)
+        {
+            GameObject queueRow = CreateQueueRow(
+                "ActiveRecruitmentQueueRow",
+                "Recruitment Queue",
+                new Vector2(0f, -240f));
+            activeRecruitmentQueueParent = queueRow != null ? queueRow.transform : null;
+        }
+    }
+
+    private GameObject CreateQueueRow(string rowName, string headerLabel, Vector2 anchoredPosition)
+    {
+        GameObject container = new GameObject(rowName, typeof(RectTransform));
+        container.transform.SetParent(graphicsParent.transform, false);
+
+        RectTransform containerRt = container.GetComponent<RectTransform>();
+        containerRt.anchorMin = new Vector2(0f, 0.5f);
+        containerRt.anchorMax = new Vector2(1f, 0.5f);
+        containerRt.pivot = new Vector2(0.5f, 1f);
+        containerRt.anchoredPosition = anchoredPosition;
+        containerRt.sizeDelta = new Vector2(-40f, 120f);
+
+        GameObject labelObj = new GameObject("Header", typeof(RectTransform), typeof(TextMeshProUGUI));
+        labelObj.transform.SetParent(container.transform, false);
+        RectTransform labelRt = labelObj.GetComponent<RectTransform>();
+        labelRt.anchorMin = new Vector2(0f, 1f);
+        labelRt.anchorMax = new Vector2(1f, 1f);
+        labelRt.pivot = new Vector2(0.5f, 1f);
+        labelRt.anchoredPosition = Vector2.zero;
+        labelRt.sizeDelta = new Vector2(0f, 24f);
+
+        TextMeshProUGUI labelTmp = labelObj.GetComponent<TextMeshProUGUI>();
+        labelTmp.text = headerLabel;
+        labelTmp.fontSize = 18f;
+        labelTmp.alignment = TextAlignmentOptions.Left;
+        labelTmp.color = Color.white;
+        labelTmp.raycastTarget = false;
+
+        GameObject itemsRow = new GameObject("Items", typeof(RectTransform), typeof(UnityEngine.UI.HorizontalLayoutGroup), typeof(UnityEngine.UI.ContentSizeFitter));
+        itemsRow.transform.SetParent(container.transform, false);
+        RectTransform itemsRt = itemsRow.GetComponent<RectTransform>();
+        itemsRt.anchorMin = new Vector2(0f, 0f);
+        itemsRt.anchorMax = new Vector2(1f, 1f);
+        itemsRt.pivot = new Vector2(0f, 0f);
+        itemsRt.offsetMin = new Vector2(0f, 0f);
+        itemsRt.offsetMax = new Vector2(0f, -26f);
+
+        var layout = itemsRow.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        layout.spacing = 15f;
+        layout.padding = new RectOffset(5, 5, 0, 0);
+        layout.childAlignment = TextAnchor.MiddleLeft;
+        layout.childControlWidth = false;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+
+        var fitter = itemsRow.GetComponent<UnityEngine.UI.ContentSizeFitter>();
+        fitter.horizontalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.Unconstrained;
+
+        return itemsRow;
     }
 
     private void RefreshConstructionOptions(MapCity mCity)
@@ -110,8 +310,7 @@ public class CityPanel : MonoBehaviour
         if (recruitmentOptionsParent == null) return;
         ZUtilities.DestroyAllChildren(recruitmentOptionsParent);
 
-        GameObject prefabToUse = recruitmentOptionPrefab != null ? recruitmentOptionPrefab : optionPrefab;
-        if (prefabToUse == null || mCity.recruitableUnits == null) return;
+        if (mCity.recruitableUnits == null) return;
 
         foreach (UnitRecruitmentCapability capability in mCity.recruitableUnits)
         {
@@ -119,13 +318,110 @@ public class CityPanel : MonoBehaviour
             int remainingCap = mCity.GetRemainingRecruitmentCap(capability.UnitBase);
             if (remainingCap <= 0) continue;
 
-            GameObject itemObj = Instantiate(prefabToUse, recruitmentOptionsParent.transform);
-            RecruitmentQueuePrefab recPref = itemObj.GetComponent<RecruitmentQueuePrefab>();
-            if (recPref == null)
+            RecruitmentQueuePrefab recPref;
+            if (recruitmentOptionPrefab != null)
             {
-                recPref = itemObj.AddComponent<RecruitmentQueuePrefab>();
+                GameObject itemObj = Instantiate(recruitmentOptionPrefab, recruitmentOptionsParent.transform);
+                BuildingQueuePrefab staleBuildingComp = itemObj.GetComponent<BuildingQueuePrefab>();
+                if (staleBuildingComp != null)
+                {
+                    Destroy(staleBuildingComp);
+                }
+
+                recPref = itemObj.GetComponent<RecruitmentQueuePrefab>();
+                if (recPref == null)
+                {
+                    recPref = itemObj.AddComponent<RecruitmentQueuePrefab>();
+                }
             }
+            else
+            {
+                recPref = CreateRecruitmentRowCard(recruitmentOptionsParent.transform);
+            }
+
             recPref.setupOptionItem(new UnitRecruitmentCapability(capability.UnitBase, remainingCap));
+        }
+    }
+
+    private static RecruitmentQueuePrefab CreateRecruitmentRowCard(Transform parent)
+    {
+        GameObject rowObj = CreateQueueCardShell("RecruitmentOptionRow", parent, new Color(0.16f, 0.14f, 0.12f, 0.85f), out Image portrait, out TMP_Text title, out TMP_Text details);
+        rowObj.AddComponent<TextHoverTrigger>();
+        RecruitmentQueuePrefab recPref = rowObj.AddComponent<RecruitmentQueuePrefab>();
+        recPref.BindRowUI(portrait, title, details);
+        return recPref;
+    }
+
+    private static GameObject CreateQueueCardShell(string objectName, Transform parent, Color backgroundColor, out Image portrait, out TMP_Text title, out TMP_Text details)
+    {
+        GameObject rowObj = new GameObject(objectName, typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        rowObj.transform.SetParent(parent, false);
+
+        RectTransform rowRt = rowObj.GetComponent<RectTransform>();
+        rowRt.sizeDelta = new Vector2(360f, 60f);
+
+        UnityEngine.UI.Image bg = rowObj.GetComponent<UnityEngine.UI.Image>();
+        bg.color = backgroundColor;
+
+        GameObject portraitObj = new GameObject("Portrait", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        portraitObj.transform.SetParent(rowObj.transform, false);
+        RectTransform portraitRt = portraitObj.GetComponent<RectTransform>();
+        portraitRt.anchorMin = new Vector2(0f, 0.5f);
+        portraitRt.anchorMax = new Vector2(0f, 0.5f);
+        portraitRt.pivot = new Vector2(0f, 0.5f);
+        portraitRt.anchoredPosition = new Vector2(6f, 0f);
+        portraitRt.sizeDelta = new Vector2(50f, 50f);
+        portrait = portraitObj.GetComponent<UnityEngine.UI.Image>();
+        portrait.preserveAspect = true;
+        portrait.raycastTarget = false;
+
+        GameObject titleObj = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI));
+        titleObj.transform.SetParent(rowObj.transform, false);
+        RectTransform titleRt = titleObj.GetComponent<RectTransform>();
+        titleRt.anchorMin = new Vector2(0f, 0.5f);
+        titleRt.anchorMax = new Vector2(1f, 1f);
+        titleRt.offsetMin = new Vector2(64f, 0f);
+        titleRt.offsetMax = new Vector2(-8f, -4f);
+        title = titleObj.GetComponent<TextMeshProUGUI>();
+        title.fontSize = 18f;
+        title.color = Color.white;
+        title.alignment = TextAlignmentOptions.BottomLeft;
+        title.raycastTarget = false;
+
+        GameObject detailsObj = new GameObject("Details", typeof(RectTransform), typeof(TextMeshProUGUI));
+        detailsObj.transform.SetParent(rowObj.transform, false);
+        RectTransform detailsRt = detailsObj.GetComponent<RectTransform>();
+        detailsRt.anchorMin = new Vector2(0f, 0f);
+        detailsRt.anchorMax = new Vector2(1f, 0.5f);
+        detailsRt.offsetMin = new Vector2(64f, 4f);
+        detailsRt.offsetMax = new Vector2(-8f, 0f);
+        details = detailsObj.GetComponent<TextMeshProUGUI>();
+        details.fontSize = 15f;
+        details.color = new Color(0.85f, 0.85f, 0.85f, 1f);
+        details.alignment = TextAlignmentOptions.TopLeft;
+        details.raycastTarget = false;
+
+        return rowObj;
+    }
+
+    private static void ConfigureScrollContent(RectTransform contentRt)
+    {
+        if (contentRt == null) return;
+
+        contentRt.anchorMin = new Vector2(0f, 1f);
+        contentRt.anchorMax = new Vector2(1f, 1f);
+        contentRt.pivot = new Vector2(0.5f, 1f);
+        contentRt.anchoredPosition = Vector2.zero;
+        contentRt.sizeDelta = new Vector2(0f, contentRt.sizeDelta.y);
+
+        VerticalLayoutGroup vlg = contentRt.GetComponent<VerticalLayoutGroup>();
+        if (vlg != null)
+        {
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = false;
+            vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = false;
+            vlg.childForceExpandHeight = false;
         }
     }
 
@@ -150,20 +446,56 @@ public class CityPanel : MonoBehaviour
             }
         }
 
-        if (activeRecruitmentQueueParent != null && buildingIconPrefab != null)
+        if (activeRecruitmentQueueParent != null)
         {
             ZUtilities.DestroyAllChildren(activeRecruitmentQueueParent.gameObject);
             if (mCity.RecruitmentQueue != null)
             {
-                foreach (UnitRecruiment item in mCity.RecruitmentQueue)
+                bool isVerticalList = activeRecruitmentQueueParent.GetComponent<UnityEngine.UI.VerticalLayoutGroup>() != null;
+                for (int i = 0; i < mCity.RecruitmentQueue.Count; i++)
                 {
+                    UnitRecruiment item = mCity.RecruitmentQueue[i];
                     if (item == null || item.unitToRecruit == null || item.unitToRecruit._base == null) continue;
-                    GameObject iconObj = Instantiate(buildingIconPrefab, activeRecruitmentQueueParent);
-                    BuildingIcon icon = iconObj.GetComponent<BuildingIcon>();
-                    if (icon != null)
+
+                    GameObject itemObj;
+                    if (isVerticalList || buildingIconPrefab == null)
                     {
-                        icon.iconImage.sprite = item.unitToRecruit._base.PortraitSprite;
-                        icon.textHoverTrigger?.UpdateTooltipText($"{item.unitToRecruit._base.UnitName} x{item.batchSize} ({item.turnsRemaining} turns remaining)");
+                        itemObj = CreateQueueCardShell(
+                            "QueuedRecruitmentRow",
+                            activeRecruitmentQueueParent,
+                            new Color(0.12f, 0.16f, 0.20f, 0.88f),
+                            out UnityEngine.UI.Image portrait,
+                            out TMP_Text title,
+                            out TMP_Text details);
+
+                        portrait.sprite = item.unitToRecruit._base.PortraitSprite;
+                        title.text = $"{item.unitToRecruit._base.UnitName} x{item.batchSize}";
+                        details.text = $"{item.turnsRemaining} turns left  •  Click to cancel";
+
+                        TextHoverTrigger hover = itemObj.AddComponent<TextHoverTrigger>();
+                        hover.UpdateTooltipText(
+                            $"{item.unitToRecruit._base.UnitName} x{item.batchSize} ({item.turnsRemaining} turns remaining)\nClick to cancel & refund");
+
+                        ActiveRecruitmentQueueItem queueItem = itemObj.AddComponent<ActiveRecruitmentQueueItem>();
+                        queueItem.Initialize(i, item.batchSize, item.turnsRemaining, OnCancelRecruitmentClicked, showCornerBadge: false);
+                    }
+                    else
+                    {
+                        itemObj = Instantiate(buildingIconPrefab, activeRecruitmentQueueParent);
+                        BuildingIcon icon = itemObj.GetComponent<BuildingIcon>();
+                        if (icon != null)
+                        {
+                            icon.iconImage.sprite = item.unitToRecruit._base.PortraitSprite;
+                            icon.textHoverTrigger?.UpdateTooltipText(
+                                $"{item.unitToRecruit._base.UnitName} x{item.batchSize} ({item.turnsRemaining} turns remaining)\nClick to cancel & refund");
+                        }
+
+                        ActiveRecruitmentQueueItem queueItem = itemObj.GetComponent<ActiveRecruitmentQueueItem>();
+                        if (queueItem == null)
+                        {
+                            queueItem = itemObj.AddComponent<ActiveRecruitmentQueueItem>();
+                        }
+                        queueItem.Initialize(i, item.batchSize, item.turnsRemaining, OnCancelRecruitmentClicked, showCornerBadge: true);
                     }
                 }
             }

@@ -11,6 +11,7 @@ public class GroupUI : MonoBehaviour
     [SerializeField] private GameObject groupCardPrefab;
     [SerializeField] private TMP_Text unitsSelectedText;
     private List<SoldierGroup> soldierGroups = new List<SoldierGroup>();
+    public IReadOnlyList<SoldierGroup> SoldierGroups => soldierGroups;
     private List<GroupCard> groupCards = new List<GroupCard>();
     
     private void Awake()

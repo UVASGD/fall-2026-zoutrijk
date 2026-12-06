@@ -133,9 +133,33 @@ public class General : ScriptableObject
     /// <returns></returns>
     public bool HasTraitLevel(TraitBuilder traitBuilder)
     {
-        if(!traitController.activeTraits.ContainsKey(traitBuilder.traitName)) return false;
-        if(Math.Abs(traitController.activeTraits[traitBuilder.traitName].CurrentLevel.requiredPoints) < Math.Abs(traitBuilder.traitPoints)) return false;
-        else return true;
+        if (traitController == null || traitController.activeTraits == null) return false;
+        if (!traitController.activeTraits.ContainsKey(traitBuilder.traitName)) return false;
+        var level = traitController.activeTraits[traitBuilder.traitName].CurrentLevel;
+        if (level == null || Math.Abs(level.requiredPoints) < Math.Abs(traitBuilder.traitPoints)) return false;
+        return true;
+    }
+
+    public bool HasTrait(string traitID)
+    {
+        return !string.IsNullOrEmpty(traitID)
+            && traitController != null
+            && traitController.activeTraits != null
+            && traitController.activeTraits.ContainsKey(traitID);
+    }
+
+    public int GetTraitPoints(string traitID)
+    {
+        if (HasTrait(traitID))
+        {
+            return traitController.activeTraits[traitID].CurrentPoints;
+        }
+        return 0;
+    }
+
+    public List<string> InitializeInnateTraits(bool isMercenary = false, bool forceRoll = false)
+    {
+        return DynamicTraitEvaluator.InitializeInnateTraits(this, isMercenary, forceRoll);
     }
 
     /// <summary>

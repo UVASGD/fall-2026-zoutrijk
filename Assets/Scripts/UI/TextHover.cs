@@ -23,6 +23,7 @@ public class TextHover : MonoBehaviour
     {
         hoverParent.SetActive(true);
         tooltipText.text = text;
+        AudioManager.Instance?.PlaySfx(AudioId.hover);
     }
 
     public void HideTooltip()

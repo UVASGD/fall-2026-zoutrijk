@@ -17,6 +17,9 @@ public class ClickDragCam : MonoBehaviour
     [SerializeField] float maxCamSize;
     [SerializeField] float camMoveSpeed;
 
+    public float MinCamSize => minCamSize;
+    public float MaxCamSize => maxCamSize;
+
     void Awake()
     {
         mainCamera = GetComponent<Camera>();

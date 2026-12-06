@@ -325,6 +325,139 @@ public class TerrainSampler : MonoBehaviour
     }
 
     /// <summary>
+    /// Finds a walkable path toward targetWorld, advancing as far as possible within maxPixelBudget
+    /// even if targetWorld itself is beyond this turn's movement budget.
+    /// </summary>
+    public List<Vector2> FindCampaignPathToward(Vector2 startWorld, Vector2 targetWorld, float maxPixelBudget, out float pixelCostUsed, out bool reachedTarget)
+    {
+        List<Vector2> directPath = FindCampaignPath(startWorld, targetWorld, maxPixelBudget, out pixelCostUsed);
+        if (directPath != null && directPath.Count > 0)
+        {
+            reachedTarget = true;
+            return directPath;
+        }
+
+        reachedTarget = false;
+        pixelCostUsed = 0f;
+        if (!EnsureLogicGridCached() || maxPixelBudget <= 0f) return null;
+
+        Vector2Int startPx = WorldToLogicPixel(startWorld);
+        Vector2Int targetPx = WorldToLogicPixel(targetWorld);
+        if (!IsLogicPixelInBounds(startPx.x, startPx.y) || !IsLogicPixelInBounds(targetPx.x, targetPx.y)) return null;
+
+        if (!IsLogicPixelWalkable(startPx.x, startPx.y) && !TryFindNearestWalkablePixel(startPx, 4, out startPx))
+        {
+            return null;
+        }
+
+        if (!IsLogicPixelWalkable(targetPx.x, targetPx.y) && !TryFindNearestWalkablePixel(targetPx, 4, out targetPx))
+        {
+            return null;
+        }
+
+        if (startPx == targetPx)
+        {
+            reachedTarget = true;
+            return new List<Vector2> { targetWorld };
+        }
+
+        const int stride = 1;
+        long Pack(Vector2Int c) => ((long)c.x << 32) ^ (uint)c.y;
+
+        var heap = new List<(Vector2Int cell, float f)>();
+        var gScore = new Dictionary<long, float>();
+        var cameFrom = new Dictionary<long, Vector2Int>();
+        var closed = new HashSet<long>();
+
+        long startKey = Pack(startPx);
+        gScore[startKey] = 0f;
+        heap.Add((startPx, Vector2Int.Distance(startPx, targetPx)));
+
+        Vector2Int bestBudgetCell = startPx;
+        float bestBudgetDistToTarget = Vector2Int.Distance(startPx, targetPx);
+
+        Vector2Int[] dirs =
+        {
+            new Vector2Int(1, 0), new Vector2Int(-1, 0), new Vector2Int(0, 1), new Vector2Int(0, -1),
+            new Vector2Int(1, 1), new Vector2Int(1, -1), new Vector2Int(-1, 1), new Vector2Int(-1, -1)
+        };
+
+        const int maxIterations = 80000;
+        int iterations = 0;
+
+        while (heap.Count > 0 && iterations < maxIterations)
+        {
+            iterations++;
+            Vector2Int current = PopMin(heap);
+            long currentKey = Pack(current);
+            if (!closed.Add(currentKey)) continue;
+
+            float currentG = gScore[currentKey];
+            if (currentG <= maxPixelBudget)
+            {
+                float distToTarget = Vector2Int.Distance(current, targetPx);
+                if (distToTarget < bestBudgetDistToTarget)
+                {
+                    bestBudgetDistToTarget = distToTarget;
+                    bestBudgetCell = current;
+                }
+            }
+
+            if (current == targetPx)
+            {
+                Vector2Int stepBack = targetPx;
+                long stepKey = Pack(stepBack);
+                while (stepBack != startPx && gScore.TryGetValue(stepKey, out float stepG) && stepG > maxPixelBudget)
+                {
+                    if (!cameFrom.TryGetValue(stepKey, out stepBack))
+                    {
+                        break;
+                    }
+                    stepKey = Pack(stepBack);
+                }
+
+                if (stepBack != startPx && gScore.TryGetValue(stepKey, out float finalG))
+                {
+                    pixelCostUsed = finalG;
+                    reachedTarget = stepBack == targetPx && finalG <= maxPixelBudget;
+                    Vector2 goalWorld = reachedTarget ? targetWorld : LogicPixelToWorld(stepBack.x, stepBack.y);
+                    return ReconstructWorldPath(cameFrom, startPx, stepBack, stride, goalWorld);
+                }
+
+                break;
+            }
+
+            foreach (Vector2Int dir in dirs)
+            {
+                Vector2Int next = current + dir;
+                long nextKey = Pack(next);
+                if (closed.Contains(nextKey)) continue;
+                if (!IsStrideCellWalkable(next.x, next.y, stride)) continue;
+
+                float stepCost = (dir.x != 0 && dir.y != 0) ? 1.4142135f : 1f;
+                float nextG = currentG + stepCost;
+
+                if (!gScore.TryGetValue(nextKey, out float existingG) || nextG < existingG)
+                {
+                    gScore[nextKey] = nextG;
+                    cameFrom[nextKey] = current;
+                    float f = nextG + Vector2Int.Distance(next, targetPx);
+                    PushHeap(heap, (next, f));
+                }
+            }
+        }
+
+        if (bestBudgetCell == startPx)
+        {
+            return null;
+        }
+
+        pixelCostUsed = gScore[Pack(bestBudgetCell)];
+        Vector2 bestWorld = LogicPixelToWorld(bestBudgetCell.x, bestBudgetCell.y);
+        return ReconstructWorldPath(cameFrom, startPx, bestBudgetCell, stride, bestWorld);
+    }
+
+    /// <summary>
     /// Computes merged horizontal spans (in world-space offsets relative to originWorld)
     /// representing all logic-layer pixels reachable within maxPixelBudget.
     /// </summary>

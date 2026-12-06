@@ -23,6 +23,8 @@ public class BattleSetup : MonoBehaviour
     private readonly List<UnitDeploymentCount> deploymentCounts = new List<UnitDeploymentCount>();
     private List<string> deploymentSpeech;
     private BattleArmyData enemyArmy;
+    private int initialPlayerUnitCount;
+    private int initialEnemyUnitCount;
     private LineRenderer playerDeploymentZoneBoundary;
     private bool deploymentZonesInitialized;
     private bool isSiegeBattle;
@@ -93,6 +95,12 @@ public class BattleSetup : MonoBehaviour
 
         deploymentCounts.Clear();
         deploymentCounts.AddRange(battleMapMessenger.unitDeploymentCounts);
+        initialPlayerUnitCount = CountDeploymentUnits(deploymentCounts);
+        if (initialPlayerUnitCount == 0 && playerArmy != null)
+        {
+            initialPlayerUnitCount = CountArmyUnits(playerArmy);
+        }
+        initialEnemyUnitCount = CountArmyUnits(enemyArmy);
 
         deploymentPhaseUI = deploymentPhaseUI != null
             ? deploymentPhaseUI
@@ -106,6 +114,8 @@ public class BattleSetup : MonoBehaviour
 
         deploymentSpeech = speechStitcher.StitchSpeeches(battleMapMessenger.battleContext);
         CombatMusicManager.i.PlayDeploymentTheme();
+        AudioManager.Instance?.PlayAmbience(
+            battleMapMessenger.isWinterBattle ? AudioId.winterIncidental : AudioId.summerIncidental);
 
         BattleUI.i.UpdatePrisonerCount(0); //start off at zero and clear any lingering data
         deploymentZonesInitialized = false;
@@ -156,7 +166,19 @@ public class BattleSetup : MonoBehaviour
             ? messenger.playerApproachDirection.normalized
             : new Vector2(0f, -1f);
 
-        int zoneSize = Mathf.Clamp(Mathf.RoundToInt(deploymentZoneSize / 4f) * 4, 8, Mathf.Min(mapW, mapL));
+        int playerCount = initialPlayerUnitCount > 0
+            ? initialPlayerUnitCount
+            : (deploymentCounts.Count > 0
+                ? CountDeploymentUnits(deploymentCounts)
+                : (messenger != null ? CountArmyUnits(messenger.playerArmy) : 0));
+        int enemyCount = initialEnemyUnitCount > 0
+            ? initialEnemyUnitCount
+            : (enemyArmy != null
+                ? CountArmyUnits(enemyArmy)
+                : (messenger != null ? CountArmyUnits(messenger.enemyArmy) : 0));
+
+        int playerZoneSize = GetScaledDeploymentZoneSize(playerCount, mapW, mapL);
+        int enemyZoneSize = GetScaledDeploymentZoneSize(enemyCount, mapW, mapL);
         int[,] terrainSample = messenger != null && messenger.seedData != null ? messenger.seedData.terrainSample : null;
 
         if (hasCityBounds)
@@ -164,22 +186,71 @@ public class BattleSetup : MonoBehaviour
             RectInt cityZone = ClampZoneToMap(activeCityBounds, mapW, mapL);
             if (playerAttacking)
             {
-                PlayerDeploymentZone = FindBestSquareZone(zoneSize, mapW, mapL, approachDir, true, activeCityBounds, terrainSample);
+                PlayerDeploymentZone = FindBestSquareZone(playerZoneSize, mapW, mapL, approachDir, true, activeCityBounds, terrainSample);
                 EnemyDeploymentZone = cityZone;
             }
             else
             {
                 PlayerDeploymentZone = cityZone;
-                EnemyDeploymentZone = FindBestSquareZone(zoneSize, mapW, mapL, -approachDir, true, activeCityBounds, terrainSample);
+                EnemyDeploymentZone = FindBestSquareZone(enemyZoneSize, mapW, mapL, -approachDir, true, activeCityBounds, terrainSample);
             }
         }
         else
         {
-            PlayerDeploymentZone = FindBestSquareZone(zoneSize, mapW, mapL, approachDir, false, default, terrainSample);
-            EnemyDeploymentZone = FindBestSquareZone(zoneSize, mapW, mapL, -approachDir, false, PlayerDeploymentZone, terrainSample);
+            PlayerDeploymentZone = FindBestSquareZone(playerZoneSize, mapW, mapL, approachDir, false, default, terrainSample);
+            EnemyDeploymentZone = FindBestSquareZone(enemyZoneSize, mapW, mapL, -approachDir, false, PlayerDeploymentZone, terrainSample);
         }
 
         deploymentZonesInitialized = true;
+    }
+
+    /// <summary>
+    /// Computes a deployment zone side length that scales with the army's total unit count while staying within map bounds.
+    /// </summary>
+    public int GetScaledDeploymentZoneSize(int armyUnitCount, int mapW, int mapL)
+    {
+        int minDim = Mathf.Max(8, Mathf.Min(mapW, mapL));
+        int maxZoneSize = Mathf.Clamp(Mathf.FloorToInt(minDim * 0.75f / 4f) * 4, 8, minDim);
+        int baseSize = Mathf.Max(8, Mathf.RoundToInt(deploymentZoneSize * 0.5f));
+        int scaledRaw = baseSize + Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max(0, armyUnitCount)) * 2.5f);
+        int rounded = Mathf.RoundToInt(scaledRaw / 4f) * 4;
+        return Mathf.Clamp(rounded, 8, maxZoneSize);
+    }
+
+    private static int CountDeploymentUnits(List<UnitDeploymentCount> counts)
+    {
+        if (counts == null)
+        {
+            return 0;
+        }
+
+        int total = 0;
+        foreach (UnitDeploymentCount entry in counts)
+        {
+            if (entry != null)
+            {
+                total += Mathf.Max(0, entry.count);
+            }
+        }
+        return total;
+    }
+
+    private static int CountArmyUnits(BattleArmyData army)
+    {
+        if (army == null || army.Units == null)
+        {
+            return 0;
+        }
+
+        int total = 0;
+        foreach (CampaignUnit unit in army.Units)
+        {
+            if (unit != null && unit.UnitBase != null)
+            {
+                total += Mathf.Max(0, Mathf.RoundToInt(unit.UnitHealth));
+            }
+        }
+        return total;
     }
 
     private RectInt ClampZoneToMap(RectInt zone, int mapW, int mapL)
@@ -453,6 +524,7 @@ public class BattleSetup : MonoBehaviour
     {
         if (selectedUnitBase == null || !IsTileInPlayerDeploymentZone(tile))
         {
+            AudioManager.Instance?.PlaySfx(AudioId.clickError);
             return;
         }
 
@@ -460,6 +532,7 @@ public class BattleSetup : MonoBehaviour
         if (deploymentCount == null || !deploymentCount.TryDecrement())
         {
             selectedUnitBase = null;
+            AudioManager.Instance?.PlaySfx(AudioId.clickError);
             return;
         }
 
@@ -477,6 +550,11 @@ public class BattleSetup : MonoBehaviour
         FieldCharacter character = Instantiate(fieldCharacterPrefab);
         character.PlayerControlled = true;
         character.SetupUnit(selectedUnitBase, tile.gridLocation);
+        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        if (messenger != null && messenger.battleContext != null)
+        {
+            character.ApplyGeneralStatModifiers(messenger.battleContext.playerGeneral, messenger.battleContext.enemyGeneral);
+        }
         if (firstDeployedCharacter == null)
         {
             firstDeployedCharacter = character;
@@ -632,6 +710,11 @@ public class BattleSetup : MonoBehaviour
                 FieldCharacter character = Instantiate(fieldCharacterPrefab);
                 character.PlayerControlled = false;
                 character.SetupUnit(unitGroup.Key, tile.gridLocation);
+                BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+                if (messenger != null && messenger.battleContext != null)
+                {
+                    character.ApplyGeneralStatModifiers(messenger.battleContext.enemyGeneral, messenger.battleContext.playerGeneral);
+                }
                 occupiedTiles.Add(tile);
                 index++;
             }
@@ -644,7 +727,8 @@ public class BattleSetup : MonoBehaviour
         out OverlayTile tile)
     {
         tile = null;
-        for (int radius = 0; radius <= enemyDeploymentDistance; radius++)
+        int maxSearchRadius = Mathf.Max(enemyDeploymentDistance, Mathf.Max(EnemyDeploymentZone.width, EnemyDeploymentZone.height));
+        for (int radius = 0; radius <= maxSearchRadius; radius++)
         {
             for (int x = -radius; x <= radius; x++)
             {
@@ -664,7 +748,7 @@ public class BattleSetup : MonoBehaviour
             }
         }
 
-        for (int radius = 0; radius <= enemyDeploymentDistance; radius++)
+        for (int radius = 0; radius <= maxSearchRadius; radius++)
         {
             for (int x = -radius; x <= radius; x++)
             {

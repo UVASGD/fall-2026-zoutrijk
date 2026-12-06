@@ -12,8 +12,14 @@ public class FieldArmy : MonoBehaviour
     public MapFaction owner { get; private set; }
     [SerializeField] private General general;
     public General General => general; //for read-only UI purposes
+
+    public void AssignGeneral(General newGeneral)
+    {
+        general = newGeneral;
+    }
     private float remainingMovement;
     public float RemainingMovement => remainingMovement;
+    public bool IsMoving { get; private set; }
     private float movementRange => ZUtilities.BASE_MOVEMENT_RANGE + (ZUtilities.DISCIPLINE_MOVEMENT_RANGE_MULTIPLIER * ZUtilities.BASE_MOVEMENT_RANGE * (general != null ? general.GetStatType(StatType.Discipline) : 0));  //movement range is derived from base range, plus 5% for each point of discipline the general has.
 
     [SerializeField] private string armyId;
@@ -75,6 +81,7 @@ public class FieldArmy : MonoBehaviour
             this.owner.fieldArmies.Add(this);
         }
         this.currentRegion = CampaignMapManager.i.getRegionByCode(startingRegion);
+        general?.InitializeInnateTraits();
         OnTurnStart();
     }
 
@@ -96,6 +103,7 @@ public class FieldArmy : MonoBehaviour
             owner.fieldArmies.Add(this);
         }
 
+        general?.InitializeInnateTraits();
         OnTurnStart();
     }
 
@@ -167,10 +175,62 @@ public class FieldArmy : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Moves an army toward targetPos up to its remaining movement range.
+    /// Invokes onArrived only if the army actually reaches targetPos this turn.
+    /// </summary>
+    public bool MoveArmyToward(Region targetRegion, Vector2 targetPos, Action onArrived = null)
+    {
+        if (remainingMovement <= 0.01f)
+        {
+            return false;
+        }
+
+        if (targetRegion != null)
+        {
+            UpdateCurrentRegion(targetRegion);
+        }
+
+        TerrainSampler sampler = ResolveTerrainSampler();
+        if (sampler != null && sampler.EnsureLogicGridCached())
+        {
+            float pixelConst = Mathf.Max(0.001f, movementPixelConstant);
+            float maxPixelBudget = remainingMovement * pixelConst;
+            List<Vector2> waypoints = sampler.FindCampaignPathToward(transform.position, targetPos, maxPixelBudget, out float pixelCostUsed, out bool reachedTarget);
+            if (waypoints == null || waypoints.Count == 0)
+            {
+                return false;
+            }
+
+            StartCoroutine(MoveArmyWaypointsRoutine(waypoints, reachedTarget ? onArrived : null));
+            remainingMovement = Mathf.Max(0f, remainingMovement - (pixelCostUsed / pixelConst));
+            if (movementRangeIndicator != null) movementRangeIndicator.SetActive(false);
+            return true;
+        }
+
+        float distance = Vector2.Distance(targetPos, transform.position);
+        if (distance <= remainingMovement)
+        {
+            StartCoroutine(MoveArmyRoutine(targetPos, onArrived));
+            remainingMovement = Mathf.Max(0f, remainingMovement - distance);
+        }
+        else
+        {
+            Vector2 partialTarget = Vector2.MoveTowards(transform.position, targetPos, remainingMovement);
+            StartCoroutine(MoveArmyRoutine(partialTarget, null));
+            remainingMovement = 0f;
+        }
+
+        if (movementRangeIndicator != null) movementRangeIndicator.SetActive(false);
+        return true;
+    }
+
     private IEnumerator MoveArmyWaypointsRoutine(List<Vector2> waypoints, Action onArrived)
     {
+        IsMoving = true;
         if (waypoints == null || waypoints.Count == 0)
         {
+            IsMoving = false;
             onArrived?.Invoke();
             yield break;
         }
@@ -187,6 +247,7 @@ public class FieldArmy : MonoBehaviour
         if (totalLength <= 0.0001f)
         {
             transform.position = points[points.Count - 1];
+            IsMoving = false;
             onArrived?.Invoke();
             yield break;
         }
@@ -213,11 +274,13 @@ public class FieldArmy : MonoBehaviour
         }
 
         transform.position = points[points.Count - 1];
+        IsMoving = false;
         onArrived?.Invoke();
     }
 
     private IEnumerator MoveArmyRoutine(Vector2 targetPos, Action onArrived)
     {
+        IsMoving = true;
         Vector2 startingPosition = transform.position;
         float elapsed = 0f;
 
@@ -229,6 +292,7 @@ public class FieldArmy : MonoBehaviour
         }
 
         transform.position = targetPos;
+        IsMoving = false;
         onArrived?.Invoke();
     }
 

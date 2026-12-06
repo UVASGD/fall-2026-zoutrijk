@@ -24,6 +24,7 @@ public class MouseController : MonoBehaviour
     private LineRenderer rangedRangeBoundary;
     private FieldCharacter rangedRangeUnit;
     private int rangedRange = -1;
+    private Vector3 rangedRangeCenter;
     private bool isRightDraggingFormation;
     private bool suppressRegularRightClickThisFrame;
     private OverlayTile formationDragOrigin;
@@ -238,10 +239,20 @@ public class MouseController : MonoBehaviour
             return;
         }
 
+        Vector3 center = selectedRangedUnit.GroundWorldPosition;
         if (rangedRangeBoundary != null
             && rangedRangeUnit == selectedRangedUnit
             && rangedRange == range)
         {
+            if ((center - rangedRangeCenter).sqrMagnitude <= 0.000001f)
+            {
+                return;
+            }
+
+            if (TryGetGridAxisSteps(selectedRangedUnit.TilePosition, out Vector3 existingXStep, out Vector3 existingYStep))
+            {
+                SetRangedRangeBoundaryPositions(center, existingXStep, existingYStep, range);
+            }
             return;
         }
 
@@ -253,16 +264,10 @@ public class MouseController : MonoBehaviour
         }
 
         OverlayTile origin = selectedRangedUnit.TilePosition;
-        if (!MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.right, out OverlayTile xNeighbor)
-            || !MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.up, out OverlayTile yNeighbor))
+        if (!TryGetGridAxisSteps(origin, out Vector3 xStep, out Vector3 yStep))
         {
             return;
         }
-
-        Vector3 center = origin.transform.position;
-        Vector3 xStep = xNeighbor.transform.position - center;
-        Vector3 yStep = yNeighbor.transform.position - center;
-        float boundaryDistance = range + 0.5f;
 
         GameObject boundaryObject = new GameObject($"{selectedRangedUnit.name} Ranged Range");
         rangedRangeBoundary = boundaryObject.AddComponent<LineRenderer>();
@@ -276,6 +281,15 @@ public class MouseController : MonoBehaviour
         rangedRangeBoundary.sortingLayerName = "Floor Highlight";
         rangedRangeBoundary.sortingOrder = 5;
         rangedRangeBoundary.material = new Material(Shader.Find("Sprites/Default"));
+        SetRangedRangeBoundaryPositions(center, xStep, yStep, range);
+
+        rangedRangeUnit = selectedRangedUnit;
+        rangedRange = range;
+    }
+
+    private void SetRangedRangeBoundaryPositions(Vector3 center, Vector3 xStep, Vector3 yStep, int range)
+    {
+        float boundaryDistance = range + 0.5f;
         rangedRangeBoundary.SetPositions(new[]
         {
             center + (xStep + yStep) * boundaryDistance,
@@ -283,9 +297,46 @@ public class MouseController : MonoBehaviour
             center - (xStep + yStep) * boundaryDistance,
             center + (-xStep + yStep) * boundaryDistance
         });
+        rangedRangeCenter = center;
+    }
 
-        rangedRangeUnit = selectedRangedUnit;
-        rangedRange = range;
+    private static bool TryGetGridAxisSteps(OverlayTile origin, out Vector3 xStep, out Vector3 yStep)
+    {
+        xStep = Vector3.zero;
+        yStep = Vector3.zero;
+        if (origin == null || MapManager.i == null)
+        {
+            return false;
+        }
+
+        Vector3 originPos = origin.transform.position;
+        if (MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.right, out OverlayTile rightTile) && rightTile != null)
+        {
+            xStep = rightTile.transform.position - originPos;
+        }
+        else if (MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.left, out OverlayTile leftTile) && leftTile != null)
+        {
+            xStep = originPos - leftTile.transform.position;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.up, out OverlayTile upTile) && upTile != null)
+        {
+            yStep = upTile.transform.position - originPos;
+        }
+        else if (MapManager.i.TryGetOverlayTile(origin.gridLocation + Vector2Int.down, out OverlayTile downTile) && downTile != null)
+        {
+            yStep = originPos - downTile.transform.position;
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private void ClearRangedRangeBoundary()
@@ -298,6 +349,7 @@ public class MouseController : MonoBehaviour
 
         rangedRangeUnit = null;
         rangedRange = -1;
+        rangedRangeCenter = default;
     }
 
     private void UpdateRangedSplashPreview(BattleState battleState)
@@ -464,11 +516,13 @@ public class MouseController : MonoBehaviour
     {
         if (tile == null || tile.RestingObject != null)
         {
+            AudioManager.Instance?.PlaySfx(AudioId.clickError);
             return;
         }
 
         if (BattleSetup.i != null && !BattleSetup.i.IsTileInPlayerDeploymentZone(tile))
         {
+            AudioManager.Instance?.PlaySfx(AudioId.clickError);
             return;
         }
 
@@ -551,11 +605,23 @@ public class MouseController : MonoBehaviour
     {
         if (hoveredTile == null)
         {
+            if (selectedCharacters.Count > 0)
+            {
+                AudioManager.Instance?.PlaySfx(AudioId.clickError);
+            }
             return;
         }
 
         if (hoveredTile.RestingObject == null)
         {
+            foreach (FieldCharacter unit in selectedCharacters)
+            {
+                if (unit != null && !unit.IsDead && !unit.IsShattered)
+                {
+                    unit.BeginExplicitMoveOrder();
+                }
+            }
+
             if (selectedCharacters.Count > 1)
             {
                 QueueMovement(MoveFormation(selectedCharacters, hoveredTile));
@@ -569,24 +635,161 @@ public class MouseController : MonoBehaviour
         {
             if (!restingCharacter.PlayerControlled)
             {
-                bool allSelectedAreRanged = selectedCharacters.All(unit => unit == null || unit.IsRanged);
-                List<FieldCharacter> orderedAttackers = selectedCharacters
-                    .Where(attacker => attacker != null && !attacker.IsDead)
-                    .OrderBy(attacker => attacker.GetTileDistanceTo(restingCharacter))
-                    .ToList();
-
-                foreach (FieldCharacter attacker in orderedAttackers)
+                List<FieldCharacter> nearbyEnemies = GatherFormationAroundEnemy(restingCharacter, 6);
+                if (!IssueFormationAttackOrder(nearbyEnemies, restingCharacter))
                 {
-                    if (attacker.IsRanged && !IsRangedAttackModifierHeld && !allSelectedAreRanged)
-                    {
-                        continue;
-                    }
+                    AudioManager.Instance?.PlaySfx(AudioId.clickError);
+                }
+            }
+            else
+            {
+                AudioManager.Instance?.PlaySfx(AudioId.clickError);
+            }
+        }
+        else if (selectedCharacters.Count > 0)
+        {
+            AudioManager.Instance?.PlaySfx(AudioId.clickError);
+        }
+    }
 
-                    if (GlobalEditorSettings.i.RichDebugLogs) Debug.Log($"Attacking {restingCharacter.name} with {attacker.name}");
-                    attacker.SetAttackTarget(restingCharacter);
+    /// <summary>
+    /// Issues rank-matched lateral attack orders so formations clash across their frontlines
+    /// rather than piling onto a single enemy tile.
+    /// </summary>
+    public bool IssueFormationAttackOrder(List<FieldCharacter> targetFormation, FieldCharacter primaryTarget = null)
+    {
+        if (selectedCharacters == null || selectedCharacters.Count == 0)
+        {
+            return false;
+        }
+
+        List<FieldCharacter> livingTargets = new List<FieldCharacter>();
+        if (targetFormation != null)
+        {
+            foreach (FieldCharacter t in targetFormation)
+            {
+                if (t != null && !t.IsDead && !t.PlayerControlled && t.TilePosition != null)
+                {
+                    livingTargets.Add(t);
                 }
             }
         }
+
+        if (livingTargets.Count == 0 && primaryTarget != null && !primaryTarget.IsDead && !primaryTarget.PlayerControlled)
+        {
+            livingTargets.Add(primaryTarget);
+        }
+
+        if (livingTargets.Count == 0)
+        {
+            return false;
+        }
+
+        bool allSelectedAreRanged = selectedCharacters.All(unit => unit == null || unit.IsRanged);
+        List<FieldCharacter> eligibleAttackers = new List<FieldCharacter>();
+        foreach (FieldCharacter attacker in selectedCharacters)
+        {
+            if (attacker == null || attacker.IsDead || attacker.IsShattered)
+            {
+                continue;
+            }
+
+            if (attacker.IsRanged && !IsRangedAttackModifierHeld && !allSelectedAreRanged)
+            {
+                continue;
+            }
+
+            eligibleAttackers.Add(attacker);
+        }
+
+        if (eligibleAttackers.Count == 0)
+        {
+            return false;
+        }
+
+        if (eligibleAttackers.Count == 1)
+        {
+            FieldCharacter soloTarget = primaryTarget != null && !primaryTarget.IsDead
+                ? primaryTarget
+                : livingTargets.OrderBy(t => eligibleAttackers[0].GetTileDistanceTo(t)).First();
+            eligibleAttackers[0].SetAttackTarget(soloTarget);
+            return true;
+        }
+
+        Vector2 attackerCenter = ComputeGridCenter(eligibleAttackers);
+        Vector2 targetCenter = ComputeGridCenter(livingTargets);
+        Vector2 attackDir = (targetCenter - attackerCenter).normalized;
+        if (attackDir.sqrMagnitude < 0.0001f)
+        {
+            attackDir = Vector2.up;
+        }
+        Vector2 sideDir = new Vector2(-attackDir.y, attackDir.x);
+
+        eligibleAttackers.Sort((a, b) => CompareLateralThenDepth(a, b, sideDir, attackDir));
+        livingTargets.Sort((a, b) => CompareLateralThenDepth(a, b, sideDir, -attackDir));
+
+        for (int i = 0; i < eligibleAttackers.Count; i++)
+        {
+            int laneIndex = livingTargets.Count == 1
+                ? 0
+                : Mathf.RoundToInt((float)i / (eligibleAttackers.Count - 1) * (livingTargets.Count - 1));
+            laneIndex = Mathf.Clamp(laneIndex, 0, livingTargets.Count - 1);
+            eligibleAttackers[i].SetAttackTarget(livingTargets[laneIndex]);
+        }
+
+        return true;
+    }
+
+    private static List<FieldCharacter> GatherFormationAroundEnemy(FieldCharacter centerEnemy, int maxRadius)
+    {
+        List<FieldCharacter> group = new List<FieldCharacter>();
+        if (centerEnemy == null) return group;
+
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character == null || character.IsDead || character.PlayerControlled || character.TilePosition == null)
+            {
+                continue;
+            }
+
+            if (centerEnemy.GetTileDistanceTo(character) <= maxRadius)
+            {
+                group.Add(character);
+            }
+        }
+
+        return group;
+    }
+
+    private static Vector2 ComputeGridCenter(List<FieldCharacter> units)
+    {
+        Vector2 sum = Vector2.zero;
+        int count = 0;
+        foreach (FieldCharacter u in units)
+        {
+            if (u != null && u.TilePosition != null)
+            {
+                sum += (Vector2)u.TilePosition.gridLocation;
+                count++;
+            }
+        }
+        return count > 0 ? sum / count : Vector2.zero;
+    }
+
+    private static int CompareLateralThenDepth(FieldCharacter a, FieldCharacter b, Vector2 sideDir, Vector2 forwardDir)
+    {
+        Vector2 posA = a.TilePosition != null ? (Vector2)a.TilePosition.gridLocation : (Vector2)a.transform.position;
+        Vector2 posB = b.TilePosition != null ? (Vector2)b.TilePosition.gridLocation : (Vector2)b.transform.position;
+
+        float latA = Vector2.Dot(posA, sideDir);
+        float latB = Vector2.Dot(posB, sideDir);
+        int latCmp = latA.CompareTo(latB);
+        if (latCmp != 0) return latCmp;
+
+        // Front-most units first
+        float depthA = Vector2.Dot(posA, forwardDir);
+        float depthB = Vector2.Dot(posB, forwardDir);
+        return depthB.CompareTo(depthA);
     }
 
     private List<FieldCharacter> HighlightAllUnitsInRegion(Vector2 origin, Vector2 destination)
@@ -739,6 +942,16 @@ public class MouseController : MonoBehaviour
     private IEnumerator MoveCharacter(FieldCharacter toMove, OverlayTile destination)
     {
         List<OverlayTile> path = pathFinder.FindPath(toMove.TilePosition, destination);
+        if (path == null || (path.Count == 0 && toMove.TilePosition != destination))
+        {
+            AudioManager.Instance?.PlaySfx(AudioId.clickError);
+            yield break;
+        }
+
+        if (path.Count > 0)
+        {
+            AudioManager.Instance?.PlaySfx(AudioId.commandSound);
+        }
 
         while (MovementPaused)
         {
@@ -813,7 +1026,13 @@ public class MouseController : MonoBehaviour
     {
         if (!TryBuildFormationMovePlan(units, destination, out List<FormationMovePlan> movePlan))
         {
+            AudioManager.Instance?.PlaySfx(AudioId.clickError);
             yield break;
+        }
+
+        if (movePlan != null && movePlan.Count > 0)
+        {
+            AudioManager.Instance?.PlaySfx(AudioId.commandSound);
         }
 
         yield return MoveFormationInternal(units, movePlan);
@@ -823,7 +1042,13 @@ public class MouseController : MonoBehaviour
     {
         if (!TryBuildFormationMovePlan(units, origin, dragTarget, out List<FormationMovePlan> movePlan))
         {
+            AudioManager.Instance?.PlaySfx(AudioId.clickError);
             yield break;
+        }
+
+        if (movePlan != null && movePlan.Count > 0)
+        {
+            AudioManager.Instance?.PlaySfx(AudioId.commandSound);
         }
 
         yield return MoveFormationInternal(units, movePlan);
@@ -844,8 +1069,9 @@ public class MouseController : MonoBehaviour
 
         foreach (var unit in units)
         {
-            if (unit != null)
+            if (unit != null && !unit.IsDead && !unit.IsShattered)
             {
+                unit.BeginExplicitMoveOrder();
                 unit.SetFormationMoveSpeed(formationSpeed);
             }
 

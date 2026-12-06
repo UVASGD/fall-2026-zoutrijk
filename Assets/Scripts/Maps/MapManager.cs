@@ -12,7 +12,30 @@ public class MapManager : MonoBehaviour
     public GameObject overlayParent;
 
     [SerializeField] Tilemap walkableMap;
+    [SerializeField] Tilemap groundMap;
     public Tilemap WalkableMap => walkableMap;
+    public Tilemap GroundMap
+    {
+        get
+        {
+            if (groundMap != null) return groundMap;
+            StructurePlacer placer = FindAnyObjectByType<StructurePlacer>();
+            if (placer != null && placer.targetTilemaps != null && placer.targetTilemaps.Count > 0)
+            {
+                groundMap = placer.targetTilemaps[0];
+            }
+            return groundMap;
+        }
+    }
+
+    public void SetGroundTile(Vector2Int gridLocation, TileBase tile)
+    {
+        if (tile == null) return;
+        Tilemap targetMap = GroundMap != null ? GroundMap : walkableMap;
+        if (targetMap == null) return;
+
+        targetMap.SetTile(new Vector3Int(gridLocation.x, gridLocation.y, 0), tile);
+    }
 
     [SerializeField] GameObject pathArrowHead;
     [SerializeField] Transform arrowParent;

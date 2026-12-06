@@ -174,6 +174,221 @@ public class CampaignCityAndUITests
     }
 
     [Test]
+    public void MapCity_CancelRecruitmentAt_RefundsPopulationAndCap()
+    {
+        UnitBase levyBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        SetPrivateField(levyBase, "unitName", "Levy Infantry");
+        SetPrivateField(levyBase, "recruitmentTime", 2);
+
+        GameObject cityObj = Track(new GameObject("CancelRecruitCity"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.buildings = new List<CityBuilding>();
+        city.recruitableUnits = new List<UnitRecruitmentCapability>
+        {
+            new UnitRecruitmentCapability(levyBase, 3)
+        };
+        city.SetRecruitablePopulation(10);
+
+        Assert.IsTrue(city.RequestAdditionToRecruitmentQueue(levyBase, 2));
+        Assert.AreEqual(8, city.recruitablePopulation);
+        Assert.AreEqual(1, city.GetRemainingRecruitmentCap(levyBase));
+        Assert.AreEqual(1, city.RecruitmentQueue.Count);
+
+        Assert.IsTrue(city.CancelRecruitmentAt(0));
+        Assert.AreEqual(10, city.recruitablePopulation);
+        Assert.AreEqual(3, city.GetRemainingRecruitmentCap(levyBase));
+        Assert.AreEqual(0, city.RecruitmentQueue.Count);
+        Assert.IsFalse(city.CancelRecruitmentAt(0));
+    }
+
+    [Test]
+    public void CityPanel_RefreshPanelData_CreatesAndPopulatesRecruitmentUIAndCancelsOnClick()
+    {
+        UnitBase levyBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        SetPrivateField(levyBase, "unitName", "Levy Infantry");
+        SetPrivateField(levyBase, "recruitmentCost", 10);
+        SetPrivateField(levyBase, "recruitmentTime", 2);
+
+        GameObject cityObj = Track(new GameObject("UIRecruitCity"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.cityName = "Omnia";
+        city.buildings = new List<CityBuilding>();
+        city.recruitableUnits = new List<UnitRecruitmentCapability>
+        {
+            new UnitRecruitmentCapability(levyBase, 3)
+        };
+        city.SetRecruitablePopulation(10);
+        Assert.IsTrue(city.RequestAdditionToRecruitmentQueue(levyBase, 2));
+
+        GameObject panelObj = Track(new GameObject("CityPanelObj"));
+        CityPanel panel = panelObj.AddComponent<CityPanel>();
+
+        GameObject graphicsParent = Track(new GameObject("Graphics", typeof(RectTransform)));
+        graphicsParent.transform.SetParent(panelObj.transform, false);
+
+        GameObject nameObj = Track(new GameObject("CityName", typeof(RectTransform), typeof(TMP_Text)));
+        GameObject popObj = Track(new GameObject("PopText", typeof(RectTransform), typeof(TMP_Text)));
+        GameObject buildingParent = Track(new GameObject("Buildings", typeof(RectTransform)));
+
+        GameObject iconPrefab = Track(new GameObject("IconPrefab", typeof(RectTransform), typeof(Image), typeof(BuildingIcon), typeof(TextHoverTrigger)));
+        BuildingIcon iconComp = iconPrefab.GetComponent<BuildingIcon>();
+        iconComp.iconImage = iconPrefab.GetComponent<Image>();
+        iconComp.textHoverTrigger = iconPrefab.GetComponent<TextHoverTrigger>();
+
+        GameObject optionPrefab = Track(new GameObject("OptionPrefab", typeof(RectTransform), typeof(Image), typeof(BuildingQueuePrefab), typeof(TextHoverTrigger)));
+
+        SetPrivateField(panel, "cityName", nameObj.GetComponent<TMP_Text>());
+        SetPrivateField(panel, "cityRecruitablePopulation", popObj.GetComponent<TMP_Text>());
+        SetPrivateField(panel, "buildingIconParent", buildingParent.transform);
+        SetPrivateField(panel, "buildingIconPrefab", iconPrefab);
+        SetPrivateField(panel, "graphicsParent", graphicsParent);
+        SetPrivateField(panel, "optionPrefab", optionPrefab);
+
+        panel.RefreshPanelData(city);
+
+        GameObject recOptionsParent = (GameObject)typeof(CityPanel).GetField("recruitmentOptionsParent", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(panel);
+        Transform activeQueueParent = (Transform)typeof(CityPanel).GetField("activeRecruitmentQueueParent", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(panel);
+
+        Assert.IsNotNull(recOptionsParent);
+        Assert.IsNotNull(activeQueueParent);
+        Assert.AreEqual(1, recOptionsParent.transform.childCount);
+        Assert.AreEqual(1, activeQueueParent.childCount);
+
+        ActiveRecruitmentQueueItem queueItem = activeQueueParent.GetChild(0).GetComponent<ActiveRecruitmentQueueItem>();
+        Assert.IsNotNull(queueItem);
+        queueItem.OnPointerClick(null);
+
+        Assert.AreEqual(0, city.RecruitmentQueue.Count);
+        Assert.AreEqual(0, activeQueueParent.childCount);
+        Assert.AreEqual(10, city.recruitablePopulation);
+    }
+
+    [Test]
+    public void CityPanel_BindsSceneRecruitmentQueueTemplateScrollRectsAndTogglesVisibility()
+    {
+        UnitBase levyBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        SetPrivateField(levyBase, "unitName", "Levy Infantry");
+        SetPrivateField(levyBase, "recruitmentCost", 10);
+        SetPrivateField(levyBase, "recruitmentTime", 2);
+
+        GameObject cityObj = Track(new GameObject("TemplateCity"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.cityName = "Omnia";
+        city.buildings = new List<CityBuilding>();
+        city.recruitableUnits = new List<UnitRecruitmentCapability>
+        {
+            new UnitRecruitmentCapability(levyBase, 2)
+        };
+        city.SetRecruitablePopulation(10);
+        Assert.IsTrue(city.RequestAdditionToRecruitmentQueue(levyBase, 1));
+
+        GameObject panelObj = Track(new GameObject("CityViewer"));
+        CityPanel panel = panelObj.AddComponent<CityPanel>();
+
+        GameObject graphicsParent = Track(new GameObject("Graphics", typeof(RectTransform)));
+        graphicsParent.transform.SetParent(panelObj.transform, false);
+
+        GameObject recQueueObj = Track(new GameObject("RecruitmentQueue", typeof(RectTransform)));
+        recQueueObj.transform.SetParent(panelObj.transform, false);
+
+        GameObject availableObj = Track(new GameObject("AvailableQueue", typeof(RectTransform), typeof(ScrollRect)));
+        availableObj.transform.SetParent(recQueueObj.transform, false);
+        GameObject availableContent = Track(new GameObject("TextParent", typeof(RectTransform), typeof(VerticalLayoutGroup)));
+        availableContent.transform.SetParent(availableObj.transform, false);
+        availableObj.GetComponent<ScrollRect>().content = availableContent.GetComponent<RectTransform>();
+
+        GameObject currentObj = Track(new GameObject("CurrentQueue", typeof(RectTransform), typeof(ScrollRect)));
+        currentObj.transform.SetParent(recQueueObj.transform, false);
+        GameObject currentContent = Track(new GameObject("TextParent", typeof(RectTransform), typeof(VerticalLayoutGroup)));
+        currentContent.transform.SetParent(currentObj.transform, false);
+        currentObj.GetComponent<ScrollRect>().content = currentContent.GetComponent<RectTransform>();
+
+        GameObject nameObj = Track(new GameObject("CityName", typeof(RectTransform), typeof(TMP_Text)));
+        GameObject popObj = Track(new GameObject("PopText", typeof(RectTransform), typeof(TMP_Text)));
+        GameObject buildingParent = Track(new GameObject("Buildings", typeof(RectTransform)));
+
+        SetPrivateField(panel, "cityName", nameObj.GetComponent<TMP_Text>());
+        SetPrivateField(panel, "cityRecruitablePopulation", popObj.GetComponent<TMP_Text>());
+        SetPrivateField(panel, "buildingIconParent", buildingParent.transform);
+        SetPrivateField(panel, "graphicsParent", graphicsParent);
+
+        panel.ShowCityPanel(false);
+        Assert.IsFalse(recQueueObj.activeSelf);
+
+        panel.ShowCityPanel(true);
+        Assert.IsTrue(recQueueObj.activeSelf);
+
+        panel.RefreshPanelData(city);
+
+        Assert.AreEqual(1, availableContent.transform.childCount);
+        Assert.AreEqual(1, currentContent.transform.childCount);
+
+        ActiveRecruitmentQueueItem activeItem = currentContent.transform.GetChild(0).GetComponent<ActiveRecruitmentQueueItem>();
+        Assert.IsNotNull(activeItem);
+        activeItem.OnPointerClick(null);
+        Assert.AreEqual(0, city.RecruitmentQueue.Count);
+        Assert.AreEqual(0, currentContent.transform.childCount);
+    }
+
+    [Test]
+    public void CampaignMapManager_DeploySplitAndMergeArmies_TransfersUnitsCorrectly()
+    {
+        MapFactionBase fBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        SetPrivateField(fBase, "factionTag", "BRE");
+        MapFaction playerFaction = new MapFaction(fBase);
+
+        GameObject regionObj = Track(new GameObject("Region_VAL"));
+        regionObj.AddComponent<SpriteRenderer>();
+        Region region = regionObj.AddComponent<Region>();
+        SetPrivateField(region, "regionCode", "VAL");
+        SetPrivateField(region, "regionName", "Valken");
+        region.InitializeRegion();
+
+        GameObject mgrObj = Track(new GameObject("CampaignMapManager"));
+        CampaignMapManager mgr = mgrObj.AddComponent<CampaignMapManager>();
+        CampaignMapManager.i = mgr;
+        SetPrivateField(mgr, "playerFaction", playerFaction);
+        typeof(CampaignMapManager).GetProperty("fieldArmies", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(mgr, new List<FieldArmy>());
+
+        GameObject prefabObj = Track(new GameObject("ArmyPrefab"));
+        FieldArmy armyPrefab = prefabObj.AddComponent<FieldArmy>();
+        SetPrivateField(mgr, "fieldArmyPrefab", armyPrefab);
+
+        GameObject cityObj = Track(new GameObject("ValkenCity"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.cityName = "Valken";
+        typeof(MapCity).GetProperty("owner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(city, playerFaction);
+        typeof(MapCity).GetProperty("HomeRegion", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(city, region);
+
+        UnitBase unitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        SetPrivateField(unitBase, "unitName", "Spearmen");
+        CampaignUnit u1 = new CampaignUnit(new UnitArmor(0, 0, 0), unitBase);
+        CampaignUnit u2 = new CampaignUnit(new UnitArmor(0, 0, 0), unitBase);
+        city.AddToGarrison(u1);
+        city.AddToGarrison(u2);
+
+        Assert.IsTrue(mgr.DeploySingleUnitFromGarrison(city, u1, new Vector2(3f, 4f)));
+        Assert.AreEqual(1, city.GarrisonUnitCount);
+        Assert.AreEqual(1, mgr.fieldArmies.Count);
+        FieldArmy army1 = mgr.fieldArmies[0];
+        Assert.AreEqual(1, army1.units.Count);
+        Assert.AreEqual(3f, army1.transform.position.x, 0.01f);
+
+        Assert.IsTrue(mgr.DeploySingleUnitFromGarrison(city, u2, new Vector2(5f, 6f)));
+        Assert.AreEqual(0, city.GarrisonUnitCount);
+        Assert.AreEqual(2, mgr.fieldArmies.Count);
+        FieldArmy army2 = mgr.fieldArmies[1];
+
+        Assert.IsTrue(mgr.MergeArmies(army2, army1));
+        Assert.AreEqual(2, army1.units.Count);
+        Assert.AreEqual(1, mgr.fieldArmies.Count);
+
+        Assert.IsTrue(mgr.SplitSingleUnitFromArmy(army1, u2, new Vector2(8f, 9f)));
+        Assert.AreEqual(1, army1.units.Count);
+        Assert.AreEqual(2, mgr.fieldArmies.Count);
+    }
+
+    [Test]
     public void BlankCombatSceneScale_AlazacSiege_GeneratesWallsBuildingsMainRoadsAndSideRoads()
     {
         Random.InitState(2026);

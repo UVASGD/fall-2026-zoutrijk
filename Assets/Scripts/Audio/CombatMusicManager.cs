@@ -41,6 +41,7 @@ public class CombatMusicManager : MonoBehaviour
 
         hasTriggeredMeleeClash = true;
         onFirstMeleeDamage?.Invoke();
+        AudioManager.Instance?.PlayBattleAmbience();
 
         if (meleeClashTheme != null)
         {
