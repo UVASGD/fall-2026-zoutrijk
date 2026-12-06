@@ -92,6 +92,7 @@ public class BattleSetup : MonoBehaviour
             Debug.LogError("BattleSetup requires a BattleMapMessenger.");
             return;
         }
+        cachedMessenger = battleMapMessenger;
 
         deploymentCounts.Clear();
         deploymentCounts.AddRange(battleMapMessenger.unitDeploymentCounts);
@@ -101,6 +102,17 @@ public class BattleSetup : MonoBehaviour
             initialPlayerUnitCount = CountArmyUnits(playerArmy);
         }
         initialEnemyUnitCount = CountArmyUnits(enemyArmy);
+
+        if (poolWarmCoroutine != null)
+        {
+            StopCoroutine(poolWarmCoroutine);
+            poolWarmCoroutine = null;
+        }
+        int totalPoolTarget = initialPlayerUnitCount + initialEnemyUnitCount;
+        if (totalPoolTarget > 0)
+        {
+            poolWarmCoroutine = StartCoroutine(WarmCharacterPoolRoutine(totalPoolTarget));
+        }
 
         deploymentPhaseUI = deploymentPhaseUI != null
             ? deploymentPhaseUI
@@ -520,6 +532,70 @@ public class BattleSetup : MonoBehaviour
             : null;
     }
 
+    private BattleMapMessenger cachedMessenger;
+    private readonly Queue<FieldCharacter> characterPool = new Queue<FieldCharacter>();
+    private Transform characterPoolRoot;
+    private Coroutine poolWarmCoroutine;
+    private const int PoolWarmPerFrame = 20;
+
+    private BattleMapMessenger GetMessenger()
+    {
+        if (cachedMessenger == null)
+        {
+            cachedMessenger = FindAnyObjectByType<BattleMapMessenger>();
+        }
+        return cachedMessenger;
+    }
+
+    private bool EnsureFieldCharacterPrefab()
+    {
+        if (fieldCharacterPrefab != null) return true;
+        fieldCharacterPrefab = FindAnyObjectByType<FieldCharacter>();
+        return fieldCharacterPrefab != null;
+    }
+
+    private void EnsurePoolRoot()
+    {
+        if (characterPoolRoot != null) return;
+        GameObject rootObj = new GameObject("FieldCharacterPool");
+        rootObj.SetActive(false);
+        characterPoolRoot = rootObj.transform;
+    }
+
+    private System.Collections.IEnumerator WarmCharacterPoolRoutine(int targetCount)
+    {
+        if (!EnsureFieldCharacterPrefab()) yield break;
+        EnsurePoolRoot();
+
+        int spawned = 0;
+        while (characterPool.Count < targetCount && spawned < targetCount)
+        {
+            int batch = Mathf.Min(PoolWarmPerFrame, targetCount - characterPool.Count);
+            for (int i = 0; i < batch; i++)
+            {
+                FieldCharacter pooled = Instantiate(fieldCharacterPrefab, characterPoolRoot);
+                characterPool.Enqueue(pooled);
+                spawned++;
+            }
+            yield return null;
+        }
+        poolWarmCoroutine = null;
+    }
+
+    private FieldCharacter RentCharacter()
+    {
+        while (characterPool.Count > 0)
+        {
+            FieldCharacter pooled = characterPool.Dequeue();
+            if (pooled == null) continue;
+            pooled.transform.SetParent(null, false);
+            pooled.gameObject.SetActive(true);
+            return pooled;
+        }
+
+        return Instantiate(fieldCharacterPrefab);
+    }
+
     private void DeploySelectedUnit(OverlayTile tile)
     {
         if (selectedUnitBase == null || !IsTileInPlayerDeploymentZone(tile))
@@ -536,21 +612,76 @@ public class BattleSetup : MonoBehaviour
             return;
         }
 
-        if (fieldCharacterPrefab == null)
+        if (!EnsureFieldCharacterPrefab())
         {
-            fieldCharacterPrefab = FindAnyObjectByType<FieldCharacter>();
-            if (fieldCharacterPrefab == null)
-            {
-                Debug.LogError("BattleSetup requires a FieldCharacter prefab for deployment.");
-                deploymentCount.count++;
-                return;
-            }
+            Debug.LogError("BattleSetup requires a FieldCharacter prefab for deployment.");
+            deploymentCount.count++;
+            return;
         }
 
-        FieldCharacter character = Instantiate(fieldCharacterPrefab);
+        SpawnPlayerUnit(selectedUnitBase, tile, GetMessenger());
+        deploymentPhaseUI?.TryDecrement(selectedUnitBase);
+        selectedUnitBase = deploymentCount.count > 0 ? selectedUnitBase : null;
+    }
+
+    /// <summary>
+    /// Deploys the currently selected unit type across a batch of tiles in one pass,
+    /// refreshing the deployment UI once at the end.
+    /// </summary>
+    public void DeploySelectedUnits(IReadOnlyList<OverlayTile> tiles)
+    {
+        if (tiles == null || tiles.Count == 0 || selectedUnitBase == null)
+        {
+            return;
+        }
+
+        UnitDeploymentCount deploymentCount = deploymentCounts.Find(item => item.unitBase == selectedUnitBase);
+        if (deploymentCount == null || deploymentCount.count <= 0)
+        {
+            selectedUnitBase = null;
+            return;
+        }
+
+        if (!EnsureFieldCharacterPrefab())
+        {
+            Debug.LogError("BattleSetup requires a FieldCharacter prefab for deployment.");
+            return;
+        }
+
+        BattleMapMessenger messenger = GetMessenger();
+        UnitBase unitToDeploy = selectedUnitBase;
+        int deployedAny = 0;
+
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            OverlayTile tile = tiles[i];
+            if (tile == null || tile.RestingObject != null || !IsTileInPlayerDeploymentZone(tile))
+            {
+                continue;
+            }
+
+            if (!deploymentCount.TryDecrement())
+            {
+                break;
+            }
+
+            SpawnPlayerUnit(unitToDeploy, tile, messenger);
+            deployedAny++;
+        }
+
+        if (deployedAny > 0)
+        {
+            deploymentPhaseUI?.TryDecrement(unitToDeploy);
+        }
+
+        selectedUnitBase = deploymentCount.count > 0 ? unitToDeploy : null;
+    }
+
+    private void SpawnPlayerUnit(UnitBase unitBase, OverlayTile tile, BattleMapMessenger messenger)
+    {
+        FieldCharacter character = RentCharacter();
         character.PlayerControlled = true;
-        character.SetupUnit(selectedUnitBase, tile.gridLocation);
-        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        character.SetupUnit(unitBase, tile.gridLocation);
         if (messenger != null && messenger.battleContext != null)
         {
             character.ApplyGeneralStatModifiers(messenger.battleContext.playerGeneral, messenger.battleContext.enemyGeneral);
@@ -560,8 +691,6 @@ public class BattleSetup : MonoBehaviour
             firstDeployedCharacter = character;
         }
         lastDeployedCharacter = character;
-        deploymentPhaseUI?.TryDecrement(selectedUnitBase);
-        selectedUnitBase = deploymentCount.count > 0 ? selectedUnitBase : null;
     }
 
     private void EndDeployment()
@@ -694,6 +823,12 @@ public class BattleSetup : MonoBehaviour
         int width = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(totalEnemyUnits)));
         int index = 0;
 
+        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        General enemyGeneral = messenger != null && messenger.battleContext != null ? messenger.battleContext.enemyGeneral : null;
+        General playerGeneral = messenger != null && messenger.battleContext != null ? messenger.battleContext.playerGeneral : null;
+        List<OverlayTile> fallbackEnemyTiles = null;
+        int fallbackTileCursor = 0;
+
         foreach (KeyValuePair<UnitBase, int> unitGroup in enemyUnitCounts)
         {
             for (int unitIndex = 0; unitIndex < unitGroup.Value; unitIndex++)
@@ -701,24 +836,79 @@ public class BattleSetup : MonoBehaviour
                 Vector2Int location = enemyAnchor
                     + cardinalEnemyDirection * (index / width)
                     + GetPerpendicularDirection(cardinalEnemyDirection) * (index % width);
-                if (!TryFindAvailableEnemyTile(location, occupiedTiles, out OverlayTile tile))
+                if (!TryFindAvailableEnemyTileFast(location, enemyAnchor, occupiedTiles, ref fallbackEnemyTiles, ref fallbackTileCursor, out OverlayTile tile))
                 {
                     Debug.LogError($"BattleSetup could not find a tile for enemy unit {unitGroup.Key.UnitName}.");
                     continue;
                 }
 
-                FieldCharacter character = Instantiate(fieldCharacterPrefab);
+                FieldCharacter character = RentCharacter();
                 character.PlayerControlled = false;
                 character.SetupUnit(unitGroup.Key, tile.gridLocation);
-                BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
-                if (messenger != null && messenger.battleContext != null)
+                if (enemyGeneral != null || playerGeneral != null)
                 {
-                    character.ApplyGeneralStatModifiers(messenger.battleContext.enemyGeneral, messenger.battleContext.playerGeneral);
+                    character.ApplyGeneralStatModifiers(enemyGeneral, playerGeneral);
                 }
                 occupiedTiles.Add(tile);
                 index++;
             }
         }
+    }
+
+    private bool TryFindAvailableEnemyTileFast(
+        Vector2Int preferredLocation,
+        Vector2Int enemyAnchor,
+        HashSet<OverlayTile> occupiedTiles,
+        ref List<OverlayTile> fallbackTiles,
+        ref int fallbackCursor,
+        out OverlayTile tile)
+    {
+        if (MapManager.i != null
+            && MapManager.i.TryGetOverlayTile(preferredLocation, out OverlayTile directTile)
+            && IsTileInEnemyDeploymentZone(directTile)
+            && !occupiedTiles.Contains(directTile))
+        {
+            tile = directTile;
+            return true;
+        }
+
+        if (fallbackTiles == null)
+        {
+            fallbackTiles = new List<OverlayTile>();
+            if (MapManager.i != null && MapManager.i.map != null)
+            {
+                for (int x = EnemyDeploymentZone.xMin; x < EnemyDeploymentZone.xMax; x++)
+                {
+                    for (int y = EnemyDeploymentZone.yMin; y < EnemyDeploymentZone.yMax; y++)
+                    {
+                        if (MapManager.i.TryGetOverlayTile(new Vector2Int(x, y), out OverlayTile candidate)
+                            && IsTileInEnemyDeploymentZone(candidate))
+                        {
+                            fallbackTiles.Add(candidate);
+                        }
+                    }
+                }
+                fallbackTiles.Sort((a, b) =>
+                {
+                    int distA = (a.gridLocation - enemyAnchor).sqrMagnitude;
+                    int distB = (b.gridLocation - enemyAnchor).sqrMagnitude;
+                    return distA.CompareTo(distB);
+                });
+            }
+        }
+
+        while (fallbackCursor < fallbackTiles.Count)
+        {
+            OverlayTile candidate = fallbackTiles[fallbackCursor++];
+            if (!occupiedTiles.Contains(candidate))
+            {
+                tile = candidate;
+                return true;
+            }
+        }
+
+        tile = null;
+        return false;
     }
 
     private bool TryFindAvailableEnemyTile(

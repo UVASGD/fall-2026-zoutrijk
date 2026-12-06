@@ -332,6 +332,7 @@ public class BattleManager : MonoBehaviour
 
         if(attackType == AttackType.Melee)
         {
+            attacker.ConsumeFatigue(FieldCharacter.FatigueAttackCost);
             int baseDamage = attacker.Unit.strength + attacker.UnitWeapon.BaseDamage;
             int attackerDamage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * attacker.AttackDamageMultiplier));
             receiver.TakeDamage(attackerDamage, attacker.UnitWeapon.DamageType);
@@ -372,6 +373,8 @@ public class BattleManager : MonoBehaviour
 
     private void LaunchProjectile(FieldCharacter attacker)
     {
+        TriggerBombardFireShake(attacker);
+
         GameObject projectileObject = new GameObject($"{attacker.name} Projectile");
         projectileObject.transform.position = attacker.transform.position;
         ProjectileInstance projectileInstance = projectileObject.AddComponent<ProjectileInstance>();
@@ -382,6 +385,52 @@ public class BattleManager : MonoBehaviour
             attacker.PlayerControlled,
             0.2f,
             attacker.AttackDamageMultiplier);
+    }
+
+    public void PerformGroundAttack(FieldCharacter attacker, OverlayTile targetTile)
+    {
+        if (attacker == null || attacker.IsDead || attacker.IsReloading || targetTile == null)
+        {
+            return;
+        }
+
+        if (!attacker.IsRanged || attacker.RangedProjectile == null)
+        {
+            return;
+        }
+
+        TriggerBombardFireShake(attacker);
+
+        GameObject projectileObject = new GameObject($"{attacker.name} GroundProjectile");
+        projectileObject.transform.position = attacker.transform.position;
+        ProjectileInstance projectileInstance = projectileObject.AddComponent<ProjectileInstance>();
+        DamageType damageType = attacker.UnitWeapon != null ? attacker.UnitWeapon.DamageType : DamageType.Blunt;
+        projectileInstance.Initialize(
+            attacker.RangedProjectile,
+            null,
+            damageType,
+            attacker.PlayerControlled,
+            0.2f,
+            attacker.AttackDamageMultiplier,
+            targetTile);
+    }
+
+    private static void TriggerBombardFireShake(FieldCharacter attacker)
+    {
+        if (!IsBombardUnit(attacker)) return;
+        CameraEffects.ShakeNear(attacker.transform.position, 0.85f, 0.5f, 26f);
+    }
+
+    private static bool IsBombardUnit(FieldCharacter attacker)
+    {
+        if (attacker == null || attacker.RangedProjectile == null) return false;
+        if (attacker.RangedProjectile.SplashRadius > 0 || attacker.RangedProjectile.CraterTile != null) return true;
+        if (attacker.Unit != null && attacker.Unit._base != null &&
+            attacker.Unit._base.name.IndexOf("Bombard", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return true;
+        }
+        return attacker.RangedProjectile.name.IndexOf("Bombard", System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     /// <summary>

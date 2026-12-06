@@ -16,4 +16,5 @@ MonoBehaviour:
   damage: 100
   splashRadius: 5
   craterTile: {fileID: 11400000, guid: 384960028c952dd44a26cbc668b1a610, type: 2}
+  craterStructure: {fileID: 11400000, guid: 37e38a1868e52c44a89d48b5658f0071, type: 2}
   impactParticlesPrefab: {fileID: 3307501319124612149, guid: fdb29c4a916a94c4dbfc7d7fb8a6b3ea, type: 3}

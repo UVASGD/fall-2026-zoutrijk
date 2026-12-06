@@ -83,4 +83,73 @@ public class MoraleShatterTests
         Assert.IsTrue(lowMoraleUnit.IsShattered);
         Assert.AreEqual(0f, lowMoraleUnit.CurrentMorale);
     }
+
+    [Test]
+    public void ShatteredUnit_RecoversMoraleOverTime_AndReturnsToBattle()
+    {
+        FieldCharacter unit = CreateTestCharacter(morale: 4);
+        unit.ApplyMoraleLoss(50f, Vector2Int.zero);
+        Assert.IsTrue(unit.IsShattered);
+        Assert.AreEqual(0f, unit.CurrentMorale);
+
+        // Simulate time passing until morale reaches recovery threshold (55% of 40 = 22)
+        unit.UpdateShatteredMoraleRecovery(3.0f); // +24 morale
+        Assert.IsFalse(unit.IsShattered);
+        Assert.GreaterOrEqual(unit.CurrentMorale, unit.MaxMorale * 0.55f);
+        Assert.AreEqual(FieldCharacter.BehaviorState.Idle, unit.CurrentBehavior);
+    }
+
+    [Test]
+    public void Fatigue_DrainsWhenMovingAndReplenishesSlightlyWhenIdle()
+    {
+        FieldCharacter unit = CreateTestCharacter(morale: 5);
+        Assert.AreEqual(1f, unit.FatigueRatio, 0.001f);
+
+        typeof(FieldCharacter).GetProperty("CurrentBehavior", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?.SetValue(unit, FieldCharacter.BehaviorState.Moving);
+        unit.UpdateFatigue(4.0f);
+        float afterMove = unit.CurrentFatigue;
+        Assert.Less(afterMove, 100f);
+
+        typeof(FieldCharacter).GetProperty("CurrentBehavior", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?.SetValue(unit, FieldCharacter.BehaviorState.Idle);
+        unit.UpdateFatigue(2.0f);
+        Assert.Greater(unit.CurrentFatigue, afterMove);
+        Assert.LessOrEqual(unit.CurrentFatigue, 100f);
+    }
+
+    [Test]
+    public void UnhitUnit_ResistsShatteringFromNearbyAllyDeaths()
+    {
+        FieldCharacter unhitWitness = CreateTestCharacter(morale: 2, vitality: 10);
+        unhitWitness.PlayerControlled = true;
+
+        GameObject gridObj = Track(new GameObject("Grid"));
+        Grid grid = gridObj.AddComponent<Grid>();
+        OverlayTile witnessTile = Track(new GameObject("WitnessTile")).AddComponent<OverlayTile>();
+        witnessTile.gridLocation = Vector2Int.zero;
+        witnessTile.transform.SetParent(grid.transform);
+
+        typeof(FieldCharacter).GetField("tilePosition", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?.SetValue(unhitWitness, witnessTile);
+
+        MethodInfo deathMethod = typeof(FieldCharacter).GetMethod("FieldUnitDeath", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(deathMethod);
+
+        for (int i = 0; i < 6; i++)
+        {
+            FieldCharacter dyingAlly = CreateTestCharacter(morale: 2, vitality: 10);
+            dyingAlly.PlayerControlled = true;
+            OverlayTile allyTile = Track(new GameObject($"AllyTile_{i}")).AddComponent<OverlayTile>();
+            allyTile.gridLocation = new Vector2Int(1, 0);
+            allyTile.transform.SetParent(grid.transform);
+            typeof(FieldCharacter).GetField("tilePosition", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.SetValue(dyingAlly, allyTile);
+
+            deathMethod.Invoke(dyingAlly, null);
+        }
+
+        Assert.IsFalse(unhitWitness.IsShattered);
+        Assert.GreaterOrEqual(unhitWitness.CurrentMorale, unhitWitness.MaxMorale * 0.25f);
+    }
 }

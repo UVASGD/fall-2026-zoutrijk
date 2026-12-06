@@ -12,8 +12,8 @@ public class PixelFireEffect : MonoBehaviour
     [SerializeField] private float intensity = 1f;
     [SerializeField] private float footprintRadius = 0.45f;
     [SerializeField] private bool playOnAwake = true;
-    [SerializeField] private string sortingLayerName = "Default";
-    [SerializeField] private int sortingOrder = 25;
+    [SerializeField] private string sortingLayerName = "Wall";
+    [SerializeField] private int sortingOrder = 50;
 
     [Header("Pixel Styling")]
     [SerializeField] private int flameTextureSize = 8;
@@ -84,13 +84,14 @@ public class PixelFireEffect : MonoBehaviour
     /// <summary>
     /// Spawns a ready-to-use PixelFireEffect at a world position for pillaging or destruction.
     /// </summary>
-    public static PixelFireEffect SpawnAt(Vector3 worldPosition, float fireIntensity = 1f, float durationSeconds = -1f, Transform parent = null)
+    public static PixelFireEffect SpawnAt(Vector3 worldPosition, float fireIntensity = 1f, float durationSeconds = -1f, Transform parent = null, float radius = 0.45f)
     {
         GameObject go = new GameObject("PixelFireEffect");
         if (parent != null) go.transform.SetParent(parent, true);
         go.transform.position = worldPosition;
 
         PixelFireEffect effect = go.AddComponent<PixelFireEffect>();
+        effect.SetFootprintRadius(radius);
         effect.SetIntensity(fireIntensity);
         effect.PlayFire(durationSeconds);
         return effect;
@@ -139,6 +140,28 @@ public class PixelFireEffect : MonoBehaviour
     /// <summary>
     /// Adjusts emission rates and spread for small props vs. large city buildings.
     /// </summary>
+    public void SetFootprintRadius(float newRadius)
+    {
+        footprintRadius = Mathf.Max(0.2f, newRadius);
+        if (!initialized) return;
+
+        if (flameSystem != null)
+        {
+            var shape = flameSystem.shape;
+            shape.scale = new Vector3(footprintRadius * 2f, footprintRadius * 0.6f, 0.05f);
+        }
+        if (emberSystem != null)
+        {
+            var shape = emberSystem.shape;
+            shape.scale = new Vector3(footprintRadius * 1.8f, footprintRadius * 0.5f, 0.05f);
+        }
+        if (smokeSystem != null)
+        {
+            var shape = smokeSystem.shape;
+            shape.scale = new Vector3(footprintRadius * 1.6f, footprintRadius * 0.4f, 0.05f);
+        }
+    }
+
     public void SetIntensity(float newIntensity)
     {
         intensity = Mathf.Max(0.1f, newIntensity);
@@ -152,8 +175,8 @@ public class PixelFireEffect : MonoBehaviour
         if (initialized) return;
         initialized = true;
 
-        Shader spriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-        if (spriteShader == null) spriteShader = Shader.Find("Sprites/Default");
+        Shader spriteShader = Shader.Find("Sprites/Default");
+        if (spriteShader == null) spriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
         sharedParticleMaterial = new Material(spriteShader);
 
         flameTexture = CreatePixelFlameTexture(Mathf.Max(4, flameTextureSize));
@@ -225,7 +248,7 @@ public class PixelFireEffect : MonoBehaviour
         main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.42f);
         main.gravityModifier = -0.15f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 120;
+        main.maxParticles = 180;
 
         var shape = ps.shape;
         shape.enabled = true;
@@ -272,7 +295,7 @@ public class PixelFireEffect : MonoBehaviour
         main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.11f);
         main.gravityModifier = -0.1f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 60;
+        main.maxParticles = 100;
 
         var shape = ps.shape;
         shape.enabled = true;
@@ -312,7 +335,7 @@ public class PixelFireEffect : MonoBehaviour
         main.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 0.7f);
         main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.48f);
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 60;
+        main.maxParticles = 100;
 
         var shape = ps.shape;
         shape.enabled = true;

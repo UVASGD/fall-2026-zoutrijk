@@ -25,6 +25,8 @@ public class BattleMapMessenger : MonoBehaviour
     public bool hasRandomizedLighting;
     public bool isWinterBattle;
     public BattleLightingController.LightingMood battleLightingMood = BattleLightingController.LightingMood.Auto;
+    public bool hasRandomizedWeather;
+    public BattleWeatherController.WeatherType battleWeather = BattleWeatherController.WeatherType.Auto;
 
     public void ResetForNewBattle()
     {
@@ -40,11 +42,13 @@ public class BattleMapMessenger : MonoBehaviour
         hasRandomizedLighting = false;
         isWinterBattle = false;
         battleLightingMood = BattleLightingController.LightingMood.Auto;
+        hasRandomizedWeather = false;
+        battleWeather = BattleWeatherController.WeatherType.Auto;
     }
 
     /// <summary>
-    /// Randomizes the battle time-of-day mood while respecting the current campaign season
-    /// (WinterPale is only eligible during winter turns).
+    /// Randomizes the battle time-of-day mood and weather while respecting the current campaign season
+    /// (WinterPale and Snow are only eligible during winter turns).
     /// </summary>
     public void RandomizeBattleLighting(bool isWinter)
     {
@@ -70,6 +74,18 @@ public class BattleMapMessenger : MonoBehaviour
             };
 
         battleLightingMood = pool[Random.Range(0, pool.Length)];
+        RandomizeBattleWeather(isWinter);
+    }
+
+    /// <summary>
+    /// Randomizes the battle weather while respecting the current campaign season
+    /// (Snow is exclusive to winter battles).
+    /// </summary>
+    public void RandomizeBattleWeather(bool isWinter)
+    {
+        isWinterBattle = isWinter;
+        hasRandomizedWeather = true;
+        battleWeather = BattleWeatherController.ResolveAutoWeather(isWinter);
     }
 
     public void SetUnitDeploymentCounts(BattleArmyData army)

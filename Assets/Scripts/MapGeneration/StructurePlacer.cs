@@ -88,6 +88,37 @@ public class StructurePlacer : MonoBehaviour
     }
 
     /// <summary>
+    /// Clears tiles previously painted by a StructureData at the given origin across targetTilemaps.
+    /// </summary>
+    public void ClearStructureFootprint(StructureData structure, Vector3Int origin)
+    {
+        if (structure == null || targetTilemaps == null)
+        {
+            return;
+        }
+
+        int layerCount = Mathf.Min(structure.layers.Count, targetTilemaps.Count);
+        for (int i = 0; i < layerCount; i++)
+        {
+            Tilemap currentMap = targetTilemaps[i];
+            if (currentMap == null) continue;
+
+            LayerData layerData = structure.layers[i];
+            for (int x = 0; x < layerData.columns.Count; x++)
+            {
+                ColumnData columnData = layerData.columns[x];
+                for (int y = 0; y < columnData.rows.Count; y++)
+                {
+                    if (columnData.rows[y] != -1)
+                    {
+                        currentMap.SetTile(new Vector3Int(origin.x + x, origin.y + y, 0), null);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Places a baked structure onto a scene's tilemaps, optionally clearing or populating the walkable layer underneath its footprint.
     /// </summary>
     public void PlaceStructure(StructureData structure, Vector3Int origin, bool clearWalkableLayer, bool populateWalkableLayer = false)

@@ -295,6 +295,100 @@ public class CityGenerationOverhaulTests
         Assert.Greater(generator.PlacedBuildings.Count, 0);
     }
 
+    [Test]
+    public void GenerateCity_WithFarmlandsEnabledInSiegeProfile_PlacesWalkableWheatChunksOutsideCity()
+    {
+        Random.InitState(901);
+
+        GameObject cityObj = new GameObject("FarmCity");
+        createdObjects.Add(cityObj);
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.cityName = "Oatfield";
+        city.SiegeProfile.overrideCitySettings = true;
+        city.SiegeProfile.enableFarmlands = true;
+        city.SiegeProfile.farmlandPatchCount = 3;
+        city.SiegeProfile.chunksPerFarmlandPatch = 4;
+        city.SiegeProfile.minFarmlandDistanceFromCity = 3;
+        city.SiegeProfile.maxFarmlandDistanceFromCity = 18;
+        generator.wheatChunk = CreateDummyStructure(4, 4);
+
+        int[,] terrain = new int[16, 16];
+        for (int x = 0; x < 16; x++)
+        {
+            for (int y = 0; y < 16; y++)
+            {
+                terrain[x, y] = 1;
+            }
+        }
+        terrain[8, 8] = 3;
+        BattleMapSeedData seed = new BattleMapSeedData(terrain, null, city, isSiegeBattle: true);
+
+        generator.GenerateCity(seed);
+
+        int farmlandCells = CountCellType(ProceduralCityGenerator.CellType.Farmland);
+        Assert.Greater(farmlandCells, 0, "Expected procedural farmlands to be placed when enabled in CitySiegeProfile.");
+        Assert.AreEqual(0, farmlandCells % 16, "Each 4x4 wheat chunk should occupy 16 grid cells.");
+    }
+
+    [Test]
+    public void WheatFireManager_IgnitesSpreadsAndCharsToBurntChunk_StoppingFireEmission()
+    {
+        GameObject fireMgrObj = new GameObject("WheatFireManager");
+        createdObjects.Add(fireMgrObj);
+        WheatFireManager fireMgr = fireMgrObj.AddComponent<WheatFireManager>();
+        StructureData burntChunk = CreateDummyStructure(4, 4);
+        StructureData intactChunk = CreateDummyStructure(4, 4);
+        fireMgr.Configure(burntChunk);
+
+        var plot1 = fireMgr.RegisterWheatPlot(new Vector2Int(0, 0), 4, 4, intactChunk);
+        var plot2 = fireMgr.RegisterWheatPlot(new Vector2Int(4, 0), 4, 4, intactChunk);
+
+        Assert.IsTrue(fireMgr.TryIgniteAtGridPosition(new Vector2Int(1, 2)));
+        Assert.AreEqual(WheatPlotState.Burning, plot1.State);
+        Assert.IsNotNull(plot1.FireEffect);
+
+        // Advance past spreadIntervalSeconds (3.5s) -> plot2 ignites
+        fireMgr.AdvanceFires(4.0f);
+        Assert.AreEqual(WheatPlotState.Burning, plot2.State);
+        Assert.IsNotNull(plot2.FireEffect);
+
+        // Advance past remaining burnDurationSeconds (10s total) -> plot1 chars and stops emitting
+        fireMgr.AdvanceFires(6.5f);
+        Assert.AreEqual(WheatPlotState.Charred, plot1.State);
+        ParticleSystem ps = plot1.FireEffect.GetComponentInChildren<ParticleSystem>();
+        Assert.IsNotNull(ps);
+        Assert.IsFalse(ps.isEmitting, "Charred wheat plot should no longer emit fire particles.");
+    }
+
+    [Test]
+    public void WheatFireManager_BuildingIgnitesSpreadsAndCharsTo1x1BurntPlot()
+    {
+        GameObject fireMgrObj = new GameObject("WheatFireManager");
+        createdObjects.Add(fireMgrObj);
+        WheatFireManager fireMgr = fireMgrObj.AddComponent<WheatFireManager>();
+
+        StructureData building1 = CreateDummyStructure(3, 3);
+        StructureData building2 = CreateDummyStructure(3, 3);
+
+        var bPlot1 = fireMgr.RegisterBuildingPlot(new Vector2Int(10, 10), 3, 3, building1);
+        var bPlot2 = fireMgr.RegisterBuildingPlot(new Vector2Int(14, 10), 3, 3, building2);
+
+        Assert.IsTrue(fireMgr.TryIgniteAtGridPosition(new Vector2Int(11, 11)));
+        Assert.AreEqual(WheatPlotState.Burning, bPlot1.State);
+        Assert.IsNotNull(bPlot1.FireEffect);
+
+        // Spread across 1-tile spacing gap to neighboring building
+        fireMgr.AdvanceFires(4.0f);
+        Assert.AreEqual(WheatPlotState.Burning, bPlot2.State);
+
+        // Char building 1 and stop particle emission
+        fireMgr.AdvanceFires(6.5f);
+        Assert.AreEqual(WheatPlotState.Charred, bPlot1.State);
+        ParticleSystem ps = bPlot1.FireEffect.GetComponentInChildren<ParticleSystem>();
+        Assert.IsNotNull(ps);
+        Assert.IsFalse(ps.isEmitting, "Charred building should no longer emit fire particles.");
+    }
+
     private bool IsRoadOrPlaza(int x, int y)
     {
         var cell = generator.CityGrid[x, y];

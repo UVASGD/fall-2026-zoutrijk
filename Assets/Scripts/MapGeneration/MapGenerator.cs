@@ -11,7 +11,7 @@ using UnityEngine.Tilemaps;
 [RequireComponent(typeof(StructurePlacer))]
 public class ProceduralCityGenerator : MonoBehaviour
 {
-    public enum CellType { Empty, River, Wall, Gate, Road, SideRoad, Building, Tower, Plaza, Barricade, Landmark, Tree }
+    public enum CellType { Empty, River, Wall, Gate, Road, SideRoad, Building, Tower, Plaza, Barricade, Landmark, Tree, Farmland }
 
     /// <summary>
     /// Controls the macro-level shape of the city's main arterial road network.
@@ -115,6 +115,18 @@ public class ProceduralCityGenerator : MonoBehaviour
     [Range(3, 128)] public int treesPerForestCluster = 18;
     [Range(3, 24)] public int forestClusterRadius = 11;
 
+    [Header("Farmlands")]
+    [Tooltip("Generates clustered 4x4 wheat farmland patches outside the city.")]
+    public bool enableFarmlands = false;
+    [Range(1, 32)] public int farmlandPatchCount = 6;
+    [Range(1, 128)] public int chunksPerFarmlandPatch = 16;
+    [Min(1)] public int minFarmlandDistanceFromCity = 4;
+    [Min(4)] public int maxFarmlandDistanceFromCity = 36;
+    public StructureData wheatChunk;
+    public StructureData burntWheatChunk;
+    public UnityEngine.Tilemaps.TileBase burntPlotTile;
+    public StructureData burntPlotStructure;
+
     [Header("Coastal Docks")]
     [Tooltip("Generates a road-chunk dock into adjacent major oceans (ignoring rivers) when a city overlaps the coastline.")]
     public bool enableCoastalDocks = true;
@@ -138,6 +150,16 @@ public class ProceduralCityGenerator : MonoBehaviour
     public float brazierLightRadius = 6.5f;
     [Tooltip("Spawns small drifting clouds with ground shadows across the battlemap.")]
     public bool enableDynamicClouds = true;
+    [Tooltip("Spawns battle weather particle systems (Sunny, Rain, winter-exclusive Snow, Foggy) and syncs lighting.")]
+    public bool enableBattleWeather = true;
+
+    [Header("Mud & Weather Ground Effects")]
+    [Tooltip("Optional 1x1 mud StructureData variants (auto-loads StructureData/mud1_Data..mud3_Data if empty).")]
+    public List<StructureData> mudTerrainStructures = new List<StructureData>();
+    [Tooltip("Intersperse Perlin-noise mud chunks across open fields during rainy weather.")]
+    public bool enableRainMudPatches = true;
+    [Range(0.05f, 0.35f)] public float rainMudNoiseScale = 0.14f;
+    [Range(0.45f, 0.85f)] public float rainMudThreshold = 0.62f;
 
     [Tooltip("How many tiles to skip between wall tower placements. Values are snapped to the 4x4 grid.")]
     [Min(4)] public int towerSpacing = 16;
@@ -260,6 +282,7 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
 
         // Terrain must claim water and detect any city origin before walls, roads, and buildings are generated.
+        EnsureWheatFireManager()?.ClearPlots();
         GenerateTerrain(seedData);
 
         if (hasCityOrigin || forceCityWithoutOrigin || (seedData != null && seedData.isSiegeBattle))
@@ -275,6 +298,7 @@ public class ProceduralCityGenerator : MonoBehaviour
             if (enableSideRoads) GenerateSmallRoads(placedBuildings);
             if (enableBarricades && ShouldBuildWalls(seedData)) GenerateBarricades();
             if (enableCityTrees) GenerateCityTrees();
+            if (enableFarmlands) GenerateFarmlands();
             if (enableForests) GenerateForests();
         }
         else
@@ -283,6 +307,7 @@ public class ProceduralCityGenerator : MonoBehaviour
             activeCityMaxX = 0;
             activeCityMinY = 0;
             activeCityMaxY = 0;
+            if (enableFarmlands) GenerateFarmlands();
             if (enableForests) GenerateForests();
         }
 
@@ -291,6 +316,19 @@ public class ProceduralCityGenerator : MonoBehaviour
         if (enableDynamicClouds)
         {
             EnsureDynamicCloudOverlay();
+        }
+        if (enableBattleWeather)
+        {
+            EnsureBattleWeatherController();
+        }
+
+        BattlefieldMudManager mudManager = EnsureBattlefieldMudManager();
+        if (enableRainMudPatches
+            && mudManager != null
+            && BattleWeatherController.i != null
+            && BattleWeatherController.i.ActiveWeather == BattleWeatherController.WeatherType.Rain)
+        {
+            GenerateRainMudPatches(seedData, mudManager);
         }
 
         // Execute Placements visually in batched Tilemap.SetTiles calls
@@ -1848,6 +1886,7 @@ public class ProceduralCityGenerator : MonoBehaviour
             {
                 MarkGridAndQueue(x, y, w, h, CellType.Building, building);
                 placedBuildings.Add(new RectInt(x, y, w, h));
+                EnsureWheatFireManager()?.RegisterBuildingPlot(new Vector2Int(x, y), w, h, building);
                 return true;
             }
         }
@@ -2273,9 +2312,124 @@ public class ProceduralCityGenerator : MonoBehaviour
         clouds.ConfigureForMapBounds(worldBounds);
     }
 
+    private void EnsureBattleWeatherController()
+    {
+        if (!Application.isPlaying) return;
+
+        BattleWeatherController weather = BattleWeatherController.i != null
+            ? BattleWeatherController.i
+            : FindAnyObjectByType<BattleWeatherController>();
+
+        if (weather == null)
+        {
+            GameObject weatherObj = new GameObject("BattleWeatherController");
+            weather = weatherObj.AddComponent<BattleWeatherController>();
+        }
+
+        if (placer != null && placer.targetTilemaps != null && placer.targetTilemaps.Count > 0)
+        {
+            Tilemap refMap = placer.targetTilemaps[0];
+            if (refMap != null && refMap.layoutGrid != null)
+            {
+                Grid grid = refMap.layoutGrid;
+                Vector3 p0 = grid.GetCellCenterWorld(new Vector3Int(0, 0, 0));
+                Vector3 p1 = grid.GetCellCenterWorld(new Vector3Int(mapWidth, 0, 0));
+                Vector3 p2 = grid.GetCellCenterWorld(new Vector3Int(0, mapLength, 0));
+                Vector3 p3 = grid.GetCellCenterWorld(new Vector3Int(mapWidth, mapLength, 0));
+
+                Bounds worldBounds = new Bounds(p0, Vector3.zero);
+                worldBounds.Encapsulate(p1);
+                worldBounds.Encapsulate(p2);
+                worldBounds.Encapsulate(p3);
+                weather.ConfigureForMapBounds(worldBounds);
+            }
+        }
+    }
+
+    private BattlefieldMudManager EnsureBattlefieldMudManager()
+    {
+        if (!Application.isPlaying) return null;
+
+        BattlefieldMudManager mudManager = BattlefieldMudManager.i != null
+            ? BattlefieldMudManager.i
+            : FindAnyObjectByType<BattlefieldMudManager>();
+
+        if (mudManager == null)
+        {
+            GameObject mudObj = new GameObject("BattlefieldMudManager");
+            mudManager = mudObj.AddComponent<BattlefieldMudManager>();
+        }
+
+        mudManager.ConfigureMudStructures(mudTerrainStructures);
+        return mudManager;
+    }
+
+    private void GenerateRainMudPatches(BattleMapSeedData seedData, BattlefieldMudManager mudManager)
+    {
+        if (mudManager == null || cityGrid == null) return;
+
+        int[,] terrainSample = seedData != null ? seedData.terrainSample : null;
+        int sampleW = terrainSample != null ? terrainSample.GetLength(0) : 0;
+        int sampleH = terrainSample != null ? terrainSample.GetLength(1) : 0;
+        int sampleScale = Mathf.Max(1, terrainPpu);
+        int sampleRegionCountX = Mathf.Max(1, Mathf.CeilToInt(mapWidth / (float)sampleScale));
+        int sampleRegionCountY = Mathf.Max(1, Mathf.CeilToInt(mapLength / (float)sampleScale));
+
+        float seedX = Random.Range(0f, 500f);
+        float seedY = Random.Range(0f, 500f);
+
+        for (int x = 0; x < mapWidth; x++)
+        {
+            for (int y = 0; y < mapLength; y++)
+            {
+                if (cityGrid[x, y] != CellType.Empty) continue;
+
+                if (terrainSample != null && sampleW > 0 && sampleH > 0)
+                {
+                    int sx = GetTerrainSampleX(x, sampleScale, sampleW, sampleRegionCountX);
+                    int sy = GetTerrainSampleY(y, sampleScale, sampleH, sampleRegionCountY);
+                    int terrainType = terrainSample[sx, sy];
+                    // Skip water (0), roads (2), mountains (5), and bridges (6).
+                    if (terrainType == 0 || terrainType == 2 || terrainType == 5 || terrainType == 6)
+                    {
+                        continue;
+                    }
+                }
+
+                float n1 = Mathf.PerlinNoise(seedX + x * rainMudNoiseScale, seedY + y * rainMudNoiseScale);
+                float n2 = Mathf.PerlinNoise(seedX + 73.1f + x * rainMudNoiseScale * 2.2f, seedY + 41.7f + y * rainMudNoiseScale * 2.2f);
+                float density = n1 * 0.72f + n2 * 0.28f;
+
+                if (density >= rainMudThreshold)
+                {
+                    StructureData mudData = mudManager.GetRandomMudStructure();
+                    if (mudData != null)
+                    {
+                        placementQueue.Add(new PlacementJob
+                        {
+                            data = mudData,
+                            position = new Vector3Int(x, y, 0),
+                            clearWalkableLayer = false,
+                            populateWalkableLayer = false
+                        });
+                        mudManager.RegisterPreplacedMudTile(new Vector2Int(x, y));
+                    }
+                }
+            }
+        }
+    }
+
     private void ApplyCitySiegeProfile(CitySiegeProfile profile)
     {
-        if (profile == null || !profile.overrideCitySettings) return;
+        if (profile == null) return;
+
+        enableFarmlands = profile.enableFarmlands;
+        farmlandPatchCount = profile.farmlandPatchCount;
+        chunksPerFarmlandPatch = profile.chunksPerFarmlandPatch;
+        minFarmlandDistanceFromCity = profile.minFarmlandDistanceFromCity;
+        maxFarmlandDistanceFromCity = profile.maxFarmlandDistanceFromCity;
+
+        if (!profile.overrideCitySettings) return;
 
         mainRoadLayout = profile.mainRoadLayout;
         walledCity = profile.walledCity;
@@ -2356,6 +2510,138 @@ public class ProceduralCityGenerator : MonoBehaviour
             MarkGridAndQueue(x, y, w, h, CellType.Tree, chosenTree);
             placed++;
         }
+    }
+
+    /// <summary>
+    /// Generates grid-aligned 4x4 wheat farmland patches outside the city bounds.
+    /// </summary>
+    private void GenerateFarmlands()
+    {
+        WheatFireManager fireManager = EnsureWheatFireManager();
+
+        StructureData resolvedWheat = wheatChunk != null
+            ? wheatChunk
+            : Resources.Load<StructureData>("StructureData/WheatChunk_Data");
+        if (resolvedWheat == null || farmlandPatchCount <= 0 || chunksPerFarmlandPatch <= 0)
+        {
+            return;
+        }
+
+        int rawW = Mathf.Max(1, (int)resolvedWheat.footprint.x);
+        int rawH = Mathf.Max(1, (int)resolvedWheat.footprint.y);
+        // WheatChunk_Data is baked with a 5x5 footprint around a 4x4 wheat plot; step by 4x4 so plots tile flush.
+        int w = rawW == 5 ? 4 : rawW;
+        int h = rawH == 5 ? 4 : rawH;
+        bool hasCity = hasCityOrigin || forceCityWithoutOrigin;
+        int minDist = Mathf.Max(1, minFarmlandDistanceFromCity);
+        int maxDist = Mathf.Max(minDist + 4, maxFarmlandDistanceFromCity);
+
+        int cols = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(chunksPerFarmlandPatch)));
+        int rows = Mathf.Max(1, Mathf.CeilToInt((float)chunksPerFarmlandPatch / cols));
+        int halfCols = cols / 2;
+        int halfRows = rows / 2;
+
+        // Build square-like grid offsets ordered from center outward so patches stay compact and rectangular.
+        List<Vector2Int> squareOffsets = new List<Vector2Int>(cols * rows);
+        for (int r = 0; r < rows; r++)
+        {
+            for (int c = 0; c < cols; c++)
+            {
+                squareOffsets.Add(new Vector2Int((c - halfCols) * w, (r - halfRows) * h));
+            }
+        }
+        squareOffsets.Sort((a, b) =>
+        {
+            int distA = a.x * a.x + a.y * a.y;
+            int distB = b.x * b.x + b.y * b.y;
+            return distA.CompareTo(distB);
+        });
+
+        for (int patch = 0; patch < farmlandPatchCount; patch++)
+        {
+            Vector2Int? anchor = FindFarmlandPatchAnchor(hasCity, minDist, maxDist, w, h);
+            if (!anchor.HasValue)
+            {
+                continue;
+            }
+
+            int placedInPatch = 0;
+            for (int i = 0; i < squareOffsets.Count && placedInPatch < chunksPerFarmlandPatch; i++)
+            {
+                Vector2Int pos = anchor.Value + squareOffsets[i];
+                if (!CanPlaceFarmlandChunk(pos.x, pos.y, w, h, hasCity, minDist))
+                {
+                    continue;
+                }
+
+                MarkGridAndQueue(pos.x, pos.y, w, h, CellType.Farmland, resolvedWheat);
+                fireManager?.RegisterWheatPlot(pos, w, h, resolvedWheat);
+                placedInPatch++;
+            }
+        }
+    }
+
+    private WheatFireManager EnsureWheatFireManager()
+    {
+        WheatFireManager manager = WheatFireManager.i != null
+            ? WheatFireManager.i
+            : GetComponent<WheatFireManager>();
+        if (manager == null)
+        {
+            manager = gameObject.AddComponent<WheatFireManager>();
+        }
+
+        manager.Configure(burntWheatChunk, burntPlotTile, burntPlotStructure);
+        return manager;
+    }
+
+    private Vector2Int? FindFarmlandPatchAnchor(bool hasCity, int minDist, int maxDist, int w, int h)
+    {
+        for (int attempt = 0; attempt < 80; attempt++)
+        {
+            int x = Random.Range(2, Mathf.Max(3, mapWidth - 2 - w));
+            int y = Random.Range(2, Mathf.Max(3, mapLength - 2 - h));
+            if (hasCity)
+            {
+                float dist = DistanceToActiveCityBounds(x, y, w, h);
+                if (dist < minDist || dist > maxDist)
+                {
+                    continue;
+                }
+            }
+
+            if (CanPlaceFarmlandChunk(x, y, w, h, hasCity, minDist))
+            {
+                return new Vector2Int(x, y);
+            }
+        }
+
+        return null;
+    }
+
+    private bool CanPlaceFarmlandChunk(int x, int y, int w, int h, bool hasCity, int minDist)
+    {
+        if (!IsInBounds(x, y) || !IsInBounds(x + w - 1, y + h - 1))
+        {
+            return false;
+        }
+
+        if (hasCity && DistanceToActiveCityBounds(x, y, w, h) < minDist)
+        {
+            return false;
+        }
+
+        if (IsNearSea(x, y, w, h, 1))
+        {
+            return false;
+        }
+
+        if (!CheckAreaEmpty(x, y, w, h))
+        {
+            return false;
+        }
+
+        return CountRoadNetworkNeighbors(x, y) == 0;
     }
 
     /// <summary>

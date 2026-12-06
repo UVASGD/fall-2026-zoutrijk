@@ -1093,6 +1093,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -1585,7 +1590,7 @@ Transform:
   m_GameObject: {fileID: 200403826}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 10.65, y: 16.86, z: 0.5}
+  m_LocalPosition: {x: 13.54, y: 15.73, z: 0.5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1911,6 +1916,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -2090,8 +2100,8 @@ MonoBehaviour:
     unitHealth: 3
     attachedUnit: {fileID: 11400000, guid: b2aac64e9b57beb4b98059fc3a69caea, type: 2}
   siegeProfile:
-    overrideCitySettings: 0
-    mainRoadLayout: 0
+    overrideCitySettings: 1
+    mainRoadLayout: 4
     walledCity: 1
     roundedWalls: 1
     wallRoundness: 0.78
@@ -2106,6 +2116,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 10
+    chunksPerFarmlandPatch: 50
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 128
     customBuildingPrefabs:
     - {fileID: 11400000, guid: 3f40a94df90e0a14ab6545af803aa460, type: 2}
     customWallChunk: {fileID: 0}
@@ -3026,6 +3041,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 0
+    farmlandPatchCount: 4
+    chunksPerFarmlandPatch: 6
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -3968,6 +3988,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -5895,6 +5920,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -6076,6 +6106,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 0
+    farmlandPatchCount: 4
+    chunksPerFarmlandPatch: 6
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -7027,6 +7062,8 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 0302b4b9bc5fcb748a96b890e2559731, type: 3}
   - id: 20
     clip: {fileID: 8300000, guid: db6533cdd1d012744bb751d490793e22, type: 3}
+  - id: 21
+    clip: {fileID: 8300000, guid: d2836e5878a403e418b021bd14bf45d0, type: 3}
   sfxPlayer: {fileID: 871272127}
   musicPlayer: {fileID: 871272126}
   minZoomVolume: 0.25
@@ -8094,6 +8131,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CityPanel
   cityName: {fileID: 906949904}
   cityRecruitablePopulation: {fileID: 1783238824}
+  governorText: {fileID: 0}
   buildingIconParent: {fileID: 3882789585731068455}
   buildingIconPrefab: {fileID: 6302510161316366621, guid: 8ee8efe8628694c498347a1993c23767, type: 3}
   graphicsParent: {fileID: 57026185}
@@ -9198,6 +9236,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -9432,6 +9475,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -11200,6 +11248,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -11731,6 +11784,13 @@ MonoBehaviour:
     minAttackStrengthRatio: 0.75
     threatDetectionRange: 12
     armyTargetDistanceBias: 1.5
+    cityDefenseRange: 10
+    minGarrisonToKeep: 2
+    minUnitsToDeployArmy: 3
+    maxFieldArmiesPerFaction: 3
+    maxConstructionQueuePerCity: 1
+    maxRecruitmentQueuePerCity: 2
+    constructionBudgetRatio: 0.5
 --- !u!114 &1551888695
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12470,6 +12530,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -13371,6 +13436,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}
@@ -13867,6 +13937,11 @@ MonoBehaviour:
       enableCoastalDocks: 1
       enableCityTrees: 1
       maxCityTrees: 10
+      enableFarmlands: 0
+      farmlandPatchCount: 4
+      chunksPerFarmlandPatch: 6
+      minFarmlandDistanceFromCity: 4
+      maxFarmlandDistanceFromCity: 28
       customBuildingPrefabs: []
       customWallChunk: {fileID: 0}
       customTowerChunk: {fileID: 0}
@@ -13930,6 +14005,8 @@ MonoBehaviour:
   hasRandomizedLighting: 0
   isWinterBattle: 0
   battleLightingMood: 0
+  hasRandomizedWeather: 0
+  battleWeather: 0
 --- !u!1 &1762860537
 GameObject:
   m_ObjectHideFlags: 0
@@ -15286,6 +15363,11 @@ MonoBehaviour:
     enableCoastalDocks: 1
     enableCityTrees: 1
     maxCityTrees: 10
+    enableFarmlands: 1
+    farmlandPatchCount: 5
+    chunksPerFarmlandPatch: 10
+    minFarmlandDistanceFromCity: 4
+    maxFarmlandDistanceFromCity: 28
     customBuildingPrefabs: []
     customWallChunk: {fileID: 0}
     customTowerChunk: {fileID: 0}

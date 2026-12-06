@@ -463,9 +463,16 @@ public class MouseController : MonoBehaviour
                     float dragDistance = Vector2.Distance(Mouse.current.position.ReadValue(), deploymentDragStartScreen);
                     if (dragDistance > formationDragDeadZonePixels)
                     {
-                        foreach (OverlayTile tile in deploymentPreviewTiles)
+                        if (BattleSetup.i != null)
                         {
-                            deploymentTileClicked?.Invoke(tile);
+                            BattleSetup.i.DeploySelectedUnits(deploymentPreviewTiles);
+                        }
+                        else
+                        {
+                            foreach (OverlayTile tile in deploymentPreviewTiles)
+                            {
+                                deploymentTileClicked?.Invoke(tile);
+                            }
                         }
                     }
                     else
@@ -612,6 +619,19 @@ public class MouseController : MonoBehaviour
             return;
         }
 
+        if (IsRangedAttackModifierHeld && selectedCharacters.Count > 0 && HasSelectedRangedUnit())
+        {
+            if (IssueGroundRangedOrder(hoveredTile))
+            {
+                AudioManager.Instance?.PlaySfx(AudioId.commandSound);
+            }
+            else
+            {
+                AudioManager.Instance?.PlaySfx(AudioId.clickError);
+            }
+            return;
+        }
+
         if (hoveredTile.RestingObject == null)
         {
             foreach (FieldCharacter unit in selectedCharacters)
@@ -650,6 +670,40 @@ public class MouseController : MonoBehaviour
         {
             AudioManager.Instance?.PlaySfx(AudioId.clickError);
         }
+    }
+
+    private bool HasSelectedRangedUnit()
+    {
+        if (selectedCharacters == null) return false;
+        foreach (FieldCharacter unit in selectedCharacters)
+        {
+            if (unit != null && !unit.IsDead && !unit.IsShattered && unit.IsRanged)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IssueGroundRangedOrder(OverlayTile targetTile)
+    {
+        if (targetTile == null || selectedCharacters == null)
+        {
+            return false;
+        }
+
+        bool anyFired = false;
+        foreach (FieldCharacter unit in selectedCharacters)
+        {
+            if (unit != null && !unit.IsDead && !unit.IsShattered && unit.IsRanged)
+            {
+                if (unit.SetGroundAttackTarget(targetTile))
+                {
+                    anyFired = true;
+                }
+            }
+        }
+        return anyFired;
     }
 
     /// <summary>

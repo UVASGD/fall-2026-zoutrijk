@@ -752,6 +752,13 @@ public class CitySiegeProfile
     public bool enableCityTrees = true;
     [Range(0, 24)] public int maxCityTrees = 10;
 
+    [Header("Farmlands")]
+    public bool enableFarmlands = false;
+    [Range(1, 32)] public int farmlandPatchCount = 6;
+    [Range(1, 128)] public int chunksPerFarmlandPatch = 16;
+    [Min(1)] public int minFarmlandDistanceFromCity = 4;
+    [Min(4)] public int maxFarmlandDistanceFromCity = 36;
+
     [Header("Optional Per-City Structure Overrides")]
     public List<StructureData> customBuildingPrefabs = new List<StructureData>();
     public StructureData customWallChunk;

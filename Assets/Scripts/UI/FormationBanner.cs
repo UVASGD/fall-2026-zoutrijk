@@ -12,6 +12,8 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
 {
     private RectTransform rectTransform;
     private Image backgroundImage;
+    private Image fillBackgroundImage;
+    private RectTransform fillRectTransform;
     private Image bannerIconImage;
     private TMP_Text labelText;
     private Camera cachedCamera;
@@ -32,7 +34,18 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
         rt.sizeDelta = new Vector2(176f, 32f);
 
         Image bg = bannerObj.GetComponent<Image>();
+        bg.color = new Color(0.08f, 0.08f, 0.10f, 0.65f);
         bg.raycastTarget = true;
+
+        GameObject fillObj = new GameObject("BackgroundFill", typeof(RectTransform), typeof(Image));
+        fillObj.transform.SetParent(bannerObj.transform, false);
+        RectTransform fillRt = fillObj.GetComponent<RectTransform>();
+        fillRt.anchorMin = Vector2.zero;
+        fillRt.anchorMax = Vector2.one;
+        fillRt.offsetMin = Vector2.zero;
+        fillRt.offsetMax = Vector2.zero;
+        Image fillImg = fillObj.GetComponent<Image>();
+        fillImg.raycastTarget = false;
 
         GameObject iconObj = new GameObject("FactionBanner", typeof(RectTransform), typeof(Image));
         iconObj.transform.SetParent(bannerObj.transform, false);
@@ -66,6 +79,8 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
         FormationBanner banner = bannerObj.GetComponent<FormationBanner>();
         banner.rectTransform = rt;
         banner.backgroundImage = bg;
+        banner.fillBackgroundImage = fillImg;
+        banner.fillRectTransform = fillRt;
         banner.bannerIconImage = iconImg;
         banner.labelText = tmp;
         return banner;
@@ -102,10 +117,17 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
 
         if (backgroundImage != null)
         {
-            backgroundImage.color = playerOwned
+            backgroundImage.color = new Color(0.08f, 0.08f, 0.10f, 0.65f);
+        }
+
+        if (fillBackgroundImage != null)
+        {
+            fillBackgroundImage.color = playerOwned
                 ? new Color(0.14f, 0.36f, 0.72f, 0.88f)
                 : new Color(0.68f, 0.14f, 0.14f, 0.88f);
         }
+
+        RefreshFatigueFill();
 
         if (bannerIconImage != null)
         {
@@ -121,12 +143,39 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
         UpdateScreenPosition();
     }
 
+    public void RefreshFatigueFill()
+    {
+        if (fillRectTransform == null)
+        {
+            return;
+        }
+
+        float sumRatio = 0f;
+        int livingCount = 0;
+        foreach (FieldCharacter u in formationUnits)
+        {
+            if (u != null && !u.IsDead)
+            {
+                sumRatio += u.FatigueRatio;
+                livingCount++;
+            }
+        }
+
+        float avgRatio = livingCount > 0 ? Mathf.Clamp01(sumRatio / livingCount) : 0f;
+        fillRectTransform.anchorMin = Vector2.zero;
+        fillRectTransform.anchorMax = new Vector2(avgRatio, 1f);
+        fillRectTransform.offsetMin = Vector2.zero;
+        fillRectTransform.offsetMax = Vector2.zero;
+    }
+
     public void UpdateScreenPosition()
     {
         if (!gameObject.activeSelf || rectTransform == null)
         {
             return;
         }
+
+        RefreshFatigueFill();
 
         if (cachedCamera == null || !cachedCamera.isActiveAndEnabled)
         {

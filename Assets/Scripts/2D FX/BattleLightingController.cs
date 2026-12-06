@@ -46,17 +46,30 @@ public class BattleLightingController : MonoBehaviour
     private VolumeProfile runtimeProfile;
     private Bloom runtimeBloom;
     private ColorAdjustments runtimeColorAdjustments;
+    private LightingPreset basePreset;
+    private bool hasBasePreset;
+    private bool hasWeatherModifier;
+    private BattleWeatherController.WeatherType activeWeather = BattleWeatherController.WeatherType.Auto;
 
     public LightingPreset ActivePreset { get; private set; }
+    public BattleWeatherController.WeatherType ActiveWeather => activeWeather;
 
     private void Awake()
     {
         if (i == null) i = this;
 
         BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
-        if (messenger != null && messenger.hasRandomizedLighting)
+        if (messenger != null)
         {
-            lightingMood = messenger.battleLightingMood;
+            if (messenger.hasRandomizedLighting)
+            {
+                lightingMood = messenger.battleLightingMood;
+            }
+            if (messenger.hasRandomizedWeather)
+            {
+                activeWeather = messenger.battleWeather;
+                hasWeatherModifier = activeWeather != BattleWeatherController.WeatherType.Auto;
+            }
         }
 
         ApplyMood(lightingMood);
@@ -72,7 +85,7 @@ public class BattleLightingController : MonoBehaviour
     }
 
     /// <summary>
-    /// Applies a named LightingMood preset (resolving Auto if selected).
+    /// Applies a named LightingMood preset (resolving Auto if selected) and re-applies any active weather modifier.
     /// </summary>
     public void ApplyMood(LightingMood mood)
     {
@@ -85,7 +98,94 @@ public class BattleLightingController : MonoBehaviour
                 resolved = LightingMood.Daylight;
             }
         }
-        ApplyPreset(GetDefaultPreset(resolved));
+        basePreset = GetDefaultPreset(resolved);
+        hasBasePreset = true;
+        LightingPreset finalPreset = hasWeatherModifier
+            ? GetWeatherAdjustedPreset(basePreset, activeWeather)
+            : basePreset;
+        ApplyPreset(finalPreset);
+    }
+
+    /// <summary>
+    /// Applies a weather lighting modifier on top of the active mood preset.
+    /// </summary>
+    public void ApplyWeatherModifier(BattleWeatherController.WeatherType weather)
+    {
+        if (!hasBasePreset)
+        {
+            basePreset = ActivePreset.presetName != null ? ActivePreset : GetDefaultPreset(LightingMood.Daylight);
+            hasBasePreset = true;
+        }
+
+        activeWeather = weather;
+        hasWeatherModifier = weather != BattleWeatherController.WeatherType.Auto;
+
+        LightingPreset finalPreset = hasWeatherModifier
+            ? GetWeatherAdjustedPreset(basePreset, weather)
+            : basePreset;
+        ApplyPreset(finalPreset);
+    }
+
+    public static LightingPreset GetWeatherAdjustedPreset(LightingPreset source, BattleWeatherController.WeatherType weather)
+    {
+        LightingPreset adjusted = source;
+        switch (weather)
+        {
+            case BattleWeatherController.WeatherType.Sunny:
+                adjusted.presetName = $"{source.presetName} (Sunny)";
+                adjusted.globalColor = Color.Lerp(source.globalColor, new Color(1.00f, 0.96f, 0.84f, 1f), 0.35f);
+                adjusted.globalIntensity = Mathf.Clamp(source.globalIntensity * 1.12f, 0.2f, 1.5f);
+                adjusted.shadowColor = new Color(
+                    source.shadowColor.r,
+                    source.shadowColor.g,
+                    source.shadowColor.b,
+                    Mathf.Clamp01(source.shadowColor.a * 1.15f));
+                adjusted.bloomIntensity = Mathf.Clamp(source.bloomIntensity + 0.08f, 0f, 1f);
+                adjusted.bloomThreshold = Mathf.Clamp(source.bloomThreshold - 0.05f, 0.5f, 2f);
+                adjusted.contrast = Mathf.Clamp(source.contrast + 4f, -30f, 30f);
+                adjusted.saturation = Mathf.Clamp(source.saturation + 6f, -30f, 30f);
+                break;
+
+            case BattleWeatherController.WeatherType.Rain:
+                adjusted.presetName = $"{source.presetName} (Rain)";
+                adjusted.globalColor = Color.Lerp(source.globalColor, new Color(0.68f, 0.78f, 0.94f, 1f), 0.45f);
+                adjusted.globalIntensity = Mathf.Clamp(source.globalIntensity * 0.78f, 0.2f, 1.5f);
+                Color rainShadow = Color.Lerp(source.shadowColor, new Color(0.05f, 0.08f, 0.18f, source.shadowColor.a), 0.4f);
+                rainShadow.a = Mathf.Clamp01(source.shadowColor.a * 0.75f);
+                adjusted.shadowColor = rainShadow;
+                adjusted.bloomIntensity = Mathf.Clamp(source.bloomIntensity - 0.04f, 0f, 1f);
+                adjusted.contrast = Mathf.Clamp(source.contrast + 2f, -30f, 30f);
+                adjusted.saturation = Mathf.Clamp(source.saturation - 10f, -30f, 30f);
+                break;
+
+            case BattleWeatherController.WeatherType.Snow:
+                adjusted.presetName = $"{source.presetName} (Snow)";
+                adjusted.globalColor = Color.Lerp(source.globalColor, new Color(0.84f, 0.92f, 1.00f, 1f), 0.45f);
+                adjusted.globalIntensity = Mathf.Clamp(source.globalIntensity * 0.94f, 0.2f, 1.5f);
+                Color snowShadow = Color.Lerp(source.shadowColor, new Color(0.10f, 0.14f, 0.28f, source.shadowColor.a), 0.45f);
+                snowShadow.a = Mathf.Clamp01(source.shadowColor.a * 0.80f);
+                adjusted.shadowColor = snowShadow;
+                adjusted.bloomIntensity = Mathf.Clamp(source.bloomIntensity + 0.05f, 0f, 1f);
+                adjusted.contrast = Mathf.Clamp(source.contrast - 2f, -30f, 30f);
+                adjusted.saturation = Mathf.Clamp(source.saturation - 12f, -30f, 30f);
+                break;
+
+            case BattleWeatherController.WeatherType.Foggy:
+                adjusted.presetName = $"{source.presetName} (Foggy)";
+                adjusted.globalColor = Color.Lerp(source.globalColor, new Color(0.78f, 0.82f, 0.86f, 1f), 0.55f);
+                adjusted.globalIntensity = Mathf.Clamp(source.globalIntensity * 0.74f, 0.2f, 1.5f);
+                adjusted.shadowColor = new Color(
+                    source.shadowColor.r,
+                    source.shadowColor.g,
+                    source.shadowColor.b,
+                    Mathf.Clamp01(source.shadowColor.a * 0.50f));
+                adjusted.bloomIntensity = Mathf.Clamp(source.bloomIntensity + 0.06f, 0f, 1f);
+                adjusted.bloomThreshold = Mathf.Clamp(source.bloomThreshold - 0.08f, 0.5f, 2f);
+                adjusted.contrast = Mathf.Clamp(source.contrast - 10f, -30f, 30f);
+                adjusted.saturation = Mathf.Clamp(source.saturation - 16f, -30f, 30f);
+                break;
+        }
+        return adjusted;
     }
 
     /// <summary>

@@ -18,6 +18,7 @@ public class LightingOverhaulTests
         }
         createdObjects.Clear();
         BattleLightingController.i = null;
+        BattleWeatherController.i = null;
     }
 
     private T Track<T>(T obj) where T : Object
@@ -122,5 +123,83 @@ public class LightingOverhaulTests
         Assert.IsNotNull(elevatedTile);
         Assert.Less(recessedTile.color.r, floorTile.color.r);
         Assert.Greater(elevatedTile.color.r, floorTile.color.r);
+    }
+
+    [Test]
+    public void BattleWeatherController_ApplyWeather_UpdatesLightingMetricsAndParticles()
+    {
+        GameObject lightObj = Track(new GameObject("GlobalLight"));
+        Light2D globalLight = lightObj.AddComponent<Light2D>();
+        globalLight.lightType = Light2D.LightType.Global;
+
+        GameObject genObj = Track(new GameObject("CityGen"));
+        ProceduralCityGenerator cityGen = genObj.AddComponent<ProceduralCityGenerator>();
+
+        GameObject ctrlObj = Track(new GameObject("LightingController"));
+        BattleLightingController lighting = ctrlObj.AddComponent<BattleLightingController>();
+        lighting.ApplyMood(BattleLightingController.LightingMood.Daylight);
+        float baseIntensity = lighting.ActivePreset.globalIntensity;
+        float baseShadowAlpha = cityGen.shadowColor.a;
+
+        GameObject weatherObj = Track(new GameObject("WeatherController"));
+        BattleWeatherController weather = weatherObj.AddComponent<BattleWeatherController>();
+
+        weather.ApplyWeather(BattleWeatherController.WeatherType.Rain, false);
+        Assert.AreEqual(BattleWeatherController.WeatherType.Rain, weather.ActiveWeather);
+        Assert.Less(globalLight.intensity, baseIntensity);
+        Assert.Less(cityGen.shadowColor.a, baseShadowAlpha);
+        ParticleSystem rainDrops = weatherObj.transform.Find("RainDrops")?.GetComponent<ParticleSystem>();
+        Assert.IsNotNull(rainDrops);
+        Assert.IsTrue(rainDrops.isPlaying);
+
+        weather.ApplyWeather(BattleWeatherController.WeatherType.Sunny, false);
+        Assert.AreEqual(BattleWeatherController.WeatherType.Sunny, weather.ActiveWeather);
+        Assert.Greater(globalLight.intensity, baseIntensity);
+        Assert.IsFalse(rainDrops.isPlaying);
+        ParticleSystem sunMotes = weatherObj.transform.Find("SunMotes")?.GetComponent<ParticleSystem>();
+        Assert.IsNotNull(sunMotes);
+        Assert.IsTrue(sunMotes.isPlaying);
+
+        weather.ApplyWeather(BattleWeatherController.WeatherType.Foggy, false);
+        Assert.AreEqual(BattleWeatherController.WeatherType.Foggy, weather.ActiveWeather);
+        Assert.Less(globalLight.intensity, baseIntensity);
+        ParticleSystem fogBanks = weatherObj.transform.Find("FogBanks")?.GetComponent<ParticleSystem>();
+        Assert.IsNotNull(fogBanks);
+        Assert.IsTrue(fogBanks.isPlaying);
+    }
+
+    [Test]
+    public void BattleWeatherController_Snow_IsWinterExclusive()
+    {
+        GameObject weatherObj = Track(new GameObject("WeatherController"));
+        BattleWeatherController weather = weatherObj.AddComponent<BattleWeatherController>();
+
+        weather.ApplyWeather(BattleWeatherController.WeatherType.Snow, false);
+        Assert.AreEqual(BattleWeatherController.WeatherType.Rain, weather.ActiveWeather);
+
+        weather.ApplyWeather(BattleWeatherController.WeatherType.Snow, true);
+        Assert.AreEqual(BattleWeatherController.WeatherType.Snow, weather.ActiveWeather);
+        ParticleSystem snowFlakes = weatherObj.transform.Find("SnowFlakes")?.GetComponent<ParticleSystem>();
+        Assert.IsNotNull(snowFlakes);
+        Assert.IsTrue(snowFlakes.isPlaying);
+    }
+
+    [Test]
+    public void BattleMapMessenger_RandomizeBattleLighting_RespectsWinterExclusivityForWeather()
+    {
+        GameObject messengerObj = Track(new GameObject("Messenger"));
+        BattleMapMessenger messenger = messengerObj.AddComponent<BattleMapMessenger>();
+
+        for (int i = 0; i < 40; i++)
+        {
+            messenger.RandomizeBattleLighting(false);
+            Assert.IsTrue(messenger.hasRandomizedWeather);
+            Assert.AreNotEqual(BattleWeatherController.WeatherType.Snow, messenger.battleWeather);
+            Assert.AreNotEqual(BattleLightingController.LightingMood.WinterPale, messenger.battleLightingMood);
+        }
+
+        messenger.ResetForNewBattle();
+        Assert.IsFalse(messenger.hasRandomizedWeather);
+        Assert.AreEqual(BattleWeatherController.WeatherType.Auto, messenger.battleWeather);
     }
 }

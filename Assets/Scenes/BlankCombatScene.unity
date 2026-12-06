@@ -1493,8 +1493,14 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 0302b4b9bc5fcb748a96b890e2559731, type: 3}
   - id: 20
     clip: {fileID: 8300000, guid: db6533cdd1d012744bb751d490793e22, type: 3}
+  - id: 21
+    clip: {fileID: 8300000, guid: d2836e5878a403e418b021bd14bf45d0, type: 3}
   sfxPlayer: {fileID: 900382453}
   musicPlayer: {fileID: 900382452}
+  minZoomVolume: 0.25
+  minDistanceVolume: 0.08
+  fallbackMinCamSize: 5
+  fallbackMaxCamSize: 25
 --- !u!1 &922054092
 GameObject:
   m_ObjectHideFlags: 0
@@ -3823,6 +3829,7 @@ MonoBehaviour:
   overlayTilePrefab: {fileID: 1181847808306076835, guid: 00b0a158031efce4da3cca8152ac60e8, type: 3}
   overlayParent: {fileID: 1901633905}
   walkableMap: {fileID: 519812931039568687}
+  groundMap: {fileID: 0}
   pathArrowHead: {fileID: 8567103775764225539, guid: 61b9be77b5d7b9e4dbac914245add2a4, type: 3}
   arrowParent: {fileID: 1225166080}
   pathLineColor: {r: 1, g: 1, b: 1, a: 1}
@@ -3985,6 +3992,15 @@ MonoBehaviour:
   forestClusterCount: 6
   treesPerForestCluster: 50
   forestClusterRadius: 24
+  enableFarmlands: 0
+  farmlandPatchCount: 4
+  chunksPerFarmlandPatch: 6
+  minFarmlandDistanceFromCity: 4
+  maxFarmlandDistanceFromCity: 28
+  wheatChunk: {fileID: 11400000, guid: bd499dda88de89c4694adce471a53d62, type: 2}
+  burntWheatChunk: {fileID: 11400000, guid: 3833da2db4e01154fa63f84c8e59f642, type: 2}
+  burntPlotTile: {fileID: 11400000, guid: f23876d5ee8cece469455c60dd78f496, type: 2}
+  burntPlotStructure: {fileID: 11400000, guid: bb1cfb17fe53fc24fa2ea56b71d36727, type: 2}
   enableCoastalDocks: 1
   minOceanMacroCells: 24
   dockLengthMacroCells: 3

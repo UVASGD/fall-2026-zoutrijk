@@ -87,4 +87,51 @@ public class FormationAndBannerTests
         Assert.IsNotNull(pRight.AttackTarget);
         Assert.AreNotEqual(pLeft.AttackTarget, pRight.AttackTarget);
     }
+
+    [Test]
+    public void FormationBanner_UpdatesBackgroundXFillWithAverageFatigue_WhileLabelRemainsStatic()
+    {
+        FieldCharacter u1 = CreateUnit("U1", true, new Vector2Int(0, 0));
+        FieldCharacter u2 = CreateUnit("U2", true, new Vector2Int(1, 0));
+        u1.ConsumeFatigue(20f); // 80%
+        u2.ConsumeFatigue(60f); // 40% -> average 60% (0.6)
+
+        GameObject canvasObj = Track(new GameObject("Canvas", typeof(Canvas)));
+        FormationBanner banner = FormationBanner.Create(canvasObj.transform);
+        banner.UpdateFormation(true, "Line", new List<FieldCharacter> { u1, u2 });
+
+        Transform fillTransform = banner.transform.Find("BackgroundFill");
+        Transform labelTransform = banner.transform.Find("Label");
+        Assert.IsNotNull(fillTransform);
+        Assert.IsNotNull(labelTransform);
+
+        RectTransform fillRt = fillTransform.GetComponent<RectTransform>();
+        RectTransform labelRt = labelTransform.GetComponent<RectTransform>();
+        UnityEngine.UI.Image fillImg = fillTransform.GetComponent<UnityEngine.UI.Image>();
+
+        Assert.AreEqual(0.6f, fillRt.anchorMax.x, 0.01f);
+        Assert.Greater(fillImg.color.b, fillImg.color.r, "Ally banner fill should be blue.");
+        Assert.AreEqual(Vector2.one, labelRt.anchorMax, "Text overlay anchors should remain static.");
+        Assert.AreEqual(Vector2.zero, labelRt.anchorMin, "Text overlay anchors should remain static.");
+    }
+
+    [Test]
+    public void CheckForCloseTargetClash_StopsMovingEnemyAndLocksBothIntoMeleeCombat()
+    {
+        FieldCharacter playerUnit = CreateUnit("Player", true, new Vector2Int(2, 2));
+        FieldCharacter enemyUnit = CreateUnit("Enemy", false, new Vector2Int(2, 3));
+
+        typeof(FieldCharacter).GetField("attackTarget", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?.SetValue(playerUnit, enemyUnit);
+        typeof(FieldCharacter).GetProperty("CurrentBehavior", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?.SetValue(playerUnit, FieldCharacter.BehaviorState.Moving);
+        typeof(FieldCharacter).GetProperty("CurrentBehavior", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?.SetValue(enemyUnit, FieldCharacter.BehaviorState.Moving);
+
+        playerUnit.CheckForCloseTargetClash();
+
+        Assert.AreNotEqual(FieldCharacter.BehaviorState.Moving, playerUnit.CurrentBehavior);
+        Assert.AreNotEqual(FieldCharacter.BehaviorState.Moving, enemyUnit.CurrentBehavior);
+        Assert.AreSame(playerUnit, enemyUnit.AttackTarget);
+    }
 }

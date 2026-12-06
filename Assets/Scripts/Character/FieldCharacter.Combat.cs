@@ -6,6 +6,14 @@ public partial class FieldCharacter
 {
     private bool IsRangedUnit => unit != null && unit._base.UnitType == UnitType.Ranged;
     public bool IsRanged => IsRangedUnit;
+    private static float lastPreClashSfxTime = -10f;
+    private const float PreClashSfxCooldown = 3.0f;
+    private const int PreClashAudioRangeTiles = 3;
+
+    public static void ResetCombatAudioState()
+    {
+        lastPreClashSfxTime = -10f;
+    }
 
     public void CheckForCloseTargetClash()
     {
@@ -17,8 +25,14 @@ public partial class FieldCharacter
             return;
         }
 
+        int targetDist = GetTileDistanceTo(attackTarget);
+        if (!IsRangedUnit && targetDist <= PreClashAudioRangeTiles)
+        {
+            TryPlayPreClashAudio();
+        }
+
         int clashRange = IsRangedUnit ? 1 : GetAttackRange();
-        if (GetTileDistanceTo(attackTarget) <= clashRange)
+        if (targetDist <= clashRange)
         {
             if (CurrentBehavior == BehaviorState.Moving)
             {
@@ -28,6 +42,14 @@ public partial class FieldCharacter
             if (attackTarget.CurrentBehavior == BehaviorState.Moving)
             {
                 attackTarget.InterruptMovement();
+            }
+
+            if (attackTarget.AttackTarget == null
+                && !attackTarget.IsShattered
+                && !attackTarget.IsRangedUnit
+                && attackTarget.IsTargetInWeaponRange(this))
+            {
+                attackTarget.SetAttackTarget(this);
             }
             return;
         }
@@ -41,6 +63,23 @@ public partial class FieldCharacter
                 SetAttackTarget(blockingEnemy);
             }
         }
+    }
+
+    private void TryPlayPreClashAudio()
+    {
+        if (AudioManager.Instance == null)
+        {
+            return;
+        }
+
+        float now = Time.unscaledTime;
+        if (now - lastPreClashSfxTime < PreClashSfxCooldown)
+        {
+            return;
+        }
+
+        lastPreClashSfxTime = now;
+        AudioManager.Instance.PlaySfx(AudioId.swordClash);
     }
 
     private FieldCharacter FindAdjacentEnemy(int range)
@@ -208,12 +247,17 @@ public partial class FieldCharacter
                 Vector2Int selfToTarget = selfLocation - targetLocation;
                 bool sameSide = dx * selfToTarget.x + dy * selfToTarget.y >= 0;
 
+                if (!IsRangedUnit && !sameSide)
+                {
+                    continue;
+                }
+
                 candidateScratch.Add(new CandidateTile
                 {
                     tile = tile,
                     // Ranged units move the fewest steps needed to enter range (preferring max range);
                     // melee units prefer tiles on their own side of the target to keep lines solid.
-                    primaryOrder = IsRangedUnit ? approxSteps : (sameSide ? tileDistanceToTarget : tileDistanceToTarget + 10),
+                    primaryOrder = IsRangedUnit ? approxSteps : tileDistanceToTarget,
                     secondaryOrder = IsRangedUnit ? -tileDistanceToTarget : approxSteps,
                     approxSteps = approxSteps
                 });
@@ -246,6 +290,11 @@ public partial class FieldCharacter
             List<OverlayTile> path = combatPathFinder.FindPath(TilePosition, candidate, null, TacticalMaxSearchNodes);
             if (path != null && path.Count > 0)
             {
+                if (!IsRangedUnit && path.Count > candidateScratch[i].approxSteps + 3)
+                {
+                    continue;
+                }
+
                 nearestTile = candidate;
                 bestPath = path;
                 ReserveAttackTile(target, nearestTile);
@@ -320,8 +369,8 @@ public partial class FieldCharacter
                     candidateScratch.Add(new CandidateTile
                     {
                         tile = tile,
-                        primaryOrder = 0,
-                        secondaryOrder = ring,
+                        primaryOrder = tile == TilePosition ? -1 : 0,
+                        secondaryOrder = approxSteps,
                         approxSteps = approxSteps
                     });
                 }
@@ -364,6 +413,80 @@ public partial class FieldCharacter
         }
 
         return false;
+    }
+
+    public bool SetGroundAttackTarget(OverlayTile targetTile)
+    {
+        if (IsShattered || isDead || !IsRangedUnit || targetTile == null || TilePosition == null)
+        {
+            return false;
+        }
+
+        int dist = Mathf.Max(
+            Mathf.Abs(TilePosition.gridLocation.x - targetTile.gridLocation.x),
+            Mathf.Abs(TilePosition.gridLocation.y - targetTile.gridLocation.y));
+        if (dist > MaximumRangedRange)
+        {
+            return false;
+        }
+
+        InterruptUnit();
+        FaceTile(targetTile);
+        CurrentBehavior = BehaviorState.RangeAttacking;
+        attackRoutine = StartCoroutine(GroundAttackRoutine(targetTile));
+        return true;
+    }
+
+    private IEnumerator GroundAttackRoutine(OverlayTile targetTile)
+    {
+        while (IsReloading)
+        {
+            if (isDead || IsShattered || targetTile == null)
+            {
+                attackRoutine = null;
+                yield break;
+            }
+            yield return null;
+        }
+
+        float aimDelay = rangedAimDelay;
+        while (aimDelay > 0f)
+        {
+            while (MouseController.i != null && MouseController.i.MovementPaused)
+            {
+                yield return null;
+            }
+
+            float timeScale = BattleManager.i != null ? BattleManager.i.TimeScaleMultiplier : 1f;
+            aimDelay -= Time.deltaTime * Mathf.Max(1f, timeScale);
+            yield return null;
+        }
+
+        if (isDead || IsShattered || targetTile == null)
+        {
+            attackRoutine = null;
+            yield break;
+        }
+
+        FaceTile(targetTile);
+        AudioManager.Instance?.PlaySfxAt(RangedAttackSfx, transform.position);
+        if (spriteHandler != null && spriteHandler.HasRangedAnimation)
+        {
+            yield return StartCoroutine(spriteHandler.PlayRangedAnimation());
+        }
+
+        if (BattleManager.i != null)
+        {
+            BattleManager.i.PerformGroundAttack(this, targetTile);
+        }
+
+        if (unit != null && unit._base != null && (unit._base.ReloadTime > 0f || (spriteHandler != null && spriteHandler.HasReloadAnimation)))
+        {
+            yield return StartCoroutine(ReloadRangedWeapon());
+        }
+
+        CurrentBehavior = BehaviorState.Idle;
+        attackRoutine = null;
     }
 
     public void SetAttackTarget(FieldCharacter target)
@@ -481,7 +604,8 @@ public partial class FieldCharacter
             if (path != null && path.Count > 0)
             {
                 CurrentBehavior = BehaviorState.Moving;
-                yield return FollowPath(SetMoveOrders(path));
+                OverlayTile trackedTargetTile = attackTarget.TilePosition;
+                yield return FollowPath(SetMoveOrders(path), trackedTargetTile);
             }
 
             if (attackTarget == null || !attackTarget.gameObject.activeInHierarchy || attackTarget.UnitHP <= 0)
@@ -506,6 +630,7 @@ public partial class FieldCharacter
 
     private IEnumerator AttackAfterDelay()
     {
+        bool isFirstSwing = true;
         while (unit != null && unit._base != null && attackTarget != null)
         {
             FieldCharacter target = attackTarget;
@@ -550,7 +675,8 @@ public partial class FieldCharacter
             int attackSlot = AcquireAttackSlot(target);
             float delay = attackType == AttackType.Ranged
                 ? attackSlot * 0.08f
-                : Mathf.Max(0f, unit._base.AttackDelay) + attackSlot * 0.08f;
+                : (isFirstSwing ? 0.05f + attackSlot * 0.03f : Mathf.Max(0.05f, unit._base.AttackDelay) + attackSlot * 0.08f);
+            isFirstSwing = false;
 
             while (delay > 0f)
             {
@@ -683,6 +809,7 @@ public partial class FieldCharacter
         totalReloadDuration = Mathf.Max(0.01f, unit._base.ReloadTime, reloadAnimationDuration);
         reloadTimer = totalReloadDuration;
 
+        EnsureReloadBar();
         if (reloadBar != null)
         {
             reloadBar.PromptHealthbar();

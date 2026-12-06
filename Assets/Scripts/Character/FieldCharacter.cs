@@ -57,13 +57,24 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     public bool IsExecutingMoveOrder { get; private set; }
     public float MaxMorale { get; private set; } = 50f;
     public float CurrentMorale { get; private set; } = 50f;
+    public float MaxFatigue { get; private set; } = 100f;
+    public float CurrentFatigue { get; private set; } = 100f;
+    public float FatigueRatio => MaxFatigue > 0f ? Mathf.Clamp01(CurrentFatigue / MaxFatigue) : 1f;
     public float AttackDamageMultiplier { get; private set; } = 1f;
     public bool IsShattered { get; private set; }
     private Coroutine routRoutine;
     private const float DefaultUnitMorale = 5f;
     private const float MoralePerPoint = 10f;
     private const float MoraleRecoveryPerSecond = 4f;
+    private const float ShatteredMoraleRecoveryPerSecond = 8f;
+    private const float ShatterRecoveryMoraleRatio = 0.55f;
+    private const float FatigueRecoveryPerSecond = 2f;
+    private const float FatigueDrainMovePerSecond = 3.5f;
+    private const float FatigueDrainCombatPerSecond = 5f;
+    public const float FatigueAttackCost = 2.5f;
     private const float AllyDeathMoraleShock = 12f;
+    private const float UnhitAllyDeathShockMultiplier = 0.2f;
+    private const float UnhitMoraleFloorRatio = 0.25f;
     private const int AllyDeathShockRadius = 5;
     private bool isDead;
     private static bool victoryAnnounced;
@@ -79,6 +90,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         victoryAnnounced = false;
         enemiesKilled = 0;
         friendlyUnitsKilled = 0;
+        ResetCombatAudioState();
     }
     private static Vector2 positionalOffset = new Vector2(0, 0.25f); //change to make it so character positions reflect properly on the isometric grid
     private const float collisionSquareSize = 0.5f;
@@ -100,10 +112,11 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     [SerializeField] private Vector2Int defaultTilePosition = new Vector2Int(4, 4);
 
     private static Sprite sharedFootShadowSprite;
+    private SpriteRenderer footShadowRenderer;
 
     private void EnsureFootShadow()
     {
-        if (transform.Find("FootShadow") != null) return;
+        if (footShadowRenderer != null) return;
 
         if (sharedFootShadowSprite == null)
         {
@@ -137,6 +150,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         sr.sprite = sharedFootShadowSprite;
         sr.sortingLayerName = "FloorDecal";
         sr.sortingOrder = 2;
+        footShadowRenderer = sr;
     }
 
     private void OnEnable()
@@ -188,20 +202,28 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         float baseMorale = uBase != null ? uBase.Morale : DefaultUnitMorale;
         MaxMorale = Mathf.Max(20f, baseMorale * MoralePerPoint);
         CurrentMorale = MaxMorale;
+        MaxFatigue = 100f;
+        CurrentFatigue = MaxFatigue;
         AttackDamageMultiplier = 1f;
         IsShattered = false;
 
         SetTilePosition(tilePosition);
+    }
 
-        healthBar = Instantiate(healthbarPrefab, BattleUI.i.gameObject.transform).GetComponent<WorldspaceHealthbar>(); //spawn healthbar as a child of the battleUI
-        if (IsRangedUnit && healthbarPrefab != null && BattleUI.i != null)
+    private void EnsureHealthBar()
+    {
+        if (healthBar != null || healthbarPrefab == null || BattleUI.i == null) return;
+        healthBar = Instantiate(healthbarPrefab, BattleUI.i.gameObject.transform).GetComponent<WorldspaceHealthbar>();
+    }
+
+    public void EnsureReloadBar()
+    {
+        if (reloadBar != null || !IsRangedUnit || healthbarPrefab == null || BattleUI.i == null) return;
+        reloadBar = Instantiate(healthbarPrefab, BattleUI.i.gameObject.transform).GetComponent<WorldspaceHealthbar>();
+        if (reloadBar != null)
         {
-            reloadBar = Instantiate(healthbarPrefab, BattleUI.i.gameObject.transform).GetComponent<WorldspaceHealthbar>();
-            if (reloadBar != null)
-            {
-                reloadBar.SetFillColor(new Color(1f, 0.85f, 0.1f, 1f));
-                reloadBar.SetVerticalOffset(26f);
-            }
+            reloadBar.SetFillColor(new Color(1f, 0.85f, 0.1f, 1f));
+            reloadBar.SetVerticalOffset(26f);
         }
     }
 
@@ -226,6 +248,69 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         MaxMorale = Mathf.Max(20f, baseMorale * MoralePerPoint * moraleMultiplier);
         CurrentMorale = MaxMorale;
         AttackDamageMultiplier = Mathf.Max(0.25f, 1f + (respect * ZUtilities.RESPECT_ATTACK_POWER_MULTIPLIER));
+    }
+
+    public void UpdateShatteredMoraleRecovery(float scaledDeltaTime)
+    {
+        if (!IsShattered || isDead)
+        {
+            return;
+        }
+
+        float recoveryThreshold = MaxMorale * ShatterRecoveryMoraleRatio;
+        CurrentMorale = Mathf.Min(MaxMorale, CurrentMorale + ShatteredMoraleRecoveryPerSecond * Mathf.Max(0f, scaledDeltaTime));
+        if (CurrentMorale >= recoveryThreshold)
+        {
+            RecoverFromShatter();
+        }
+    }
+
+    public void RecoverFromShatter()
+    {
+        if (isDead)
+        {
+            return;
+        }
+
+        float minRecoveryMorale = MaxMorale * ShatterRecoveryMoraleRatio;
+        if (CurrentMorale < minRecoveryMorale)
+        {
+            CurrentMorale = minRecoveryMorale;
+        }
+
+        IsShattered = false;
+        CurrentBehavior = BehaviorState.Idle;
+    }
+
+    public void UpdateFatigue(float scaledDeltaTime)
+    {
+        if (isDead || scaledDeltaTime <= 0f)
+        {
+            return;
+        }
+
+        if (CurrentBehavior == BehaviorState.Moving)
+        {
+            CurrentFatigue = Mathf.Max(0f, CurrentFatigue - FatigueDrainMovePerSecond * scaledDeltaTime);
+        }
+        else if (attackTarget != null || CurrentBehavior == BehaviorState.MeleeAttacking || CurrentBehavior == BehaviorState.RangeAttacking)
+        {
+            CurrentFatigue = Mathf.Max(0f, CurrentFatigue - FatigueDrainCombatPerSecond * scaledDeltaTime);
+        }
+        else if (CurrentBehavior == BehaviorState.Idle && !IsShattered)
+        {
+            CurrentFatigue = Mathf.Min(MaxFatigue, CurrentFatigue + FatigueRecoveryPerSecond * scaledDeltaTime);
+        }
+    }
+
+    public void ConsumeFatigue(float amount)
+    {
+        if (isDead || amount <= 0f)
+        {
+            return;
+        }
+
+        CurrentFatigue = Mathf.Max(0f, CurrentFatigue - amount);
     }
 
     private IEnumerator PlayIdleAnimationWhenIdle()
@@ -436,8 +521,17 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
             spriteHandler?.ResetWalkingAnimation();
         }
 
+        float timeScale = BattleManager.i != null ? BattleManager.i.TimeScaleMultiplier : 1f;
+        float scaledDeltaTime = Time.deltaTime * Mathf.Max(1f, timeScale);
+
+        UpdateFatigue(scaledDeltaTime);
+
         if (IsShattered)
         {
+            if (routRoutine == null)
+            {
+                UpdateShatteredMoraleRecovery(scaledDeltaTime);
+            }
             return;
         }
 
@@ -445,8 +539,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
 
         if (CurrentBehavior == BehaviorState.Idle && attackTarget == null && CurrentMorale < MaxMorale)
         {
-            float timeScale = BattleManager.i != null ? BattleManager.i.TimeScaleMultiplier : 1f;
-            CurrentMorale = Mathf.Min(MaxMorale, CurrentMorale + MoraleRecoveryPerSecond * Time.deltaTime * Mathf.Max(1f, timeScale));
+            CurrentMorale = Mathf.Min(MaxMorale, CurrentMorale + MoraleRecoveryPerSecond * scaledDeltaTime);
         }
 
         if (CurrentBehavior == BehaviorState.Idle && attackTarget == null && !IsExecutingMoveOrder)
@@ -594,6 +687,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         if (baseDamage < 0) return null; //no damage taken if below armor threshold
 
         //if UnitHP is currently maximum, prompt the healthbar. Otherwise just update the healthbar.
+        EnsureHealthBar();
         if (healthBar != null)
         {
             if (UnitHP == MaxUnitHP) healthBar.PromptHealthbar();
@@ -601,6 +695,10 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         }
 
         UnitHP -= baseDamage;
+        if (tilePosition != null)
+        {
+            BattlefieldMudManager.i?.RecordConflictAt(tilePosition.gridLocation, 1);
+        }
 
         if (GlobalEditorSettings.i.RichDebugLogs) Debug.Log($"{internalCharacterName} took {baseDamage} damage, remaining HP: {UnitHP}");
 
@@ -649,6 +747,22 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         }
     }
 
+    private void ApplyMoraleShockWithFloor(float amount, float minMoraleFloor, Vector2Int? threatGridLocation = null)
+    {
+        if (isDead || IsShattered || amount <= 0f)
+        {
+            return;
+        }
+
+        if (minMoraleFloor > 0f)
+        {
+            CurrentMorale = Mathf.Max(minMoraleFloor, CurrentMorale - amount);
+            return;
+        }
+
+        ApplyMoraleLoss(amount, threatGridLocation);
+    }
+
     public bool AllowPassthrough(FieldCharacter passing)
     {
         return passing.PlayerControlled == this.PlayerControlled; //if both are playercontrolled of both are not.
@@ -691,7 +805,12 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
                 }
                 if (GetTileDistanceTo(character) <= AllyDeathShockRadius)
                 {
-                    character.ApplyMoraleLoss(AllyDeathMoraleShock, deathThreatLoc);
+                    bool unhit = character.UnitHP >= character.MaxUnitHP;
+                    float shock = unhit
+                        ? AllyDeathMoraleShock * UnhitAllyDeathShockMultiplier
+                        : AllyDeathMoraleShock;
+                    float floor = unhit ? character.MaxMorale * UnhitMoraleFloorRatio : 0f;
+                    character.ApplyMoraleShockWithFloor(shock, floor, deathThreatLoc);
                 }
             }
         }
@@ -766,10 +885,14 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         if (GlobalEditorSettings.i.RichDebugLogs) Debug.Log("Unit should die here");
         
         //deactivate health bar so it no longer shows onscreen
-        healthBar.CancelHealthbar();
+        healthBar?.CancelHealthbar();
         reloadBar?.CancelHealthbar();
 
         BattleManager.i?.OnUnitDied(this);
+        if (tilePosition != null)
+        {
+            BattlefieldMudManager.i?.RecordConflictAt(tilePosition.gridLocation, 3);
+        }
 
         foreach (FieldCharacter unitTargetingThis in unitsTargetingThis)
         {

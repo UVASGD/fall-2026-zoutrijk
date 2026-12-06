@@ -13,10 +13,18 @@ public class ProjectileInstance : MonoBehaviour
     private bool attackerPlayerControlled;
     private float travelDuration;
     private TileBase craterTile;
+    private StructureData craterStructure;
+    private bool isBombardProjectile;
     private ParticleSystem impactParticlesPrefab;
     private Vector2Int impactGridLocation;
     private Vector3 impactWorldPosition;
     private bool hasFixedImpactPoint;
+
+    private static StructureData cachedProceduralCraterStructure;
+    private static Texture2D cachedCraterTexture;
+    private static Sprite cachedCraterSprite;
+    private static Texture2D cachedSmokeTexture;
+    private static Material cachedSmokeMaterial;
 
     public void Initialize(
         Projectile projectile,
@@ -24,18 +32,24 @@ public class ProjectileInstance : MonoBehaviour
         DamageType damageType,
         bool attackerPlayerControlled,
         float travelDuration,
-        float damageMultiplier = 1f)
+        float damageMultiplier = 1f,
+        OverlayTile explicitTargetTile = null)
     {
         this.target = target;
         this.damageType = damageType;
         damage = Mathf.Max(1, Mathf.RoundToInt(projectile.Damage * Mathf.Max(0.1f, damageMultiplier)));
         splashRadius = projectile.SplashRadius;
         craterTile = projectile.CraterTile;
+        craterStructure = projectile.CraterStructure;
+        isBombardProjectile = projectile.SplashRadius > 0
+            || projectile.CraterTile != null
+            || projectile.CraterStructure != null
+            || projectile.name.IndexOf("Bombard", System.StringComparison.OrdinalIgnoreCase) >= 0;
         impactParticlesPrefab = projectile.ImpactParticlesPrefab;
         this.attackerPlayerControlled = attackerPlayerControlled;
         this.travelDuration = Mathf.Max(0.01f, travelDuration);
 
-        ResolveImpactPoint();
+        ResolveImpactPoint(explicitTargetTile);
 
         SpriteRenderer spriteRenderer = GetComponent<SpriteRenderer>();
         if (spriteRenderer == null)
@@ -47,26 +61,35 @@ public class ProjectileInstance : MonoBehaviour
         StartCoroutine(TravelToTarget());
     }
 
-    private void ResolveImpactPoint()
+    private void ResolveImpactPoint(OverlayTile explicitTargetTile = null)
     {
-        if (target == null)
+        OverlayTile anchorTile = explicitTargetTile != null ? explicitTargetTile : (target != null ? target.TilePosition : null);
+        if (anchorTile == null)
         {
-            hasFixedImpactPoint = false;
-            return;
-        }
+            if (target == null)
+            {
+                hasFixedImpactPoint = false;
+                return;
+            }
 
-        if (target.TilePosition == null || MapManager.i == null)
-        {
             impactWorldPosition = target.transform.position;
             hasFixedImpactPoint = true;
             return;
         }
 
-        Vector2Int center = target.TilePosition.gridLocation;
+        if (MapManager.i == null)
+        {
+            impactGridLocation = anchorTile.gridLocation;
+            impactWorldPosition = anchorTile.transform.position;
+            hasFixedImpactPoint = true;
+            return;
+        }
+
+        Vector2Int center = anchorTile.gridLocation;
         if (splashRadius <= 0)
         {
             impactGridLocation = center;
-            impactWorldPosition = target.TilePosition.transform.position;
+            impactWorldPosition = anchorTile.transform.position;
             hasFixedImpactPoint = true;
             return;
         }
@@ -85,7 +108,7 @@ public class ProjectileInstance : MonoBehaviour
 
         OverlayTile chosenTile = candidates.Count > 0
             ? candidates[Random.Range(0, candidates.Count)]
-            : target.TilePosition;
+            : anchorTile;
 
         impactGridLocation = chosenTile.gridLocation;
         impactWorldPosition = chosenTile.transform.position;
@@ -117,6 +140,17 @@ public class ProjectileInstance : MonoBehaviour
         ApplyImpactDamage();
         SpawnImpactParticles();
         PlaceCraterTile();
+        if (WheatFireManager.i != null)
+        {
+            if (splashRadius > 0)
+            {
+                WheatFireManager.i.TryIgniteNearGridPosition(impactGridLocation, 1);
+            }
+            else
+            {
+                WheatFireManager.i.TryIgniteAtGridPosition(impactGridLocation);
+            }
+        }
 
         Destroy(gameObject);
     }
@@ -154,6 +188,11 @@ public class ProjectileInstance : MonoBehaviour
 
     private void SpawnImpactParticles()
     {
+        if (isBombardProjectile)
+        {
+            SpawnBombardSmokePuff();
+        }
+
         if (impactParticlesPrefab != null)
         {
             ParticleSystem instance = Instantiate(impactParticlesPrefab, impactWorldPosition, Quaternion.identity);
@@ -207,13 +246,289 @@ public class ProjectileInstance : MonoBehaviour
         ps.Play();
     }
 
+    private void SpawnBombardSmokePuff()
+    {
+        GameObject smokeObj = new GameObject("BombardSmokePuff");
+        smokeObj.transform.position = impactWorldPosition;
+
+        ParticleSystem ps = smokeObj.AddComponent<ParticleSystem>();
+        ParticleSystemRenderer psRenderer = smokeObj.GetComponent<ParticleSystemRenderer>();
+        if (psRenderer != null)
+        {
+            psRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+            psRenderer.sharedMaterial = GetOrCreateSmokeMaterial();
+            psRenderer.sortingLayerName = "Wall";
+            psRenderer.sortingOrder = 55;
+        }
+
+        var main = ps.main;
+        main.duration = 1.6f;
+        main.loop = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.55f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 1.15f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.55f, 1.15f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.24f, 0.22f, 0.21f, 0.78f),
+            new Color(0.46f, 0.43f, 0.40f, 0.90f));
+        main.gravityModifier = -0.08f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.stopAction = ParticleSystemStopAction.Destroy;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 16) });
+
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 0.45f;
+
+        var vel = ps.velocityOverLifetime;
+        vel.enabled = true;
+        vel.space = ParticleSystemSimulationSpace.World;
+        vel.x = new ParticleSystem.MinMaxCurve(-0.65f, 0.65f);
+        vel.y = new ParticleSystem.MinMaxCurve(0.75f, 1.55f);
+        vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+
+        var sizeOverLifetime = ps.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        AnimationCurve sizeCurve = new AnimationCurve(
+            new Keyframe(0f, 0.55f),
+            new Keyframe(0.35f, 1.15f),
+            new Keyframe(1f, 1.45f));
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
+
+        var colorOverLifetime = ps.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        Gradient grad = new Gradient();
+        grad.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.8f, 0.8f, 0.8f), 1f) },
+            new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0.65f, 0.45f), new GradientAlphaKey(0f, 1f) });
+        colorOverLifetime.color = grad;
+
+        ps.Play();
+    }
+
+    private static Material GetOrCreateSmokeMaterial()
+    {
+        if (cachedSmokeMaterial != null) return cachedSmokeMaterial;
+
+        if (cachedSmokeTexture == null)
+        {
+            const int size = 12;
+            cachedSmokeTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y - half) / half;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x - half) / half;
+                    float dist = Mathf.Sqrt(nx * nx + ny * ny);
+                    float noise = Mathf.PerlinNoise(x * 0.55f + 3.1f, y * 0.55f + 8.7f);
+                    float alpha = dist <= 0.95f
+                        ? Mathf.Clamp01((1f - dist) * Mathf.Lerp(0.75f, 1.35f, noise))
+                        : 0f;
+                    cachedSmokeTexture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            cachedSmokeTexture.Apply();
+        }
+
+        Shader spriteShader = Shader.Find("Sprites/Default");
+        if (spriteShader == null) spriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+        cachedSmokeMaterial = new Material(spriteShader) { mainTexture = cachedSmokeTexture };
+        return cachedSmokeMaterial;
+    }
+
     private void PlaceCraterTile()
     {
-        if (craterTile == null || MapManager.i == null)
+        if (!isBombardProjectile || MapManager.i == null)
         {
             return;
         }
 
-        MapManager.i.SetGroundTile(impactGridLocation, craterTile);
+        if (!IsOpenFieldTile(impactGridLocation))
+        {
+            return;
+        }
+
+        if (StructurePlacer.i != null)
+        {
+            StructureData resolvedStructure = ResolveCraterStructure(StructurePlacer.i);
+            if (resolvedStructure != null)
+            {
+                StructurePlacer.i.PlaceStructure(
+                    resolvedStructure,
+                    new Vector3Int(impactGridLocation.x, impactGridLocation.y, 0),
+                    false,
+                    false);
+                BattlefieldMudManager.i?.ApplyMudAroundCrater(impactGridLocation);
+                BattlefieldMudManager.i?.RecordConflictAt(impactGridLocation, 2);
+                return;
+            }
+        }
+
+        if (craterTile != null)
+        {
+            MapManager.i.SetGroundTile(impactGridLocation, craterTile);
+            BattlefieldMudManager.i?.ApplyMudAroundCrater(impactGridLocation);
+            BattlefieldMudManager.i?.RecordConflictAt(impactGridLocation, 2);
+        }
+    }
+
+    private static bool IsOpenFieldTile(Vector2Int gridLocation)
+    {
+        return BattlefieldMudManager.IsOpenFieldTile(gridLocation);
+    }
+
+    private StructureData ResolveCraterStructure(StructurePlacer placer)
+    {
+        if (craterStructure != null)
+        {
+            return craterStructure;
+        }
+
+        StructureData loaded = Resources.Load<StructureData>("StructureData/CraterHole_Data");
+        if (loaded != null)
+        {
+            return loaded;
+        }
+
+        return GetOrCreateProceduralCraterStructure(placer);
+    }
+
+    private static StructureData GetOrCreateProceduralCraterStructure(StructurePlacer placer)
+    {
+        int targetLayerIndex = ResolveCraterLayerIndex(placer);
+
+        if (cachedProceduralCraterStructure != null
+            && cachedProceduralCraterStructure.layers != null
+            && cachedProceduralCraterStructure.layers.Count > targetLayerIndex)
+        {
+            return cachedProceduralCraterStructure;
+        }
+
+        if (cachedCraterSprite == null)
+        {
+            cachedCraterSprite = CreateProceduralCraterSprite();
+        }
+
+        StructureData data = ScriptableObject.CreateInstance<StructureData>();
+        data.name = "ProceduralCraterHole_1x1";
+        data.footprint = new Vector2(1, 1);
+        data.tilePalette = new List<Sprite> { cachedCraterSprite };
+        data.icon = cachedCraterSprite;
+        data.layers = new List<LayerData>();
+
+        for (int i = 0; i <= targetLayerIndex; i++)
+        {
+            data.layers.Add(new LayerData
+            {
+                columns = new List<ColumnData>
+                {
+                    new ColumnData
+                    {
+                        rows = new List<int> { i == targetLayerIndex ? 0 : -1 }
+                    }
+                }
+            });
+        }
+
+        cachedProceduralCraterStructure = data;
+        return cachedProceduralCraterStructure;
+    }
+
+    private static int ResolveCraterLayerIndex(StructurePlacer placer)
+    {
+        if (placer == null || placer.targetTilemaps == null || placer.targetTilemaps.Count == 0)
+        {
+            return 0;
+        }
+
+        for (int i = 0; i < placer.targetTilemaps.Count; i++)
+        {
+            Tilemap tm = placer.targetTilemaps[i];
+            if (tm != null && tm.gameObject.name.IndexOf("FloorDecal", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return i;
+            }
+        }
+
+        for (int i = 0; i < placer.targetTilemaps.Count; i++)
+        {
+            Tilemap tm = placer.targetTilemaps[i];
+            if (tm != null && tm.gameObject.name.IndexOf("Floor", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return i;
+            }
+        }
+
+        if (placer.targetTilemaps.Count > 5) return 5;
+        if (placer.targetTilemaps.Count > 4) return 4;
+        return 0;
+    }
+
+    private static Sprite CreateProceduralCraterSprite()
+    {
+        const int width = 32;
+        const int height = 16;
+
+        if (cachedCraterTexture == null)
+        {
+            cachedCraterTexture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            float halfW = (width - 1) * 0.5f;
+            float halfH = (height - 1) * 0.5f;
+            for (int y = 0; y < height; y++)
+            {
+                float ny = (y - halfH) / (halfH * 0.72f);
+                for (int x = 0; x < width; x++)
+                {
+                    float nx = (x - halfW) / (halfW * 0.72f);
+                    float dist = Mathf.Sqrt(nx * nx + ny * ny);
+                    float noise = (Mathf.PerlinNoise(x * 0.55f + 13.1f, y * 0.55f + 7.4f) - 0.5f) * 0.22f;
+                    float r = dist + noise;
+
+                    if (r <= 0.52f)
+                    {
+                        // Deep dark crater center
+                        Color pit = Color.Lerp(new Color(0.06f, 0.05f, 0.04f, 0.96f), new Color(0.14f, 0.10f, 0.08f, 0.94f), r / 0.52f);
+                        cachedCraterTexture.SetPixel(x, y, pit);
+                    }
+                    else if (r <= 0.84f)
+                    {
+                        // Scorched earth rim with slight isometric lip shading
+                        float lipShade = (ny < 0f) ? 1.15f : 0.85f;
+                        Color rim = new Color(0.24f * lipShade, 0.18f * lipShade, 0.13f * lipShade, 0.88f);
+                        cachedCraterTexture.SetPixel(x, y, rim);
+                    }
+                    else if (r <= 1.02f)
+                    {
+                        // Scattered soot edge
+                        float alpha = Mathf.Clamp01((1.02f - r) / 0.18f) * 0.55f;
+                        cachedCraterTexture.SetPixel(x, y, new Color(0.16f, 0.13f, 0.10f, alpha));
+                    }
+                    else
+                    {
+                        cachedCraterTexture.SetPixel(x, y, Color.clear);
+                    }
+                }
+            }
+
+            cachedCraterTexture.Apply();
+        }
+
+        return Sprite.Create(cachedCraterTexture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 32f);
     }
 }

@@ -326,7 +326,8 @@ public enum AudioId
     endTurn,
     hover,
     meleeSounds,
-    tacticalTransition
+    tacticalTransition,
+    burning
 }
 
 [System.Serializable]

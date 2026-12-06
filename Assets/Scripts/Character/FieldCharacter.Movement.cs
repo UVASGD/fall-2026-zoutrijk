@@ -83,6 +83,11 @@ public partial class FieldCharacter
         {
             tile.SetRestingObject(this);
         }
+
+        if (!isDead && !IsRangedUnit && WheatFireManager.i != null)
+        {
+            WheatFireManager.i.TryIgniteNearGridPosition(tile.gridLocation, 1);
+        }
     }
 
     private void UpdateMovementFacing(List<OverlayTile> path, int segmentIndex, OverlayTile sourceTile)
@@ -159,7 +164,7 @@ public partial class FieldCharacter
         CurrentBehavior = BehaviorState.Limbo;
     }
 
-    public IEnumerator FollowPath(int requestVersion)
+    public IEnumerator FollowPath(int requestVersion, OverlayTile trackedTargetTile = null)
     {
         if (!IsMovementRequestCurrent(requestVersion) || movementOrders == null || movementOrders.Count == 0)
         {
@@ -268,6 +273,56 @@ public partial class FieldCharacter
                     SetCurrentTile(closestTile);
                 }
                 pathIndex = closestStep;
+
+                if (attackTarget != null && !attackTarget.IsDead)
+                {
+                    if (IsTargetInWeaponRange(attackTarget))
+                    {
+                        movementOrders.Clear();
+                        if (elapsedTime <= 0f) yield return null;
+                        yield break;
+                    }
+
+                    if (!IsRangedUnit && tilePosition != null)
+                    {
+                        FieldCharacter blockingEnemy = FindAdjacentEnemy(GetAttackRange());
+                        if (blockingEnemy != null && blockingEnemy != attackTarget)
+                        {
+                            if (elapsedTime <= 0f) yield return null;
+                            SetAttackTarget(blockingEnemy);
+                            yield break;
+                        }
+                    }
+
+                    if (trackedTargetTile != null && attackTarget.TilePosition != trackedTargetTile)
+                    {
+                        movementOrders.Clear();
+                        if (elapsedTime <= 0f) yield return null;
+                        yield break;
+                    }
+                }
+
+                // Prevent back-rank units from walking through stopped/engaged front-rank allies or enemies.
+                OverlayTile upcomingTile = closestStep < activeMovementOrders.Count ? activeMovementOrders[closestStep] : null;
+                if (upcomingTile != null && upcomingTile.RestingObject is FieldCharacter upcomingOccupant && upcomingOccupant != this && !upcomingOccupant.IsDead)
+                {
+                    if (upcomingOccupant.PlayerControlled != PlayerControlled)
+                    {
+                        if (elapsedTime <= 0f) yield return null;
+                        if (!IsRangedUnit)
+                        {
+                            SetAttackTarget(upcomingOccupant);
+                        }
+                        movementOrders.Clear();
+                        yield break;
+                    }
+                    else if (upcomingOccupant.CurrentBehavior != BehaviorState.Moving)
+                    {
+                        movementOrders.Clear();
+                        if (elapsedTime <= 0f) yield return null;
+                        yield break;
+                    }
+                }
             }
 
             float timeScale = BattleManager.i != null ? BattleManager.i.TimeScaleMultiplier : 1f;
@@ -428,8 +483,7 @@ public partial class FieldCharacter
             ClearFormationMoveSpeed();
         }
 
-        float regroupWait = 1.0f;
-        while (regroupWait > 0f && !isDead && gameObject.activeInHierarchy)
+        while (IsShattered && !isDead && gameObject.activeInHierarchy)
         {
             while (MouseController.i != null && MouseController.i.MovementPaused)
             {
@@ -437,15 +491,8 @@ public partial class FieldCharacter
             }
 
             float timeScale = BattleManager.i != null ? BattleManager.i.TimeScaleMultiplier : 1f;
-            regroupWait -= Time.deltaTime * Mathf.Max(1f, timeScale);
+            UpdateShatteredMoraleRecovery(Time.deltaTime * Mathf.Max(1f, timeScale));
             yield return null;
-        }
-
-        if (!isDead && gameObject.activeInHierarchy)
-        {
-            CurrentMorale = MaxMorale * 0.55f;
-            IsShattered = false;
-            CurrentBehavior = BehaviorState.Idle;
         }
 
         routRoutine = null;
