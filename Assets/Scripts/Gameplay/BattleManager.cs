@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Main controller for the flow of combat states. Make sure to outsource as much functionality as possible to prevent a script 2000+ lines long.
@@ -14,6 +15,7 @@ public class BattleManager : MonoBehaviour
     public List<FieldCharacter> prisoners { get; private set; } = new List<FieldCharacter>();
     public List<FieldCharacter> prisonerLedger => prisoners;
     public int battleSpeed {get; private set;} //can either be 0 (paused), 1 (normal), or 2 (sped up)
+    private int lastNonZeroBattleSpeed = 1;
     public float TimeScaleMultiplier => battleSpeed <= 0 ? 0f : battleSpeed;
     private bool playerGeneralDied;
     private bool enemyGeneralDied;
@@ -130,6 +132,13 @@ public class BattleManager : MonoBehaviour
         if (battleState == BattleState.BattleEnded)
         {
             return;
+        }
+
+        if (battleState != BattleState.Deployment
+            && Keyboard.current != null
+            && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            TogglePause();
         }
 
         MouseController.i.HandleUpdate(battleState);
@@ -485,6 +494,13 @@ public class BattleManager : MonoBehaviour
             return;
         }
 
+        if (battleState != BattleState.Deployment
+            && Keyboard.current != null
+            && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            TogglePause();
+        }
+
         currentStates.Clear();
         currentStates.Push(BattleState.BattleEnded);
         battleState = BattleState.BattleEnded;
@@ -682,10 +698,37 @@ public class BattleManager : MonoBehaviour
         }
     }
 
+    public void TogglePause()
+    {
+        if (battleState == BattleState.Deployment || battleState == BattleState.BattleEnded)
+        {
+            return;
+        }
+
+        SetBattleSpeed(battleSpeed > 0 ? 0 : lastNonZeroBattleSpeed);
+    }
+
     public void SetBattleSpeed(int speed)
     {
         if(GlobalEditorSettings.i.RichDebugLogs) Debug.Log($"Battle speed set to {speed}");
+        int previousSpeed = battleSpeed;
         battleSpeed = Mathf.Max(0, speed);
+        if (battleSpeed > 0)
+        {
+            lastNonZeroBattleSpeed = battleSpeed;
+        }
+
+        if (battleState != BattleState.Deployment && battleState != BattleState.BattleEnded)
+        {
+            if (previousSpeed > 0 && battleSpeed == 0)
+            {
+                AudioManager.Instance?.PauseMusic();
+            }
+            else if (previousSpeed == 0 && battleSpeed > 0)
+            {
+                AudioManager.Instance?.ResumeMusic();
+            }
+        }
     }
 
     /// <summary>

@@ -15,6 +15,10 @@ MonoBehaviour:
   constructionCost: 1000
   constructionTime: 2
   buildingData: {fileID: 11400000, guid: 948053bb89c217d4f8297b475d3ebbdf, type: 2}
+  isVitalInfrastructure: 0
+  vitalInfrastructureCategory: 0
+  wallInfrastructureType: 0
+  roadInfrastructureType: 0
   TurnEndEffects:
   - rid: 6303898343884718144
   - rid: 6303898343884718150
@@ -34,7 +38,7 @@ MonoBehaviour:
       data:
         effectName: 'Unlocks Construction: Cannonry'
         unlockedBuildings:
-        - {fileID: 11400000}
+        - {fileID: 11400000, guid: 981ade2818306e74fbc2258b10c3a3af, type: 2}
     - rid: 6303898343884718151
       type: {class: PassiveIncomeEffect, ns: , asm: Assembly-CSharp}
       data:

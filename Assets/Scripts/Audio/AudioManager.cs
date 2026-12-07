@@ -12,6 +12,7 @@ public class AudioManager : MonoBehaviour
     [SerializeField] AudioSource musicPlayer;
     Dictionary<AudioId, AudioData> sfxLookup;
     AudioClip currentMusic;
+    bool isMusicPaused;
     AudioSource meleePlayer;
     AudioSource speechPlayer;
     AudioSource ambiencePlayer;
@@ -299,12 +300,31 @@ public class AudioManager : MonoBehaviour
 
     public void StopMusic()
     {
-        if (musicPlayer != null && musicPlayer.isPlaying)
+        if (musicPlayer != null)
         {
             musicPlayer.Stop();
         }
 
         currentMusic = null;
+        isMusicPaused = false;
+    }
+
+    public void PauseMusic()
+    {
+        if (musicPlayer != null && musicPlayer.isPlaying)
+        {
+            musicPlayer.Pause();
+            isMusicPaused = true;
+        }
+    }
+
+    public void ResumeMusic()
+    {
+        if (musicPlayer != null && isMusicPaused && currentMusic != null && !musicPlayer.isPlaying)
+        {
+            musicPlayer.UnPause();
+            isMusicPaused = false;
+        }
     }
 
     public void PlayMusic(AudioClip clip, bool loop = true) //this music player function originally had support for fadein, but that required the DG.Tweening library which this project does not currently utilize.
@@ -312,6 +332,7 @@ public class AudioManager : MonoBehaviour
         if (clip == null || clip == currentMusic) return;
 
         currentMusic = clip;
+        isMusicPaused = false;
 
         musicPlayer.clip = clip;
         musicPlayer.loop = loop;
