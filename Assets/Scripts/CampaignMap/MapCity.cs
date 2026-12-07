@@ -886,6 +886,10 @@ public class MapCity : MonoBehaviour
             recruitablePopulation = recruitablePopulation,
             besiegingArmyId = BesiegingArmy != null ? BesiegingArmy.ArmyId : string.Empty,
             siegeTurnsRemaining = SiegeTurnsRemaining,
+            governorGeneralAssetName = governor != null && governor.AssociatedGeneral != null && !governor.AssociatedGeneral.IsDummyGeneral
+                ? governor.AssociatedGeneral.name
+                : string.Empty,
+            stationedGeneralAssetNames = new List<string>(),
             builtBuildings = new List<string>(),
             garrisonedUnits = new List<string>(),
             garrisonUnitDetails = new List<CampaignUnitSaveData>(),
@@ -967,6 +971,17 @@ public class MapCity : MonoBehaviour
                         unitBaseAssetName = item.Key.name,
                         count = item.Value
                     });
+                }
+            }
+        }
+
+        if (stationedGenerals != null)
+        {
+            foreach (General stationed in stationedGenerals)
+            {
+                if (stationed != null && !stationed.IsDummyGeneral)
+                {
+                    data.stationedGeneralAssetNames.Add(stationed.name);
                 }
             }
         }
@@ -1086,6 +1101,29 @@ public class MapCity : MonoBehaviour
         }
 
         RefreshBuildingAndRecruitmentOptions();
+
+        if (!string.IsNullOrEmpty(data.governorGeneralAssetName))
+        {
+            General govGeneral = GeneralDB.GetObjectByName(data.governorGeneralAssetName);
+            if (govGeneral != null)
+            {
+                SetGovernor(Noble.CreateRuntimeGovernor(General.EnsureRuntimeInstance(govGeneral)));
+            }
+        }
+
+        if (data.stationedGeneralAssetNames != null)
+        {
+            foreach (string genAssetName in data.stationedGeneralAssetNames)
+            {
+                if (string.IsNullOrEmpty(genAssetName)) continue;
+                General stationed = GeneralDB.GetObjectByName(genAssetName);
+                if (stationed != null)
+                {
+                    BoardGeneral(General.EnsureRuntimeInstance(stationed));
+                }
+            }
+        }
+
         EnsureGovernorFromStationedGenerals();
     }
 }
@@ -1101,6 +1139,8 @@ public class CitySaveData
     public int urbanPopulation;
     public string besiegingArmyId;
     public int siegeTurnsRemaining;
+    public string governorGeneralAssetName;
+    public List<string> stationedGeneralAssetNames = new List<string>();
     public List<string> garrisonedUnits = new List<string>(); //dependent on a UnitDB
     public List<CampaignUnitSaveData> garrisonUnitDetails = new List<CampaignUnitSaveData>();
     public List<BuildingConstructionSaveData> constructionQueue = new List<BuildingConstructionSaveData>();

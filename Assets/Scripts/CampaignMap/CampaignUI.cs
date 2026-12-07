@@ -99,6 +99,11 @@ public class CampaignUI : MonoBehaviour
     /// <param name="army"></param>
     public void UpdateHighlightedArmyUI(FieldArmy army)
     {
+        if (contextualHighlightText == null)
+        {
+            return;
+        }
+
         if (army == null)
         {
             contextualHighlightText.text = string.Empty;
@@ -152,12 +157,36 @@ public class CampaignUI : MonoBehaviour
     /// <param name="army"></param>
     public void ShowGeneralDetails(FieldArmy army)
     {
-        characterViewer.OpenMenu(true);
-        Sprite factionBanner = army != null && army.owner != null && army.owner.fBase != null
+        if (characterViewer != null)
+        {
+            characterViewer.OpenMenu(true);
+            Sprite factionBanner = army != null && army.owner != null && army.owner.fBase != null
+                ? army.owner.fBase.FactionBanner
+                : null;
+            characterViewer.ViewCharacter(army != null ? army.General : null, factionBanner);
+        }
+        ShowArmyContents(army);
+    }
+
+    public void RefreshGeneralDetailsIfOpen(FieldArmy army)
+    {
+        if (characterViewer == null || !characterViewer.IsOpen || army == null)
+        {
+            return;
+        }
+
+        Sprite factionBanner = army.owner != null && army.owner.fBase != null
             ? army.owner.fBase.FactionBanner
             : null;
         characterViewer.ViewCharacter(army.General, factionBanner);
-        ShowArmyContents(army);
+    }
+
+    public void RefreshCityPanelIfOpen()
+    {
+        if (cityPanel != null && cityPanel.IsOpen && cityPanel.CurrentCity != null)
+        {
+            cityPanel.RefreshPanelData(cityPanel.CurrentCity);
+        }
     }
 
     /// <summary>
@@ -278,6 +307,11 @@ public class CampaignUI : MonoBehaviour
     /// <param name="turnCount"></param>
     public void UpdateTurncountText(int turnCount)
     {
+        if (yearText == null)
+        {
+            return;
+        }
+
         //check if even or odd. Even is Summer, Odd is winter.
         if (turnCount % 2 == 0)
         {
@@ -308,6 +342,10 @@ public class CampaignUI : MonoBehaviour
     /// <param name="target"></param>
     public void PlaceHighlightCursor(Transform target)
     {
+        if (highlightCursor == null)
+        {
+            return;
+        }
         highlightCursor.transform.SetParent(target, false);
         highlightCursor.transform.localPosition = Vector3.zero;
         highlightCursor.SetActive(true);
@@ -318,6 +356,10 @@ public class CampaignUI : MonoBehaviour
     /// </summary>
     public void DisableHighlightCursor()
     {
+        if (highlightCursor == null)
+        {
+            return;
+        }
         highlightCursor.transform.SetParent(null, true);
         highlightCursor.SetActive(false);
     }

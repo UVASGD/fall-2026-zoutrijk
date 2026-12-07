@@ -11,7 +11,7 @@ public class General : ScriptableObject
     [SerializeField] string givenName;
     [ReadOnly] [SerializeField] string epithet; //accounts for epithets if we add them ("The Great", "The Cowardly" etc.)
     public string GivenName => givenName;
-    public string FullName => givenName + " " + epithet;
+    public string FullName => string.IsNullOrWhiteSpace(epithet) ? givenName : $"{givenName} {epithet}";
     [ReadOnly][SerializeField] Dictionary<StatType, int> stats; //stat ints mapped to each type of stat.
     [SerializeField] Noble associatedNoble; //the map noble this general is associated with
     [SerializeField] TraitController traitController; //the general's traits and their effects on stats
@@ -27,15 +27,21 @@ public class General : ScriptableObject
     public bool IsRuntimeInstance { get; private set; }
     public bool IsDummyGeneral { get; private set; }
 
-    public static General CreateDummyGeneral(string townName)
+    public static void ResetDummyNamePool()
     {
-        string resolvedName = string.IsNullOrWhiteSpace(townName) ? "Garrison" : townName.Trim();
+    }
+
+    public static General CreateDummyGeneral(string regionOrTownName, MapFaction ownerFaction = null)
+    {
+        string resolvedRegion = string.IsNullOrWhiteSpace(regionOrTownName) ? "Garrison" : regionOrTownName.Trim();
+        string displayName = $"Captain of {resolvedRegion}";
+
         General dummy = CreateInstance<General>();
-        dummy.name = $"{resolvedName}_DummyGeneral";
-        dummy.givenName = resolvedName;
+        dummy.name = $"Captain_of_{resolvedRegion}_DummyGeneral";
+        dummy.givenName = displayName;
         dummy.epithet = string.Empty;
-        dummy.IsRuntimeInstance = true;
         dummy.IsDummyGeneral = true;
+        dummy.IsRuntimeInstance = true;
         dummy.traitController = new TraitController();
         dummy.scorecard = new GeneralScorecard();
         return dummy;
@@ -166,7 +172,7 @@ public class General : ScriptableObject
     /// </summary>
     public List<string> RecordBattle(BattleSummary summary, bool forPlayerGeneral)
     {
-        if (IsDummyGeneral || IsPersistentAsset || summary == null)
+        if (IsPersistentAsset || summary == null)
         {
             return new List<string>();
         }
@@ -272,7 +278,7 @@ public class General : ScriptableObject
 
     public List<string> InitializeInnateTraits(bool isMercenary = false, bool forceRoll = false)
     {
-        if (IsDummyGeneral || IsPersistentAsset)
+        if (IsPersistentAsset || IsDummyGeneral)
         {
             return new List<string>();
         }

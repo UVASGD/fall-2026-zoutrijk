@@ -54,6 +54,9 @@ public class CampaignAISettings
 
     [Tooltip("Fraction of faction treasury reserved for recruiting units to garrison and raise offensive armies.")]
     [Range(0f, 1f)] public float recruitmentBudgetRatio = 0.5f;
+
+    [Tooltip("Number of turns an AI army stays committed to its current conquest objective before reassessing.")]
+    [Min(1)] public int objectiveReassessIntervalTurns = 2;
 }
 
 public struct CampaignAIDecision
@@ -79,6 +82,21 @@ public struct CampaignAIDeploymentPlan
 /// </summary>
 public static class CampaignAIController
 {
+    private struct CampaignAIObjectiveState
+    {
+        public CampaignAIActionType ActionType;
+        public FieldArmy TargetArmy;
+        public MapCity TargetCity;
+        public int TurnsRemaining;
+    }
+
+    private static readonly Dictionary<FieldArmy, CampaignAIObjectiveState> activeObjectivesByArmy =
+        new Dictionary<FieldArmy, CampaignAIObjectiveState>();
+
+    public static void ResetObjectives()
+    {
+        activeObjectivesByArmy.Clear();
+    }
     public static float EvaluateArmyStrength(FieldArmy army)
     {
         if (army == null || army.units == null || army.units.Count == 0)
@@ -324,6 +342,7 @@ public static class CampaignAIController
         FieldArmy nearestThreat = FindNearestThreat(aiPos, aiStrength, allArmies, playerFaction, settings);
         if (nearestThreat != null)
         {
+            activeObjectivesByArmy.Remove(aiArmy);
             float threatStrength = EvaluateArmyStrength(nearestThreat);
             FieldArmy mergePartner = FindBestMergePartner(aiArmy, aiStrength, threatStrength, allArmies, settings);
             if (mergePartner != null)
@@ -341,9 +360,23 @@ public static class CampaignAIController
             return BuildRetreatDecision(aiArmy, nearestThreat, allCities, engagementGap);
         }
 
+        // 1b) Keep following the committed conquest objective until it completes, becomes invalid, or
+        // the reassessment interval elapses (prevents turn-by-turn back-and-forth oscillation).
+        if (activeObjectivesByArmy.TryGetValue(aiArmy, out CampaignAIObjectiveState existingObjective)
+            && existingObjective.TurnsRemaining > 0
+            && IsObjectiveStillValid(aiArmy, existingObjective, playerFaction, settings))
+        {
+            existingObjective.TurnsRemaining--;
+            activeObjectivesByArmy[aiArmy] = existingObjective;
+            return BuildDecisionFromObjective(aiPos, existingObjective, engagementGap);
+        }
+
+        int commitTurns = Mathf.Max(1, settings.objectiveReassessIntervalTurns) - 1;
+
         // 2) Defend a threatened friendly city if a player army is closing in on it.
         if (TryBuildCityDefenseDecision(aiArmy, aiPos, aiStrength, allArmies, allCities, playerFaction, engagementGap, settings, out CampaignAIDecision defenseDecision))
         {
+            CommitObjective(aiArmy, defenseDecision, commitTurns);
             return defenseDecision;
         }
 
@@ -356,39 +389,136 @@ public static class CampaignAIController
 
         if (bestPlayerArmy != null && bestPlayerCity != null)
         {
-            if (bestArmyDist <= bestCityDist + settings.armyTargetDistanceBias)
-            {
-                return BuildAttackArmyDecision(aiPos, bestPlayerArmy, engagementGap);
-            }
-
-            return BuildAttackCityDecision(aiPos, bestPlayerCity, engagementGap);
+            CampaignAIDecision chosen = bestArmyDist <= bestCityDist + settings.armyTargetDistanceBias
+                ? BuildAttackArmyDecision(aiPos, bestPlayerArmy, engagementGap)
+                : BuildAttackCityDecision(aiPos, bestPlayerCity, engagementGap);
+            CommitObjective(aiArmy, chosen, commitTurns);
+            return chosen;
         }
 
         if (bestPlayerArmy != null)
         {
-            return BuildAttackArmyDecision(aiPos, bestPlayerArmy, engagementGap);
+            CampaignAIDecision chosen = BuildAttackArmyDecision(aiPos, bestPlayerArmy, engagementGap);
+            CommitObjective(aiArmy, chosen, commitTurns);
+            return chosen;
         }
 
         if (bestPlayerCity != null)
         {
-            return BuildAttackCityDecision(aiPos, bestPlayerCity, engagementGap);
+            CampaignAIDecision chosen = BuildAttackCityDecision(aiPos, bestPlayerCity, engagementGap);
+            CommitObjective(aiArmy, chosen, commitTurns);
+            return chosen;
         }
 
         // 4) No solo offensive target: try merging with a friendly army to form a viable force.
         FieldArmy consolidationPartner = FindAnyFriendlyArmy(aiArmy, allArmies);
         if (consolidationPartner != null)
         {
-            return BuildMergeDecision(consolidationPartner);
+            CampaignAIDecision chosen = BuildMergeDecision(consolidationPartner);
+            CommitObjective(aiArmy, chosen, commitTurns);
+            return chosen;
         }
 
-        // 5) Fallback: if all player forces are stronger even outside threatDetectionRange, retreat toward safety.
+        // 5) Generalized conquest fallback: advance toward the closest player city if one exists,
+        // otherwise fall back to retreating away from stronger player forces.
+        MapCity conquestFallbackCity = FindClosestViablePlayerCity(aiPos, aiStrength, allCities, playerFaction, settings, out _);
+        if (conquestFallbackCity != null)
+        {
+            CampaignAIDecision chosen = BuildAttackCityDecision(aiPos, conquestFallbackCity, engagementGap);
+            CommitObjective(aiArmy, chosen, commitTurns);
+            return chosen;
+        }
+
         FieldArmy anyStrongerPlayerArmy = FindNearestThreat(aiPos, aiStrength, allArmies, playerFaction, settings, ignoreRangeLimit: true);
         if (anyStrongerPlayerArmy != null)
         {
+            activeObjectivesByArmy.Remove(aiArmy);
             return BuildRetreatDecision(aiArmy, anyStrongerPlayerArmy, allCities, engagementGap);
         }
 
+        activeObjectivesByArmy.Remove(aiArmy);
         return default;
+    }
+
+    private static void CommitObjective(FieldArmy aiArmy, CampaignAIDecision decision, int turnsRemaining)
+    {
+        if (turnsRemaining <= 0 || decision.ActionType == CampaignAIActionType.None)
+        {
+            activeObjectivesByArmy.Remove(aiArmy);
+            return;
+        }
+
+        activeObjectivesByArmy[aiArmy] = new CampaignAIObjectiveState
+        {
+            ActionType = decision.ActionType,
+            TargetArmy = decision.TargetArmy,
+            TargetCity = decision.TargetCity,
+            TurnsRemaining = turnsRemaining
+        };
+    }
+
+    private static bool IsObjectiveStillValid(
+        FieldArmy aiArmy,
+        CampaignAIObjectiveState objective,
+        MapFaction playerFaction,
+        CampaignAISettings settings)
+    {
+        switch (objective.ActionType)
+        {
+            case CampaignAIActionType.AttackPlayerArmy:
+                return objective.TargetArmy != null
+                    && IsActiveFactionArmy(objective.TargetArmy, playerFaction)
+                    && EvaluateArmyStrength(aiArmy) >= EvaluateArmyStrength(objective.TargetArmy) * settings.minAttackStrengthRatio;
+
+            case CampaignAIActionType.AttackPlayerCity:
+                return objective.TargetCity != null
+                    && objective.TargetCity.owner == playerFaction;
+
+            case CampaignAIActionType.MergeWithFriendlyArmy:
+                return objective.TargetArmy != null
+                    && objective.TargetArmy != aiArmy
+                    && IsActiveFactionArmy(objective.TargetArmy, aiArmy.owner);
+
+            case CampaignAIActionType.DefendFriendlyCity:
+                return objective.TargetCity != null
+                    && objective.TargetCity.owner == aiArmy.owner
+                    && objective.TargetArmy != null
+                    && IsActiveFactionArmy(objective.TargetArmy, playerFaction);
+
+            default:
+                return false;
+        }
+    }
+
+    private static CampaignAIDecision BuildDecisionFromObjective(
+        Vector2 aiPos,
+        CampaignAIObjectiveState objective,
+        float engagementGap)
+    {
+        switch (objective.ActionType)
+        {
+            case CampaignAIActionType.AttackPlayerArmy:
+                return BuildAttackArmyDecision(aiPos, objective.TargetArmy, engagementGap);
+
+            case CampaignAIActionType.AttackPlayerCity:
+                return BuildAttackCityDecision(aiPos, objective.TargetCity, engagementGap);
+
+            case CampaignAIActionType.MergeWithFriendlyArmy:
+                return BuildMergeDecision(objective.TargetArmy);
+
+            case CampaignAIActionType.DefendFriendlyCity:
+                return new CampaignAIDecision
+                {
+                    ActionType = CampaignAIActionType.DefendFriendlyCity,
+                    TargetCity = objective.TargetCity,
+                    TargetArmy = objective.TargetArmy,
+                    Destination = objective.TargetCity.transform.position,
+                    DestinationRegion = objective.TargetCity.HomeRegion
+                };
+
+            default:
+                return default;
+        }
     }
 
     private static bool TryBuildCityDefenseDecision(
@@ -767,7 +897,13 @@ public static class CampaignAIController
             }
         }
 
-        sorted.Sort((a, b) => b.UnitHealth.CompareTo(a.UnitHealth));
+        sorted.Sort((a, b) =>
+        {
+            bool aGen = IsGeneralUnit(a);
+            bool bGen = IsGeneralUnit(b);
+            if (aGen != bGen) return bGen.CompareTo(aGen);
+            return b.UnitHealth.CompareTo(a.UnitHealth);
+        });
         int takeCount = Mathf.Min(count, sorted.Count);
         return sorted.GetRange(0, takeCount);
     }
@@ -788,7 +924,13 @@ public static class CampaignAIController
                 sorted.Add(unit);
             }
         }
-        sorted.Sort((a, b) => b.UnitHealth.CompareTo(a.UnitHealth));
+        sorted.Sort((a, b) =>
+        {
+            bool aGen = IsGeneralUnit(a);
+            bool bGen = IsGeneralUnit(b);
+            if (aGen != bGen) return bGen.CompareTo(aGen);
+            return b.UnitHealth.CompareTo(a.UnitHealth);
+        });
 
         int remaining = surplusUnits;
         foreach (CampaignUnit stack in sorted)
@@ -814,6 +956,19 @@ public static class CampaignAIController
         }
 
         return selected;
+    }
+
+    private static bool IsGeneralUnit(CampaignUnit unit)
+    {
+        if (unit == null || unit.UnitBase == null)
+        {
+            return false;
+        }
+
+        string assetName = unit.UnitBase.name ?? string.Empty;
+        string displayName = unit.UnitBase.UnitName ?? string.Empty;
+        return assetName.IndexOf("General", StringComparison.OrdinalIgnoreCase) >= 0
+            || displayName.IndexOf("General", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static FieldArmy FindBestMergePartner(

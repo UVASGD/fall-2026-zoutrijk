@@ -1848,7 +1848,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &200403827
 Transform:
   m_ObjectHideFlags: 0
@@ -10270,7 +10270,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1337406100
 Transform:
   m_ObjectHideFlags: 0
@@ -11640,7 +11640,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1508143759
 Transform:
   m_ObjectHideFlags: 0
@@ -12460,6 +12460,7 @@ MonoBehaviour:
     maxRecruitmentQueuePerCity: 2
     constructionBudgetRatio: 0.5
     recruitmentBudgetRatio: 0.5
+    objectiveReassessIntervalTurns: 2
 --- !u!114 &1551888695
 MonoBehaviour:
   m_ObjectHideFlags: 0

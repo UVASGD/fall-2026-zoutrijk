@@ -22,45 +22,79 @@ public class CharacterViewer : MonoBehaviour
     [SerializeField] List<Transform> statIconParents;
     [SerializeField] GameObject statImagePrefab;
 
+    public bool IsOpen => graphicsParent != null && graphicsParent.activeSelf;
+
     /// <summary>
     /// Updates the character viewer UI to display the general's portrait and traits
     /// </summary>
     /// <param name="general"></param>
     public void ViewCharacter(General general, Sprite defaultFactionBanner = null)
     {
+        if (traitTextParent != null)
+        {
+            ZUtilities.DestroyAllChildren(traitTextParent.gameObject);
+        }
+
+        if (statIconParents != null)
+        {
+            foreach (var parent in statIconParents)
+            {
+                if (parent != null)
+                {
+                    ZUtilities.DestroyAllChildren(parent.gameObject);
+                }
+            }
+        }
+
+        if (general == null)
+        {
+            if (nameText != null) nameText.text = "No General";
+            if (portrait != null) portrait.sprite = defaultFactionBanner;
+            if (scorecardText != null) scorecardText.text = string.Empty;
+            if (rivalsText != null) rivalsText.text = "Rivals: None";
+            return;
+        }
+
         //View a character's traits in the UI.
         Noble noble = general.noble;
-        nameText.text = general.FullName;
-        portrait.sprite = noble != null && noble.Portrait != null
-            ? noble.Portrait
-            : defaultFactionBanner;
-
-        //Refresh the traits list and refill with general's current trait levels. Hover text should be configured for each trait flavor text.
-        ZUtilities.DestroyAllChildren(traitTextParent.gameObject);
-        foreach (var parent in statIconParents)
+        if (nameText != null)
         {
-            ZUtilities.DestroyAllChildren(parent.gameObject);
+            nameText.text = general.FullName;
+        }
+        if (portrait != null)
+        {
+            portrait.sprite = noble != null && noble.Portrait != null
+                ? noble.Portrait
+                : defaultFactionBanner;
         }
 
         //instantiate each trait text
-        foreach (var trait in general.GetAllTraits())
+        if (traitTextPrefab != null && traitTextParent != null)
         {
-            GameObject traitTextObj = Instantiate(traitTextPrefab, traitTextParent);
-            TextHoverTrigger hoverTrigger = traitTextObj.GetComponent<TextHoverTrigger>();
-            hoverTrigger.tooltipText = $"{trait.CurrentLevel.flavorText} ({trait.CurrentLevel.GetResultantString()})";
-            hoverTrigger.gameObject.GetComponent<TMP_Text>().text = $"{trait.CurrentLevel.levelName}";
+            foreach (var trait in general.GetAllTraits())
+            {
+                GameObject traitTextObj = Instantiate(traitTextPrefab, traitTextParent);
+                TextHoverTrigger hoverTrigger = traitTextObj.GetComponent<TextHoverTrigger>();
+                hoverTrigger.tooltipText = $"{trait.CurrentLevel.flavorText} ({trait.CurrentLevel.GetResultantString()})";
+                hoverTrigger.gameObject.GetComponent<TMP_Text>().text = $"{trait.CurrentLevel.levelName}";
+            }
         }
 
         //now assign each stat by instantiating its icon to correspond with its value
-        foreach (StatType stat in Enum.GetValues(typeof(StatType)))
+        if (statImagePrefab != null && statIconParents != null && statIcons != null)
         {
-            int statValue = general.GetStatType(stat);
-            if (statValue <= 0) continue; //don't instantiate if there is none
-            statValue = math.min(10, statValue); //cap at 10 just in case it didn't elsewhere
-            for(int i = 0; i < statValue; i++)
+            foreach (StatType stat in Enum.GetValues(typeof(StatType)))
             {
-                Image instantiated = Instantiate(statImagePrefab, statIconParents[(int)stat]).GetComponent<Image>();
-                instantiated.sprite = statIcons[(int)stat]; //instantiate the image, parent it to the vertical layout group, and set its icon
+                int statIndex = (int)stat;
+                if (statIndex < 0 || statIndex >= statIconParents.Count || statIndex >= statIcons.Count) continue;
+                int statValue = general.GetStatType(stat);
+                if (statValue <= 0) continue; //don't instantiate if there is none
+                statValue = math.min(10, statValue); //cap at 10 just in case it didn't elsewhere
+                for (int i = 0; i < statValue; i++)
+                {
+                    Image instantiated = Instantiate(statImagePrefab, statIconParents[statIndex]).GetComponent<Image>();
+                    instantiated.sprite = statIcons[statIndex]; //instantiate the image, parent it to the vertical layout group, and set its icon
+                }
             }
         }
 

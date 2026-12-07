@@ -864,4 +864,150 @@ public class CampaignCityAndUITests
         Assert.IsNotNull(sourceArmy2.General);
         Assert.AreEqual(2, targetArmy.units.Count);
     }
+
+    [Test]
+    public void CreateDummyGeneral_CreatesTrueDummyCaptainWithNoTraits()
+    {
+        General dummy = Track(General.CreateDummyGeneral("Zoutrijk"));
+        Assert.IsTrue(dummy.IsDummyGeneral, "Dummy general must be marked as IsDummyGeneral = true.");
+        Assert.AreEqual("Captain of Zoutrijk", dummy.FullName);
+        Assert.AreEqual(0, dummy.GetAllTraits().Count, "Dummy captain must have no traits.");
+
+        dummy.InitializeInnateTraits(forceRoll: true);
+        Assert.AreEqual(0, dummy.GetAllTraits().Count, "Dummy captain must not gain innate traits.");
+    }
+
+    [Test]
+    public void StartingGeneral_EnteringCityAndDeployingUnits_PreservesStartingGeneral_AndAssignsCaptainDummyToGenerallessArmy()
+    {
+        MapFactionBase factionBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        MapFaction faction = new MapFaction(factionBase);
+
+        GameObject mgrObj = Track(new GameObject("CampaignManagerDummyTest"));
+        CampaignMapManager mgr = mgrObj.AddComponent<CampaignMapManager>();
+        CampaignMapManager.i = mgr;
+        SetPrivateField(mgr, "playerFaction", faction);
+
+        GameObject armyPrefabObj = Track(new GameObject("TestArmyPrefab"));
+        FieldArmy armyPrefab = armyPrefabObj.AddComponent<FieldArmy>();
+        SetPrivateField(mgr, "fieldArmyPrefab", armyPrefab);
+
+        GameObject regionObj = Track(new GameObject("RegionZoutrijk"));
+        Region region = regionObj.AddComponent<Region>();
+        SetPrivateField(region, "regionName", "Zoutrijk");
+
+        GameObject cityObj = Track(new GameObject("CityZoutrijk"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.cityName = "Zoutrijk";
+        city.setOwner(faction);
+        typeof(MapCity).GetProperty("HomeRegion", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).SetValue(city, region);
+
+        UnitBase generalUnitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        generalUnitBase.name = "General Bodyguard";
+        UnitBase infantryBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        infantryBase.name = "Levy Infantry";
+
+        General startingGen = Track(ScriptableObject.CreateInstance<General>());
+        SetPrivateField(startingGen, "givenName", "Willem");
+
+        GameObject startingArmyObj = Track(new GameObject("StartingArmy"));
+        FieldArmy startingArmy = startingArmyObj.AddComponent<FieldArmy>();
+        startingArmy.units = new List<CampaignUnit>
+        {
+            new CampaignUnit(new UnitArmor(0, 0, 0), generalUnitBase),
+            new CampaignUnit(new UnitArmor(0, 0, 0), infantryBase)
+        };
+        startingArmy.InitializeSpawnedArmy(faction, region, "starting_army", startingGen);
+
+        Assert.IsTrue(city.GarrisonArmy(startingArmy));
+        Assert.IsNotNull(city.Governor);
+        Assert.AreEqual("Willem", city.Governor.AssociatedGeneral.GivenName);
+        Assert.AreEqual(2, city.GarrisonUnitCount);
+
+        CampaignUnit garrisonInfantry = city.Garrison[1];
+        Assert.IsTrue(mgr.DeploySingleUnitFromGarrison(city, garrisonInfantry, new Vector2(8f, 8f)));
+
+        FieldArmy detachedArmy = mgr.fieldArmies.Find(a => a != null && a != startingArmy);
+        Assert.IsNotNull(detachedArmy);
+        Assert.AreEqual(1, detachedArmy.units.Count, "Generalless detachment should not spawn a General Bodyguard unit.");
+        Assert.IsNotNull(detachedArmy.General);
+        Assert.IsTrue(detachedArmy.General.IsDummyGeneral, "Generalless detachment must have a true dummy general.");
+        Assert.AreEqual("Captain of Zoutrijk", detachedArmy.General.FullName);
+        Assert.AreEqual(0, detachedArmy.General.GetAllTraits().Count);
+
+        Assert.IsNotNull(city.Governor, "Starting general must remain in the city when non-general units deploy.");
+        Assert.AreEqual("Willem", city.Governor.AssociatedGeneral.GivenName);
+    }
+
+    [Test]
+    public void SplitSingleUnitFromArmy_UpdatesGeneralUI_AndAssignsCaptainDummyWhenGeneralless()
+    {
+        MapFactionBase factionBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        MapFaction faction = new MapFaction(factionBase);
+
+        GameObject mgrObj = Track(new GameObject("CampaignManagerSplitUITest"));
+        CampaignMapManager mgr = mgrObj.AddComponent<CampaignMapManager>();
+        CampaignMapManager.i = mgr;
+        SetPrivateField(mgr, "playerFaction", faction);
+
+        GameObject armyPrefabObj = Track(new GameObject("TestArmyPrefab"));
+        FieldArmy armyPrefab = armyPrefabObj.AddComponent<FieldArmy>();
+        SetPrivateField(mgr, "fieldArmyPrefab", armyPrefab);
+
+        GameObject uiObj = Track(new GameObject("CampaignUI"));
+        CampaignUI ui = uiObj.AddComponent<CampaignUI>();
+        GameObject charViewerObj = Track(new GameObject("CharacterViewer"));
+        CharacterViewer charViewer = charViewerObj.AddComponent<CharacterViewer>();
+        GameObject charGraphics = Track(new GameObject("CharGraphics"));
+        charGraphics.SetActive(true);
+        TMPro.TextMeshProUGUI nameText = Track(new GameObject("GeneralNameText")).AddComponent<TMPro.TextMeshProUGUI>();
+        SetPrivateField(charViewer, "graphicsParent", charGraphics);
+        SetPrivateField(charViewer, "nameText", nameText);
+        SetPrivateField(ui, "characterViewer", charViewer);
+        SetPrivateField(mgr, "campaignUI", ui);
+
+        GameObject regionObj = Track(new GameObject("RegionAlazac"));
+        Region region = regionObj.AddComponent<Region>();
+        SetPrivateField(region, "regionName", "Alazac");
+
+        UnitBase generalUnitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        generalUnitBase.name = "General Bodyguard";
+        UnitBase infantryBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        infantryBase.name = "Levy Infantry";
+
+        General startingGen = Track(ScriptableObject.CreateInstance<General>());
+        SetPrivateField(startingGen, "givenName", "Hendrik");
+
+        CampaignUnit generalUnit = new CampaignUnit(new UnitArmor(0, 0, 0), generalUnitBase);
+        CampaignUnit infantryUnit = new CampaignUnit(new UnitArmor(0, 0, 0), infantryBase);
+
+        GameObject sourceArmyObj = Track(new GameObject("SourceArmy"));
+        FieldArmy sourceArmy = sourceArmyObj.AddComponent<FieldArmy>();
+        sourceArmy.units = new List<CampaignUnit> { generalUnit, infantryUnit };
+        sourceArmy.InitializeSpawnedArmy(faction, region, "source_army_ui", startingGen);
+        SetPrivateField(mgr, "fieldArmies", new List<FieldArmy> { sourceArmy });
+
+        ui.ShowGeneralDetails(sourceArmy);
+        Assert.AreEqual("Hendrik", nameText.text);
+
+        Assert.IsTrue(mgr.SplitSingleUnitFromArmy(sourceArmy, infantryUnit, new Vector2(12f, 12f)));
+        FieldArmy detachedArmy = mgr.fieldArmies.Find(a => a != null && a != sourceArmy);
+        Assert.IsNotNull(detachedArmy);
+        Assert.IsTrue(detachedArmy.General.IsDummyGeneral);
+        Assert.AreEqual("Captain of Alazac", detachedArmy.General.FullName);
+        Assert.AreEqual("Captain of Alazac", nameText.text, "General UI should update to the newly selected detachment's dummy captain.");
+
+        // Now split the general unit out onto the map -> sourceArmy would become empty and removed, so test with 2 infantry
+        CampaignUnit extraInfantry = new CampaignUnit(new UnitArmor(0, 0, 0), infantryBase);
+        sourceArmy.units.Add(extraInfantry);
+        SetPrivateField(mgr, "selectedArmy", sourceArmy);
+        ui.ShowGeneralDetails(sourceArmy);
+        Assert.AreEqual("Hendrik", nameText.text);
+
+        Assert.IsTrue(mgr.SplitSingleUnitFromArmy(sourceArmy, generalUnit, new Vector2(20f, 20f)));
+        Assert.IsTrue(sourceArmy.General.IsDummyGeneral, "Source army losing its general unit must become generalless with a dummy captain.");
+        Assert.AreEqual("Captain of Alazac", sourceArmy.General.FullName);
+        Assert.AreEqual(0, sourceArmy.General.GetAllTraits().Count);
+        Assert.AreEqual("Hendrik", nameText.text, "General UI should update to the newly detached army's general.");
+    }
 }
