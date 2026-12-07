@@ -25,6 +25,21 @@ public class General : ScriptableObject
     }
     public GeneralScorecard Scorecard => scorecard ?? (scorecard = new GeneralScorecard());
     public bool IsRuntimeInstance { get; private set; }
+    public bool IsDummyGeneral { get; private set; }
+
+    public static General CreateDummyGeneral(string townName)
+    {
+        string resolvedName = string.IsNullOrWhiteSpace(townName) ? "Garrison" : townName.Trim();
+        General dummy = CreateInstance<General>();
+        dummy.name = $"{resolvedName}_DummyGeneral";
+        dummy.givenName = resolvedName;
+        dummy.epithet = string.Empty;
+        dummy.IsRuntimeInstance = true;
+        dummy.IsDummyGeneral = true;
+        dummy.traitController = new TraitController();
+        dummy.scorecard = new GeneralScorecard();
+        return dummy;
+    }
 
     private bool IsPersistentAsset =>
 #if UNITY_EDITOR
@@ -54,6 +69,7 @@ public class General : ScriptableObject
         General clone = Instantiate(source);
         clone.name = source.name;
         clone.IsRuntimeInstance = true;
+        clone.IsDummyGeneral = source.IsDummyGeneral;
         clone.scorecard = new GeneralScorecard();
 
         if (source.traitController != null)
@@ -109,6 +125,11 @@ public class General : ScriptableObject
 
     public bool AddTraitPoints(string traitID, int points)
     {
+        if (IsDummyGeneral)
+        {
+            return false;
+        }
+
         if (IsPersistentAsset)
         {
             Debug.LogWarning($"Blocked trait mutation ({traitID}) on persistent General asset '{name}'. Use General.EnsureRuntimeInstance first.");
@@ -145,7 +166,7 @@ public class General : ScriptableObject
     /// </summary>
     public List<string> RecordBattle(BattleSummary summary, bool forPlayerGeneral)
     {
-        if (IsPersistentAsset || summary == null)
+        if (IsDummyGeneral || IsPersistentAsset || summary == null)
         {
             return new List<string>();
         }
@@ -251,7 +272,7 @@ public class General : ScriptableObject
 
     public List<string> InitializeInnateTraits(bool isMercenary = false, bool forceRoll = false)
     {
-        if (IsPersistentAsset)
+        if (IsDummyGeneral || IsPersistentAsset)
         {
             return new List<string>();
         }

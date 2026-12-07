@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
   constructionCost: 100
   constructionTime: 1
-  buildingData: {fileID: 11400000, guid: a1b2c3d4e5f64789a0b1c2d3e4f50001, type: 2}
+  buildingData: {fileID: 11400000, guid: 6e2b7a75985a8bb4297e07ce67f4656a, type: 2}
   isVitalInfrastructure: 1
   vitalInfrastructureCategory: 1
   wallInfrastructureType: 0
@@ -41,4 +41,7 @@ MonoBehaviour:
       type: {class: UnlockBuildingConstructionEffect, ns: , asm: Assembly-CSharp}
       data:
         effectName: 'Unlocks Construction of: Archery Range, Training Field, Tax Office'
-        unlockedBuildings: []
+        unlockedBuildings:
+        - {fileID: 11400000, guid: 335777a5110612541a27fff4ebb4dd7d, type: 2}
+        - {fileID: 11400000, guid: e7ec40567a27ffe40a61b0ade4ddf650, type: 2}
+        - {fileID: 11400000, guid: 5ea662eea36bfd54298b2de5fc231fe4, type: 2}

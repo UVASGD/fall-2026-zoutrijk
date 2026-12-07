@@ -447,7 +447,7 @@ public class CampaignMapManager : MonoBehaviour
                     General withdrawn = movingGeneralUnit
                         ? (sourceCity.TakeGovernorForDeployment() ?? sourceCity.TakeGeneralForDeployment())
                         : sourceCity.TakeGeneralForDeployment();
-                    if (withdrawn != null && dropArmy.General == null)
+                    if (withdrawn != null && (dropArmy.General == null || dropArmy.General.IsDummyGeneral))
                     {
                         dropArmy.AssignGeneral(withdrawn);
                     }
@@ -463,6 +463,10 @@ public class CampaignMapManager : MonoBehaviour
                             sourceCity.BoardGeneral(withdrawn);
                         }
                     }
+                }
+                if (dropArmy.General == null)
+                {
+                    dropArmy.AssignGeneral(General.CreateDummyGeneral(sourceCity.cityName));
                 }
                 RefreshCampaignHUD();
                 return true;
@@ -519,6 +523,11 @@ public class CampaignMapManager : MonoBehaviour
                 ? (sourceCity.TakeGovernorForDeployment() ?? sourceCity.TakeGeneralForDeployment())
                 : sourceCity.TakeGeneralForDeployment();
             if (withdrawn != null) spawnedArmy.AssignGeneral(withdrawn);
+        }
+
+        if (spawnedArmy.General == null)
+        {
+            spawnedArmy.AssignGeneral(General.CreateDummyGeneral(sourceCity.cityName));
         }
 
         SelectDetachedArmy(spawnedArmy);
@@ -620,7 +629,9 @@ public class CampaignMapManager : MonoBehaviour
         targetArmy.units ??= new List<CampaignUnit>();
 
         bool bothHaveDistinctGenerals = sourceArmy.General != null
+            && !sourceArmy.General.IsDummyGeneral
             && targetArmy.General != null
+            && !targetArmy.General.IsDummyGeneral
             && sourceArmy.General != targetArmy.General;
 
         if (bothHaveDistinctGenerals)
@@ -694,7 +705,7 @@ public class CampaignMapManager : MonoBehaviour
 
         CampaignUnit.ConsolidateSameTypeUnits(targetArmy.units);
 
-        if (sourceArmy.General != null && targetArmy.General == null)
+        if (sourceArmy.General != null && (targetArmy.General == null || (!sourceArmy.General.IsDummyGeneral && targetArmy.General.IsDummyGeneral)))
         {
             targetArmy.AssignGeneral(sourceArmy.General);
         }
@@ -1797,6 +1808,10 @@ public class CampaignMapManager : MonoBehaviour
         General assignedGeneral = sourceCity.StationedGenerals != null && sourceCity.StationedGenerals.Count > 0
             ? sourceCity.TakeGeneralForDeployment()
             : null;
+        if (assignedGeneral == null)
+        {
+            assignedGeneral = General.CreateDummyGeneral(sourceCity.cityName);
+        }
 
         spawnedArmy.InitializeSpawnedArmy(
             sourceCity.owner,

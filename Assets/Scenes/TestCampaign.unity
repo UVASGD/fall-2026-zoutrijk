@@ -1848,7 +1848,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &200403827
 Transform:
   m_ObjectHideFlags: 0
@@ -8555,7 +8555,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -93, y: -70}
+  m_AnchoredPosition: {x: -93, y: -163}
   m_SizeDelta: {x: 400, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1026463372
@@ -9516,6 +9516,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 5ea662eea36bfd54298b2de5fc231fe4, type: 2}
   - {fileID: 11400000, guid: a1b2c3d4e5f64789a0b1c2d3e4f50004, type: 2}
   - {fileID: 11400000, guid: e7ec40567a27ffe40a61b0ade4ddf650, type: 2}
+  - {fileID: 11400000, guid: a1b2c3d4e5f64789a0b1c2d3e4f50006, type: 2}
   availableToBuildBuildings: []
   recruitableUnits:
   - unitBase: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
@@ -10264,12 +10265,12 @@ GameObject:
   - component: {fileID: 1337406102}
   - component: {fileID: 1337406101}
   m_Layer: 10
-  m_Name: Alrott de Omnia (1)
+  m_Name: Dravis de Omnia
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1337406100
 Transform:
   m_ObjectHideFlags: 0
@@ -11639,7 +11640,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1508143759
 Transform:
   m_ObjectHideFlags: 0
@@ -12019,8 +12020,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0, y: 73}
-  m_SizeDelta: {x: 600, y: 200}
+  m_AnchoredPosition: {x: -0, y: 146}
+  m_SizeDelta: {x: 600, y: 150}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1511921859
 MonoBehaviour:
@@ -12418,7 +12419,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: bda4c213fdcb3c54d9fb9b1a4c6d4536, type: 2}
   startingArmies:
   - {fileID: 969153460}
-  - {fileID: 200403828}
+  - {fileID: 1373999451}
+  - {fileID: 98099602}
   startingCities:
   - {fileID: 803544368}
   - {fileID: 132039599}
@@ -12457,6 +12459,7 @@ MonoBehaviour:
     maxConstructionQueuePerCity: 1
     maxRecruitmentQueuePerCity: 2
     constructionBudgetRatio: 0.5
+    recruitmentBudgetRatio: 0.5
 --- !u!114 &1551888695
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -15037,7 +15040,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -93, y: 197}
+  m_AnchoredPosition: {x: -93, y: 244}
   m_SizeDelta: {x: 400, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1803043272
@@ -17327,8 +17330,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0, y: -200}
-  m_SizeDelta: {x: 600, y: 200}
+  m_AnchoredPosition: {x: -0, y: -269}
+  m_SizeDelta: {x: 600, y: 150}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &3832567067329533354
 MonoBehaviour:

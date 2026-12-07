@@ -22,6 +22,8 @@ public class ProjectileInstance : MonoBehaviour
     private bool hasFixedImpactPoint;
 
     private static StructureData cachedProceduralCraterStructure;
+    private static StructureData cachedResourceCraterStructure;
+    private static bool attemptedResourceCraterLoad;
     private static Texture2D cachedCraterTexture;
     private static Sprite cachedCraterSprite;
     private static Texture2D cachedSmokeTexture;
@@ -836,10 +838,15 @@ public class ProjectileInstance : MonoBehaviour
             return craterStructure;
         }
 
-        StructureData loaded = Resources.Load<StructureData>("StructureData/CraterHole_Data");
-        if (loaded != null)
+        if (!attemptedResourceCraterLoad)
         {
-            return loaded;
+            attemptedResourceCraterLoad = true;
+            cachedResourceCraterStructure = Resources.Load<StructureData>("StructureData/CraterHole_Data");
+        }
+
+        if (cachedResourceCraterStructure != null)
+        {
+            return cachedResourceCraterStructure;
         }
 
         return GetOrCreateProceduralCraterStructure(placer);

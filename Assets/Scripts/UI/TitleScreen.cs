@@ -4,6 +4,33 @@ using UnityEngine.SceneManagement;
 public class TitleScreen : MonoBehaviour
 {
     [SerializeField] GameObject credits;
+    [SerializeField] private AudioClip mainMenuTheme;
+    private AudioSource fallbackMusicSource;
+
+    private void Start()
+    {
+        if (mainMenuTheme == null)
+        {
+            return;
+        }
+
+        if (AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlayMusic(mainMenuTheme);
+            return;
+        }
+
+        fallbackMusicSource = GetComponent<AudioSource>();
+        if (fallbackMusicSource == null)
+        {
+            fallbackMusicSource = gameObject.AddComponent<AudioSource>();
+        }
+        fallbackMusicSource.clip = mainMenuTheme;
+        fallbackMusicSource.loop = true;
+        fallbackMusicSource.playOnAwake = false;
+        fallbackMusicSource.Play();
+    }
+
     public void StartGame()
     {
         SceneManager.LoadScene("TestCampaign");

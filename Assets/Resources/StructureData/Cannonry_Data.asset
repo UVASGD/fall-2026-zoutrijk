@@ -195,4 +195,4 @@ MonoBehaviour:
     - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
     - rows: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffi
   footprint: {x: 10, y: 10}
-  icon: {fileID: 21300000, guid: f962cf4bbb2aba34e8f42b18908a7a31, type: 3}
+  icon: {fileID: 21300000, guid: df3b770748efae4429f7f2d5f95f7c27, type: 3}

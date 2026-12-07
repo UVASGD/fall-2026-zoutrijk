@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
-  m_Name: TrainingField
+  m_Name: Training Field
   m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
   constructionCost: 1500
   constructionTime: 2
@@ -24,6 +24,7 @@ MonoBehaviour:
   - rid: 6303898343884718158
   - rid: 6303898345845817411
   - rid: 6303898343884718159
+  - rid: 6303898348661768254
   references:
     version: 2
     RefIds:
@@ -52,3 +53,9 @@ MonoBehaviour:
         traitKey: VETERAN
         incrementPoints: 1
         procChance: 0.3
+    - rid: 6303898348661768254
+      type: {class: UnlockBuildingConstructionEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Unlocks Construction of: Barracks'
+        unlockedBuildings:
+        - {fileID: 11400000, guid: 890a11fb74080b1429e19b7817a73eaf, type: 2}

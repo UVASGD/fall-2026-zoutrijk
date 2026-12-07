@@ -131,6 +131,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     private static Vector2 positionalOffset = new Vector2(0, 0.25f); //change to make it so character positions reflect properly on the isometric grid
     private const float collisionSquareSize = 0.5f;
     private static readonly HashSet<FieldCharacter> activeCharacters = new HashSet<FieldCharacter>();
+    private static readonly HashSet<FieldCharacter> activeGenerals = new HashSet<FieldCharacter>();
     public static IReadOnlyCollection<FieldCharacter> ActiveCharacters => activeCharacters;
     public static int EnemiesKilled => enemiesKilled;
     public static int FriendlyUnitsKilled => friendlyUnitsKilled;
@@ -194,6 +195,10 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     private void OnEnable()
     {
         activeCharacters.Add(this);
+        if (isGeneral)
+        {
+            activeGenerals.Add(this);
+        }
         idleTargetCheckTimer = UnityEngine.Random.Range(0f, Mathf.Max(0.01f, idleTargetCheckInterval));
         idleSeparationTimer = UnityEngine.Random.Range(0f, IdleSeparationInterval);
     }
@@ -201,6 +206,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     private void OnDisable()
     {
         activeCharacters.Remove(this);
+        activeGenerals.Remove(this);
     }
 
     void Start()
@@ -283,6 +289,10 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     {
         isGeneral = true;
         generalName = general;
+        if (gameObject.activeInHierarchy)
+        {
+            activeGenerals.Add(this);
+        }
         if (auraRadius > 0)
         {
             generalAuraRadius = auraRadius;
@@ -335,7 +345,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         float friendlyBonus = 0f;
         float enemyDreadPenalty = 0f;
 
-        foreach (FieldCharacter other in ActiveCharacters)
+        foreach (FieldCharacter other in activeGenerals)
         {
             if (other == null || other.IsDead || !other.IsGeneral)
             {
@@ -1006,6 +1016,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
 
         isDead = true;
         IsShattered = false;
+        activeGenerals.Remove(this);
         ReleaseAttackTile(attackTarget);
         if (tilePosition != null && ReferenceEquals(tilePosition.RestingObject, this))
         {

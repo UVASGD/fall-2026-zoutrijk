@@ -51,6 +51,9 @@ public class CampaignAISettings
 
     [Tooltip("Maximum fraction of faction treasury spent on buildings per turn.")]
     [Range(0f, 1f)] public float constructionBudgetRatio = 0.5f;
+
+    [Tooltip("Fraction of faction treasury reserved for recruiting units to garrison and raise offensive armies.")]
+    [Range(0f, 1f)] public float recruitmentBudgetRatio = 0.5f;
 }
 
 public struct CampaignAIDecision
@@ -134,13 +137,16 @@ public static class CampaignAIController
         }
 
         bool hasAnyMilitaryForce = HasAnyFactionMilitaryForce(faction, ownedCities, allArmies);
+        int treasury = Mathf.Max(0, faction.CurrentCurrency);
+        int recruitmentBudget = hasAnyMilitaryForce
+            ? Mathf.FloorToInt(treasury * Mathf.Clamp01(settings.recruitmentBudgetRatio))
+            : treasury;
 
-        // 1) Queue building construction within budget (skip if faction has zero troops and needs urgent recruitment).
-        if (settings.maxConstructionQueuePerCity > 0 && (hasAnyMilitaryForce || faction.CurrentCurrency > 0))
+        // 1) Queue building construction within remaining budget (preserving recruitmentBudget for raising armies).
+        if (settings.maxConstructionQueuePerCity > 0 && hasAnyMilitaryForce && treasury > recruitmentBudget)
         {
-            int buildingBudget = hasAnyMilitaryForce
-                ? Mathf.FloorToInt(Mathf.Max(0, faction.CurrentCurrency) * settings.constructionBudgetRatio)
-                : 0;
+            int maxBuildingSpend = Mathf.FloorToInt(treasury * Mathf.Clamp01(settings.constructionBudgetRatio));
+            int buildingBudget = Mathf.Min(maxBuildingSpend, Mathf.Max(0, treasury - recruitmentBudget));
 
             int spentOnBuildings = 0;
             foreach (MapCity city in ownedCities)
@@ -164,13 +170,14 @@ public static class CampaignAIController
             }
         }
 
-        // 2) Prioritize threatened or undefended cities for unit recruitment.
+        // 2) Prioritize threatened or undefended cities for unit recruitment within recruitmentBudget.
         if (settings.maxRecruitmentQueuePerCity <= 0)
         {
             return;
         }
 
         ownedCities.Sort((a, b) => CompareCityRecruitmentPriority(a, b, allArmies, playerFaction, settings));
+        int spentOnRecruitment = 0;
 
         foreach (MapCity city in ownedCities)
         {
@@ -178,12 +185,20 @@ public static class CampaignAIController
             while ((city.RecruitmentQueue == null ? 0 : city.RecruitmentQueue.Count) < settings.maxRecruitmentQueuePerCity &&
                    safetyIterations++ < 8)
             {
+                int remainingRecruitmentBudget = Mathf.Min(
+                    Mathf.Max(0, faction.CurrentCurrency),
+                    Mathf.Max(0, recruitmentBudget - spentOnRecruitment));
+                if (remainingRecruitmentBudget <= 0)
+                {
+                    break;
+                }
+
                 if (city.recruitablePopulation <= 0 || city.recruitableUnits == null || city.recruitableUnits.Count == 0)
                 {
                     break;
                 }
 
-                UnitBase bestUnit = SelectBestUnitToRecruit(city, faction.CurrentCurrency);
+                UnitBase bestUnit = SelectBestUnitToRecruit(city, remainingRecruitmentBudget);
                 if (bestUnit == null)
                 {
                     break;
@@ -196,13 +211,15 @@ public static class CampaignAIController
                 }
 
                 int maxAffordable = bestUnit.RecruitmentCost > 0
-                    ? faction.CurrentCurrency / bestUnit.RecruitmentCost
+                    ? remainingRecruitmentBudget / bestUnit.RecruitmentCost
                     : remainingCap;
                 int batchQuantity = Mathf.Min(remainingCap, city.recruitablePopulation, maxAffordable, 2);
                 if (batchQuantity <= 0 || !city.RequestAdditionToRecruitmentQueue(bestUnit, batchQuantity))
                 {
                     break;
                 }
+
+                spentOnRecruitment += Mathf.Max(0, bestUnit.RecruitmentCost) * batchQuantity;
             }
         }
     }
@@ -246,13 +263,23 @@ public static class CampaignAIController
                 continue;
             }
 
-            int surplus = city.GarrisonUnitCount - settings.minGarrisonToKeep;
-            if (surplus < settings.minUnitsToDeployArmy)
+            int stackSurplus = city.GarrisonUnitCount - settings.minGarrisonToKeep;
+            List<CampaignUnit> unitsToDeploy;
+            if (stackSurplus >= settings.minUnitsToDeployArmy)
             {
-                continue;
+                unitsToDeploy = SelectStrongestUnits(city.Garrison, stackSurplus);
+            }
+            else
+            {
+                int totalStrength = Mathf.RoundToInt(EvaluateCityGarrisonStrength(city));
+                int strengthSurplus = totalStrength - settings.minGarrisonToKeep;
+                if (strengthSurplus < settings.minUnitsToDeployArmy)
+                {
+                    continue;
+                }
+                unitsToDeploy = SelectSurplusFromMergedStacks(city.Garrison, strengthSurplus);
             }
 
-            List<CampaignUnit> unitsToDeploy = SelectStrongestUnits(city.Garrison, surplus);
             if (unitsToDeploy.Count == 0)
             {
                 continue;
@@ -743,6 +770,50 @@ public static class CampaignAIController
         sorted.Sort((a, b) => b.UnitHealth.CompareTo(a.UnitHealth));
         int takeCount = Mathf.Min(count, sorted.Count);
         return sorted.GetRange(0, takeCount);
+    }
+
+    private static List<CampaignUnit> SelectSurplusFromMergedStacks(IReadOnlyList<CampaignUnit> garrison, int surplusUnits)
+    {
+        List<CampaignUnit> selected = new List<CampaignUnit>();
+        if (garrison == null || surplusUnits <= 0)
+        {
+            return selected;
+        }
+
+        List<CampaignUnit> sorted = new List<CampaignUnit>();
+        foreach (CampaignUnit unit in garrison)
+        {
+            if (unit != null && unit.UnitBase != null && unit.UnitHealth > 0f)
+            {
+                sorted.Add(unit);
+            }
+        }
+        sorted.Sort((a, b) => b.UnitHealth.CompareTo(a.UnitHealth));
+
+        int remaining = surplusUnits;
+        foreach (CampaignUnit stack in sorted)
+        {
+            if (remaining <= 0)
+            {
+                break;
+            }
+
+            int stackCount = Mathf.Max(1, Mathf.RoundToInt(stack.UnitHealth));
+            if (stackCount <= remaining)
+            {
+                selected.Add(stack);
+                remaining -= stackCount;
+            }
+            else
+            {
+                CampaignUnit slice = stack.DeepClone();
+                slice.updateUnitHealth(remaining);
+                selected.Add(slice);
+                remaining = 0;
+            }
+        }
+
+        return selected;
     }
 
     private static FieldArmy FindBestMergePartner(

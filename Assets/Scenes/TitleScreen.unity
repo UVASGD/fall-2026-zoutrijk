@@ -1169,6 +1169,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TitleScreen
   credits: {fileID: 899213890}
+  mainMenuTheme: {fileID: 8300000, guid: 48a0f408a19209245ac8ea85fb3beab7, type: 3}
 --- !u!1 &1553480228
 GameObject:
   m_ObjectHideFlags: 0

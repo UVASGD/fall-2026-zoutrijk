@@ -57,9 +57,17 @@ public class CityPanel : MonoBehaviour
         }
     }
 
+    private static bool IsPlayerOwnedCity(MapCity city)
+    {
+        return city != null
+            && (CampaignMapManager.i == null
+                || CampaignMapManager.i.PlayerFaction == null
+                || city.owner == CampaignMapManager.i.PlayerFaction);
+    }
+
     private void NotifyConstructionSelection(BuildingConstruction construction)
     {
-        if (currentCity == null || construction == null) return;
+        if (!IsPlayerOwnedCity(currentCity) || construction == null) return;
         if (currentCity.RequestAdditionToBuildingQueue(construction.buildingToConstruct))
         {
             RefreshPanelData(currentCity);
@@ -69,7 +77,7 @@ public class CityPanel : MonoBehaviour
 
     private void OnCancelConstructionClicked(int queueIndex)
     {
-        if (currentCity == null) return;
+        if (!IsPlayerOwnedCity(currentCity)) return;
         if (currentCity.CancelBuildingConstructionAt(queueIndex))
         {
             RefreshPanelData(currentCity);
@@ -79,7 +87,7 @@ public class CityPanel : MonoBehaviour
 
     private void NotifyRecruitmentQuantitySelection(UnitRecruitmentCapability capability, int requestedQuantity)
     {
-        if (currentCity == null || capability.UnitBase == null) return;
+        if (!IsPlayerOwnedCity(currentCity) || capability.UnitBase == null) return;
         int remainingCap = currentCity.GetRemainingRecruitmentCap(capability.UnitBase);
         int quantity = Mathf.Clamp(requestedQuantity, 1, Mathf.Max(1, remainingCap));
         if (currentCity.RequestAdditionToRecruitmentQueue(capability.UnitBase, quantity))
@@ -90,7 +98,7 @@ public class CityPanel : MonoBehaviour
 
     private void OnCancelRecruitmentClicked(int queueIndex)
     {
-        if (currentCity == null) return;
+        if (!IsPlayerOwnedCity(currentCity)) return;
         if (currentCity.CancelRecruitmentAt(queueIndex))
         {
             RefreshPanelData(currentCity);
@@ -446,6 +454,7 @@ public class CityPanel : MonoBehaviour
     {
         if (constructionOptionsParent == null || optionPrefab == null) return;
         ZUtilities.DestroyAllChildren(constructionOptionsParent); //destroy all children
+        if (!IsPlayerOwnedCity(mCity)) return;
 
         //get a list of buildable buildings
         List<CityBuilding> available = mCity.availableToBuildBuildings;
@@ -482,6 +491,7 @@ public class CityPanel : MonoBehaviour
     {
         if (recruitmentOptionsParent == null) return;
         ZUtilities.DestroyAllChildren(recruitmentOptionsParent);
+        if (!IsPlayerOwnedCity(mCity)) return;
 
         if (mCity.recruitableUnits == null) return;
 
@@ -600,6 +610,19 @@ public class CityPanel : MonoBehaviour
 
     private void RefreshActiveQueues(MapCity mCity)
     {
+        if (!IsPlayerOwnedCity(mCity))
+        {
+            if (activeConstructionQueueParent != null)
+            {
+                ZUtilities.DestroyAllChildren(activeConstructionQueueParent.gameObject);
+            }
+            if (activeRecruitmentQueueParent != null)
+            {
+                ZUtilities.DestroyAllChildren(activeRecruitmentQueueParent.gameObject);
+            }
+            return;
+        }
+
         if (activeConstructionQueueParent != null && buildingIconPrefab != null)
         {
             ZUtilities.DestroyAllChildren(activeConstructionQueueParent.gameObject);

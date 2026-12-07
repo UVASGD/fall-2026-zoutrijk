@@ -185,7 +185,7 @@ public class MouseController : MonoBehaviour
 
     public void HandleUpdate(BattleState battleState)
     {
-        if (Mouse.current == null || Camera.main == null)
+        if (Mouse.current == null || MainCam == null)
         {
             return;
         }
@@ -204,33 +204,73 @@ public class MouseController : MonoBehaviour
 
     private void UpdateUnitRadiusOverlays(BattleState battleState)
     {
-        bool isUnitSelected = battleState == BattleState.UnitSelected;
+        if (battleState != BattleState.UnitSelected || selectedCharacters == null || selectedCharacters.Count == 0)
+        {
+            rangedRangeOverlay.Update(false, null, -1);
+            generalAuraOverlay.Update(false, null, -1);
+            return;
+        }
 
-        FieldCharacter selectedRangedUnit = selectedCharacters?
-            .FirstOrDefault(unit => unit != null && !unit.IsDead && unit.IsRanged);
+        FieldCharacter selectedRangedUnit = null;
+        FieldCharacter selectedGeneral = null;
+        for (int i = 0; i < selectedCharacters.Count; i++)
+        {
+            FieldCharacter unit = selectedCharacters[i];
+            if (unit == null || unit.IsDead)
+            {
+                continue;
+            }
+
+            if (selectedRangedUnit == null && unit.IsRanged)
+            {
+                selectedRangedUnit = unit;
+            }
+
+            if (selectedGeneral == null && unit.IsGeneral)
+            {
+                selectedGeneral = unit;
+            }
+
+            if (selectedRangedUnit != null && selectedGeneral != null)
+            {
+                break;
+            }
+        }
+
         int rangedRadius = selectedRangedUnit != null ? selectedRangedUnit.MaximumRangedRange : -1;
-        rangedRangeOverlay.Update(isUnitSelected, selectedRangedUnit, rangedRadius);
+        rangedRangeOverlay.Update(true, selectedRangedUnit, rangedRadius);
 
-        FieldCharacter selectedGeneral = selectedCharacters?
-            .FirstOrDefault(unit => unit != null && !unit.IsDead && unit.IsGeneral);
         int generalRadius = selectedGeneral != null ? selectedGeneral.GeneralAuraRadius : -1;
-        generalAuraOverlay.Update(isUnitSelected, selectedGeneral, generalRadius);
+        generalAuraOverlay.Update(true, selectedGeneral, generalRadius);
     }
 
     private void UpdateRangedSplashPreview(BattleState battleState)
     {
-        int splashRadius = selectedCharacters != null
-            ? selectedCharacters
-                .Where(unit => unit != null && !unit.IsDead && unit.IsRanged && unit.RangedProjectile != null)
-                .Select(unit => BattleManager.GetEffectiveSplashRadius(unit, selectedCharacters))
-                .DefaultIfEmpty(-1)
-                .Max()
-            : -1;
-
         if (battleState != BattleState.UnitSelected
             || hoveredTile == null
-            || splashRadius < 0
-            || !IsRangedAttackModifierHeld)
+            || !IsRangedAttackModifierHeld
+            || selectedCharacters == null
+            || selectedCharacters.Count == 0)
+        {
+            ClearRangedSplashPreview();
+            return;
+        }
+
+        int splashRadius = -1;
+        for (int i = 0; i < selectedCharacters.Count; i++)
+        {
+            FieldCharacter unit = selectedCharacters[i];
+            if (unit != null && !unit.IsDead && unit.IsRanged && unit.RangedProjectile != null)
+            {
+                int effective = BattleManager.GetEffectiveSplashRadius(unit, selectedCharacters);
+                if (effective > splashRadius)
+                {
+                    splashRadius = effective;
+                }
+            }
+        }
+
+        if (splashRadius < 0)
         {
             ClearRangedSplashPreview();
             return;
@@ -768,12 +808,12 @@ public class MouseController : MonoBehaviour
 
     private FieldCharacter GetFieldCharacterAtMousePosition()
     {
-        if (Camera.main == null || Mouse.current == null)
+        if (MainCam == null || Mouse.current == null)
         {
             return null;
         }
 
-        Vector2 worldPosition = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+        Vector2 worldPosition = MainCam.ScreenToWorldPoint(Mouse.current.position.ReadValue());
         FieldCharacter selectedCharacter = null;
         int highestSortingOrder = int.MinValue;
 
@@ -806,9 +846,14 @@ public class MouseController : MonoBehaviour
 
     private Rect GetCharacterScreenRect(FieldCharacter character)
     {
+        if (MainCam == null)
+        {
+            return Rect.zero;
+        }
+
         Bounds bounds = character.CollisionBounds;
-        Vector3 min = Camera.main.WorldToScreenPoint(bounds.min);
-        Vector3 max = Camera.main.WorldToScreenPoint(bounds.max);
+        Vector3 min = MainCam.WorldToScreenPoint(bounds.min);
+        Vector3 max = MainCam.WorldToScreenPoint(bounds.max);
         return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
     }
 
@@ -853,7 +898,12 @@ public class MouseController : MonoBehaviour
     }
     public RaycastHit2D? GetFocusedOnTile()
     {
-        Vector2 mousePosition = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+        if (MainCam == null || Mouse.current == null)
+        {
+            return null;
+        }
+
+        Vector2 mousePosition = MainCam.ScreenToWorldPoint(Mouse.current.position.ReadValue());
 
         return GetTileFromPos(mousePosition);
     }

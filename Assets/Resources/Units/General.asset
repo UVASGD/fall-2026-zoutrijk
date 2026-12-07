@@ -14,17 +14,21 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UnitBase
   unitName: General
   unitType: 0
-  combatSprites: {fileID: 11400000, guid: 7a6e0a2fe41b10449a022cb16cfb8331, type: 2}
+  combatSprites: {fileID: 11400000, guid: 92ed63f5bfd966d4393aaa5ad3f5026c, type: 2}
+  rangedProjectile: {fileID: 0}
   allowedPrimaryWeapons: 01000000i
   basePrimaryWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   baseSecondaryWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   unitDescription: A general, tasked with inspiring commanding his troops on the field of battle. His death cold lead to horrifying demoralization.
-  portraitSprite: {fileID: 1429843079, guid: cc5c629252b44f640aa976953ceb8af0, type: 3}
-  vitality: 10
-  morale: 10
+  portraitSprite: {fileID: 21300000, guid: 838044f847e63bf40a56041fd8e7d46b, type: 3}
+  vitality: 20
+  morale: 50
   agility: 5
   strength: 5
   attackDelay: 0.5
+  reloadTime: 0.5
+  maximumRangedRange: 5
+  formationFootprint: 1
   unitMaintenance: 10
   recruitmentCost: 0
   recruitmentTime: 0

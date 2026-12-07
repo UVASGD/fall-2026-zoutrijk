@@ -39,6 +39,10 @@ public class MapCity : MonoBehaviour
 
     public void SetGovernor(Noble newGovernor)
     {
+        if (newGovernor != null && newGovernor.AssociatedGeneral != null && newGovernor.AssociatedGeneral.IsDummyGeneral)
+        {
+            return;
+        }
         governor = newGovernor;
     }
 
@@ -69,6 +73,7 @@ public class MapCity : MonoBehaviour
             removed = true;
         }
 
+        EnsureGovernorFromStationedGenerals();
         return removed;
     }
 
@@ -111,10 +116,22 @@ public class MapCity : MonoBehaviour
         }
 
         RefreshBuildingAndRecruitmentOptions();
+        EnsureGovernorFromStationedGenerals();
 
         //occupation banner
         occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
         occupationMarker.sprite = owner.fBase.FactionBanner;
+    }
+
+    private static CityBuilding cachedBasicRoadsBuilding;
+
+    private static CityBuilding GetBasicRoadsBuilding()
+    {
+        if (cachedBasicRoadsBuilding == null)
+        {
+            cachedBasicRoadsBuilding = Resources.Load<CityBuilding>("CityBuildings/Basic Roads");
+        }
+        return cachedBasicRoadsBuilding;
     }
 
     /// <summary>
@@ -126,31 +143,42 @@ public class MapCity : MonoBehaviour
         availableToBuildBuildings ??= new List<CityBuilding>();
         recruitableUnits ??= new List<UnitRecruitmentCapability>();
 
-        if (buildings == null)
+        if (buildings != null)
         {
-            return;
+            foreach (CityBuilding building in buildings)
+            {
+                if (building == null || building.Effects == null)
+                {
+                    continue;
+                }
+
+                foreach (GenericTurnEndEffect effect in building.Effects)
+                {
+                    if (effect is UnlockBuildingConstructionEffect || effect is EnableUnitRecruitmentEffect)
+                    {
+                        effect.OnEndTurnEffect(this);
+                    }
+                }
+            }
         }
 
-        foreach (CityBuilding building in buildings)
+        bool hasRoads = buildings != null && buildings.Exists(b =>
+            b != null
+            && b.IsVitalInfrastructure
+            && b.InfrastructureCategory == VitalInfrastructureCategory.Road);
+        if (!hasRoads)
         {
-            if (building == null || building.Effects == null)
+            CityBuilding basicRoads = GetBasicRoadsBuilding();
+            if (basicRoads != null && !availableToBuildBuildings.Contains(basicRoads))
             {
-                continue;
-            }
-
-            foreach (GenericTurnEndEffect effect in building.Effects)
-            {
-                if (effect is UnlockBuildingConstructionEffect || effect is EnableUnitRecruitmentEffect)
-                {
-                    effect.OnEndTurnEffect(this);
-                }
+                availableToBuildBuildings.Add(basicRoads);
             }
         }
 
         availableToBuildBuildings.RemoveAll(available =>
             available == null
-            || buildings.Contains(available)
-            || buildings.Exists(existing => existing != null && available.IsSupersededBy(existing)));
+            || (buildings != null && (buildings.Contains(available)
+                || buildings.Exists(existing => existing != null && available.IsSupersededBy(existing)))));
     }
 
     public void OnEndTurn()
@@ -585,7 +613,7 @@ public class MapCity : MonoBehaviour
             }
         }
 
-        if (army.General != null)
+        if (army.General != null && !army.General.IsDummyGeneral)
         {
             if (governor == null)
             {
@@ -603,11 +631,20 @@ public class MapCity : MonoBehaviour
 
     /// <summary>
     /// Boards a general in this city so they are preserved when an army garrisons or disbands into it.
+    /// If the city has no governor, the general becomes the city's governor.
     /// </summary>
     public void BoardGeneral(General general)
     {
-        if (general == null)
+        if (general == null || general.IsDummyGeneral)
         {
+            return;
+        }
+
+        if (governor == null)
+        {
+            SetGovernor(general.noble != null && general.noble.AssociatedGeneral == general
+                ? general.noble
+                : Noble.CreateRuntimeGovernor(general));
             return;
         }
 
@@ -621,6 +658,54 @@ public class MapCity : MonoBehaviour
         if (general.noble != null && !boardingNobles.Contains(general.noble))
         {
             boardingNobles.Add(general.noble);
+        }
+    }
+
+    /// <summary>
+    /// Promotes a stationed general or boarding noble to governor if the city currently has no governor.
+    /// </summary>
+    public void EnsureGovernorFromStationedGenerals()
+    {
+        if (governor != null)
+        {
+            return;
+        }
+
+        if (stationedGenerals != null)
+        {
+            while (stationedGenerals.Count > 0)
+            {
+                General nextGeneral = stationedGenerals[0];
+                stationedGenerals.RemoveAt(0);
+                if (nextGeneral == null)
+                {
+                    continue;
+                }
+
+                if (nextGeneral.noble != null && boardingNobles != null)
+                {
+                    boardingNobles.Remove(nextGeneral.noble);
+                }
+
+                SetGovernor(nextGeneral.noble != null && nextGeneral.noble.AssociatedGeneral == nextGeneral
+                    ? nextGeneral.noble
+                    : Noble.CreateRuntimeGovernor(nextGeneral));
+                return;
+            }
+        }
+
+        if (boardingNobles != null)
+        {
+            for (int i = 0; i < boardingNobles.Count; i++)
+            {
+                Noble candidate = boardingNobles[i];
+                if (candidate != null && candidate.AssociatedGeneral != null)
+                {
+                    boardingNobles.RemoveAt(i);
+                    SetGovernor(candidate);
+                    return;
+                }
+            }
         }
     }
 
@@ -659,6 +744,7 @@ public class MapCity : MonoBehaviour
             boardingNobles.Remove(governor);
         }
         governor = null;
+        EnsureGovernorFromStationedGenerals();
         return governorGeneral;
     }
 
@@ -677,10 +763,52 @@ public class MapCity : MonoBehaviour
 
         foreach (CampaignUnit unit in unitsToDetach)
         {
-            if (unit != null && garrison.Remove(unit))
+            if (unit == null)
             {
-                targetArmy.units.Add(unit);
+                continue;
+            }
+
+            if (garrison.Remove(unit))
+            {
+                CampaignUnit.AddOrMergeUnit(targetArmy.units, unit);
                 moved++;
+                continue;
+            }
+
+            if (unit.UnitBase == null || unit.UnitHealth <= 0f)
+            {
+                continue;
+            }
+
+            // Support partial withdrawal from a merged garrison stack.
+            for (int i = 0; i < garrison.Count; i++)
+            {
+                CampaignUnit stack = garrison[i];
+                if (stack == null || stack.UnitBase != unit.UnitBase || stack.UnitHealth <= 0f)
+                {
+                    continue;
+                }
+
+                float transferAmount = Mathf.Min(unit.UnitHealth, stack.UnitHealth);
+                if (transferAmount <= 0f)
+                {
+                    continue;
+                }
+
+                if (stack.UnitHealth - transferAmount <= 0.01f)
+                {
+                    garrison.RemoveAt(i);
+                    CampaignUnit.AddOrMergeUnit(targetArmy.units, stack);
+                }
+                else
+                {
+                    stack.updateUnitHealth(stack.UnitHealth - transferAmount);
+                    CampaignUnit transferredSlice = stack.DeepClone();
+                    transferredSlice.updateUnitHealth(transferAmount);
+                    CampaignUnit.AddOrMergeUnit(targetArmy.units, transferredSlice);
+                }
+                moved++;
+                break;
             }
         }
 
@@ -958,6 +1086,7 @@ public class MapCity : MonoBehaviour
         }
 
         RefreshBuildingAndRecruitmentOptions();
+        EnsureGovernorFromStationedGenerals();
     }
 }
 

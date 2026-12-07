@@ -80,4 +80,4 @@ MonoBehaviour:
     - rows: ffffffffffffffffffffffffi
     - rows: ffffffffffffffffffffffffi
   footprint: {x: 3, y: 3}
-  icon: {fileID: 21300000, guid: ec3a6fb4eaad00645b1b2b3e00df07a3, type: 3}
+  icon: {fileID: 21300000, guid: 0ed6686ae56ba04489f6314a2ef20466, type: 3}
