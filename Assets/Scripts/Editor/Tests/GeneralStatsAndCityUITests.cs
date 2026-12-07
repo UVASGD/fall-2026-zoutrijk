@@ -81,6 +81,69 @@ public class GeneralStatsAndCityUITests
     }
 
     [Test]
+    public void TextHoverTrigger_DisablingHoveredPanelHidesTooltip()
+    {
+        GameObject tooltipObj = Track(new GameObject("Tooltip"));
+        TextMeshProUGUI tooltipText = Track(new GameObject("TooltipText")).AddComponent<TextMeshProUGUI>();
+        TextHover textHover = tooltipObj.AddComponent<TextHover>();
+        SetPrivateField(textHover, "hoverParent", tooltipObj);
+        SetPrivateField(textHover, "tooltipText", tooltipText);
+        tooltipObj.SetActive(false);
+        tooltipObj.SetActive(true);
+
+        GameObject panelObj = Track(new GameObject("CityBuildingPanel"));
+        GameObject graphicsParent = Track(new GameObject("CityBuildingGraphics"));
+        graphicsParent.transform.SetParent(panelObj.transform, false);
+        TextHoverTrigger trigger = Track(new GameObject("BuildingIcon")).AddComponent<TextHoverTrigger>();
+        trigger.transform.SetParent(graphicsParent.transform, false);
+
+        trigger.OnPointerEnter(null);
+        Assert.IsTrue(tooltipObj.activeSelf);
+
+        graphicsParent.SetActive(false);
+
+        Assert.IsFalse(tooltipObj.activeSelf);
+    }
+
+    [Test]
+    public void TextHover_PositionCorrectionKeepsTooltipOnscreenAndResetsNearCenter()
+    {
+        MethodInfo getScreenCorrection = typeof(TextHover).GetMethod(
+            "GetScreenCorrection",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.IsNotNull(getScreenCorrection);
+        Vector2 screenSize = new Vector2(1920f, 1080f);
+
+        Vector2 edgeCorrection = (Vector2)getScreenCorrection.Invoke(
+            null,
+            new object[] { new Rect(1800f, 800f, 300f, 150f), screenSize, 8f });
+        Vector2 centerCorrection = (Vector2)getScreenCorrection.Invoke(
+            null,
+            new object[] { new Rect(800f, 450f, 300f, 150f), screenSize, 8f });
+
+        Assert.AreEqual(new Vector2(-188f, 0f), edgeCorrection);
+        Assert.AreEqual(Vector2.zero, centerCorrection);
+    }
+
+    [Test]
+    public void TextHover_ShowTooltipMovesHoverParentToFront()
+    {
+        GameObject controllerObj = Track(new GameObject("TextHoverController"));
+        TextHover textHover = controllerObj.AddComponent<TextHover>();
+        GameObject parentObj = Track(new GameObject("TooltipContainer"));
+        GameObject hoverParent = Track(new GameObject("HoverParent"));
+        hoverParent.transform.SetParent(parentObj.transform, false);
+        Track(new GameObject("LaterSibling")).transform.SetParent(parentObj.transform, false);
+        TextMeshProUGUI tooltipText = Track(new GameObject("TooltipText")).AddComponent<TextMeshProUGUI>();
+        SetPrivateField(textHover, "hoverParent", hoverParent);
+        SetPrivateField(textHover, "tooltipText", tooltipText);
+
+        textHover.ShowTooltip("Tooltip");
+
+        Assert.AreEqual(parentObj.transform.childCount - 1, hoverParent.transform.GetSiblingIndex());
+    }
+
+    [Test]
     public void OpenContextMenu_DoesNotOpenProvinceDetails_WhenRightClickingRegion()
     {
         GameObject mgrObj = Track(new GameObject("CampaignManager"));

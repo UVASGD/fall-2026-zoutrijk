@@ -69,53 +69,56 @@ public class MouseController : MonoBehaviour
             OverlayTile.HideAllVisibleTiles();
         }
 
-        if (Mouse.current.rightButton.wasPressedThisFrame && selectedCharacters.Count > 1 && hoveredTile != null)
+        if (!IsDeploymentPhaseActive())
         {
-            formationDragOrigin = hoveredTile;
-            formationDragStartScreen = Mouse.current.position.ReadValue();
-            isRightDraggingFormation = false;
-            ClearFormationPreview();
-        }
-        else if (Mouse.current.rightButton.isPressed && formationDragOrigin != null && selectedCharacters.Count > 1)
-        {
-            float dragDistance = Vector2.Distance(Mouse.current.position.ReadValue(), formationDragStartScreen);
-            isRightDraggingFormation = dragDistance > formationDragDeadZonePixels;
-
-            if (isRightDraggingFormation)
+            if (Mouse.current.rightButton.wasPressedThisFrame && selectedCharacters.Count > 1 && hoveredTile != null)
             {
-                UpdateFormationPreview(formationDragOrigin, hoveredTile);
-            }
-            else
-            {
+                formationDragOrigin = hoveredTile;
+                formationDragStartScreen = Mouse.current.position.ReadValue();
+                isRightDraggingFormation = false;
                 ClearFormationPreview();
             }
-        }
-        else if (Mouse.current.rightButton.wasReleasedThisFrame)
-        {
-            suppressRegularRightClickThisFrame = false;
-
-            if (formationDragOrigin != null && selectedCharacters.Count > 1)
+            else if (Mouse.current.rightButton.isPressed && formationDragOrigin != null && selectedCharacters.Count > 1)
             {
                 float dragDistance = Vector2.Distance(Mouse.current.position.ReadValue(), formationDragStartScreen);
-                if (dragDistance > formationDragDeadZonePixels)
+                isRightDraggingFormation = dragDistance > formationDragDeadZonePixels;
+
+                if (isRightDraggingFormation)
                 {
-                    suppressRegularRightClickThisFrame = true;
-                    QueueMovement(MoveFormation(selectedCharacters, formationDragOrigin, hoveredTile));
+                    UpdateFormationPreview(formationDragOrigin, hoveredTile);
                 }
                 else
                 {
-                    HandleRegularRightClick();
+                    ClearFormationPreview();
                 }
             }
-            else if (hoveredTile != null)
+            else if (Mouse.current.rightButton.wasReleasedThisFrame)
             {
-                HandleRegularRightClick();
-            }
+                suppressRegularRightClickThisFrame = false;
 
-            formationDragOrigin = null;
-            formationDragStartScreen = Vector2.zero;
-            isRightDraggingFormation = false;
-            ClearFormationPreview();
+                if (formationDragOrigin != null && selectedCharacters.Count > 1)
+                {
+                    float dragDistance = Vector2.Distance(Mouse.current.position.ReadValue(), formationDragStartScreen);
+                    if (dragDistance > formationDragDeadZonePixels)
+                    {
+                        suppressRegularRightClickThisFrame = true;
+                        QueueMovement(MoveFormation(selectedCharacters, formationDragOrigin, hoveredTile));
+                    }
+                    else
+                    {
+                        HandleRegularRightClick();
+                    }
+                }
+                else if (hoveredTile != null)
+                {
+                    HandleRegularRightClick();
+                }
+
+                formationDragOrigin = null;
+                formationDragStartScreen = Vector2.zero;
+                isRightDraggingFormation = false;
+                ClearFormationPreview();
+            }
         }
     }
 
@@ -335,7 +338,7 @@ public class MouseController : MonoBehaviour
                 return;
             }
 
-            if (Mouse.current.leftButton.wasPressedThisFrame)
+            if (Mouse.current.rightButton.wasPressedThisFrame)
             {
                 if (IsPointerOverUI())
                 {
@@ -347,7 +350,7 @@ public class MouseController : MonoBehaviour
                 deploymentDragStartScreen = Mouse.current.position.ReadValue();
                 ClearDeploymentPreview();
             }
-            else if (Mouse.current.leftButton.isPressed && deploymentDragOrigin != null)
+            else if (Mouse.current.rightButton.isPressed && deploymentDragOrigin != null)
             {
                 float dragDistance = Vector2.Distance(Mouse.current.position.ReadValue(), deploymentDragStartScreen);
                 if (dragDistance > formationDragDeadZonePixels)
@@ -355,7 +358,7 @@ public class MouseController : MonoBehaviour
                     UpdateDeploymentPreview(deploymentDragOrigin, hoveredTile);
                 }
             }
-            else if (Mouse.current.leftButton.wasReleasedThisFrame)
+            else if (Mouse.current.rightButton.wasReleasedThisFrame)
             {
                 if (IsPointerOverUI())
                 {
@@ -368,6 +371,7 @@ public class MouseController : MonoBehaviour
                     float dragDistance = Vector2.Distance(Mouse.current.position.ReadValue(), deploymentDragStartScreen);
                     if (dragDistance > formationDragDeadZonePixels)
                     {
+                        UpdateDeploymentPreview(deploymentDragOrigin, hoveredTile);
                         if (BattleSetup.i != null)
                         {
                             BattleSetup.i.DeploySelectedUnits(deploymentPreviewTiles);
@@ -461,42 +465,22 @@ public class MouseController : MonoBehaviour
             return;
         }
 
-        Vector2Int dragDelta = destination.gridLocation - origin.gridLocation;
-        Vector2Int rotatedDelta = new Vector2Int(-dragDelta.x - dragDelta.y, -dragDelta.x + dragDelta.y);
-        bool useHorizontalAxis = Mathf.Abs(rotatedDelta.x) > Mathf.Abs(rotatedDelta.y)
-            || (Mathf.Abs(rotatedDelta.x) == Mathf.Abs(rotatedDelta.y)
-                && rotatedDelta.x * rotatedDelta.y >= 0);
-        Vector2Int axis = useHorizontalAxis
-            ? new Vector2Int((int)Mathf.Sign(rotatedDelta.x), 0)
-            : new Vector2Int(0, (int)Mathf.Sign(rotatedDelta.y));
-
-        if (axis == Vector2Int.zero)
-        {
-            axis = new Vector2Int(0, 1);
-        }
-
-        int depth = Mathf.Clamp(Mathf.Max(Mathf.Abs(rotatedDelta.x), Mathf.Abs(rotatedDelta.y)), 1, unitCount);
-        int width = Mathf.Max(1, Mathf.CeilToInt((float)unitCount / depth));
         int spacing = BattleSetup.i != null ? BattleSetup.i.SelectedUnitFormationFootprint : 1;
-        Vector2Int side = new Vector2Int(axis.y, -axis.x);
-        int index = 0;
-
-        for (int rank = 0; rank < depth && index < unitCount; rank++)
+        List<Vector2Int> targetLocations = GetFormationTargetLocations(
+            unitCount,
+            spacing,
+            origin.gridLocation,
+            destination.gridLocation);
+        foreach (Vector2Int location in targetLocations)
         {
-            for (int file = 0; file < width && index < unitCount; file++)
+            if (MapManager.i != null
+                && MapManager.i.TryGetOverlayTile(location, out OverlayTile tile)
+                && tile != null
+                && tile.RestingObject == null
+                && (BattleSetup.i == null || BattleSetup.i.IsTileInPlayerDeploymentZone(tile)))
             {
-                Vector2Int location = origin.gridLocation + (axis * (rank * spacing)) + (side * (file * spacing));
-                if (MapManager.i != null
-                    && MapManager.i.TryGetOverlayTile(location, out OverlayTile tile)
-                    && tile != null
-                    && tile.RestingObject == null
-                    && (BattleSetup.i == null || BattleSetup.i.IsTileInPlayerDeploymentZone(tile)))
-                {
-                    tile.ShowTile();
-                    deploymentPreviewTiles.Add(tile);
-                }
-
-                index++;
+                tile.ShowTile();
+                deploymentPreviewTiles.Add(tile);
             }
         }
     }
@@ -1261,31 +1245,47 @@ public class MouseController : MonoBehaviour
             return targetLocations;
         }
 
-        Vector2Int axis = SnapToEightWayGridAxis(dragDelta);
-        int dragMagnitude = Mathf.Max(1, Mathf.RoundToInt(Vector2.Dot(dragDelta, axis) / (float)axis.sqrMagnitude));
-        int deepCount = Mathf.Clamp(dragMagnitude, 1, units.Count);
-        int wideCount = Mathf.Max(1, Mathf.CeilToInt((float)units.Count / deepCount));
-
-        Vector2Int side = new Vector2Int(axis.y, -axis.x);
         int spacing = 1;
-        foreach (FieldCharacter u in units)
+        foreach (FieldCharacter unit in units)
         {
-            if (u != null && u.FormationFootprint > spacing)
+            if (unit != null && unit.FormationFootprint > spacing)
             {
-                spacing = u.FormationFootprint;
+                spacing = unit.FormationFootprint;
             }
         }
 
-        int index = 0;
-        for (int rank = 0; rank < deepCount && index < units.Count; rank++)
+        return GetFormationTargetLocations(units.Count, spacing, origin.gridLocation, dragTarget.gridLocation);
+    }
+
+    private static List<Vector2Int> GetFormationTargetLocations(
+        int unitCount,
+        int spacing,
+        Vector2Int origin,
+        Vector2Int dragTarget)
+    {
+        List<Vector2Int> targetLocations = new List<Vector2Int>();
+        if (unitCount <= 0)
         {
-            int rowSize = Mathf.Max(1, units.Count - (rank * wideCount));
+            return targetLocations;
+        }
+
+        Vector2Int dragDelta = dragTarget - origin;
+        Vector2Int axis = SnapToEightWayGridAxis(dragDelta);
+        int dragMagnitude = Mathf.Max(1, Mathf.RoundToInt(Vector2.Dot(dragDelta, axis) / (float)axis.sqrMagnitude));
+        int deepCount = Mathf.Clamp(dragMagnitude, 1, unitCount);
+        int wideCount = Mathf.Max(1, Mathf.CeilToInt((float)unitCount / deepCount));
+
+        Vector2Int side = new Vector2Int(axis.y, -axis.x);
+        int index = 0;
+        for (int rank = 0; rank < deepCount && index < unitCount; rank++)
+        {
+            int rowSize = Mathf.Max(1, unitCount - (rank * wideCount));
             rowSize = Mathf.Min(rowSize, wideCount);
 
-            for (int file = 0; file < rowSize && index < units.Count; file++)
+            for (int file = 0; file < rowSize && index < unitCount; file++)
             {
                 Vector2Int offset = (axis * (rank * spacing)) + (side * (file * spacing));
-                targetLocations.Add(origin.gridLocation + offset);
+                targetLocations.Add(origin + offset);
                 index++;
             }
         }

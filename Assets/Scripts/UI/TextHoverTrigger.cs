@@ -10,6 +10,7 @@ public class TextHoverTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExi
     public static event Action<string> onHoverEnter;
     public static event Action onHoverExit;
     [TextArea(1,3)] [SerializeField] public string tooltipText; //public so it can be assigned upon instantiation of the prefab by whichever viewer.
+    private bool isHovered;
 
     public void UpdateTooltipText(string newText)
     {
@@ -17,10 +18,29 @@ public class TextHoverTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExi
     }
     public void OnPointerEnter(PointerEventData eventData)
     {
+        isHovered = true;
         onHoverEnter?.Invoke(tooltipText);
     }
+
     public void OnPointerExit(PointerEventData eventData)
     {
+        if (!isHovered)
+        {
+            return;
+        }
+
+        isHovered = false;
+        onHoverExit?.Invoke();
+    }
+
+    private void OnDisable()
+    {
+        if (!isHovered)
+        {
+            return;
+        }
+
+        isHovered = false;
         onHoverExit?.Invoke();
     }
 }

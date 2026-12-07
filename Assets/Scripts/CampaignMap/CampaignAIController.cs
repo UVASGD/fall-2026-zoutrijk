@@ -29,6 +29,9 @@ public class CampaignAISettings
     [Tooltip("Distance bias favoring intercepting a player army over marching on a player city.")]
     [Min(0f)] public float armyTargetDistanceBias = 1.5f;
 
+    [Tooltip("Additional target score per friendly army already committed to attacking the same player city.")]
+    [Min(0f)] public float cityTargetCrowdingPenalty = 10f;
+
     [Header("City Defense & Consolidation")]
     [Tooltip("Distance from a friendly city within which a player army is considered a threat to that city.")]
     [Min(0.5f)] public float cityDefenseRange = 10f;
@@ -389,14 +392,14 @@ public static class CampaignAIController
 
         // 3) Attack closest viable player army or player city (offensive sieges require a siege engine).
         FieldArmy bestPlayerArmy = FindClosestViablePlayerArmy(aiPos, aiStrength, allArmies, playerFaction, settings, out float bestArmyDist);
-        float bestCityDist = float.MaxValue;
+        float bestCityScore = float.MaxValue;
         MapCity bestPlayerCity = HasSiegeEngine(aiArmy)
-            ? FindClosestViablePlayerCity(aiPos, aiStrength, allCities, playerFaction, settings, out bestCityDist)
+            ? FindBestViablePlayerCity(aiArmy, aiStrength, allCities, playerFaction, settings, out bestCityScore)
             : null;
 
         if (bestPlayerArmy != null && bestPlayerCity != null)
         {
-            CampaignAIDecision chosen = bestArmyDist <= bestCityDist + settings.armyTargetDistanceBias
+            CampaignAIDecision chosen = bestArmyDist <= bestCityScore + settings.armyTargetDistanceBias
                 ? BuildAttackArmyDecision(aiPos, bestPlayerArmy, engagementGap)
                 : BuildAttackCityDecision(aiPos, bestPlayerCity, engagementGap);
             CommitObjective(aiArmy, chosen, commitTurns);
@@ -426,9 +429,9 @@ public static class CampaignAIController
             return chosen;
         }
 
-        // 5) Generalized conquest fallback: advance toward the closest player city if one exists,
+        // 5) Generalized conquest fallback: advance toward a viable player city if one exists,
         // otherwise fall back to retreating away from stronger player forces.
-        MapCity conquestFallbackCity = FindClosestViablePlayerCity(aiPos, aiStrength, allCities, playerFaction, settings, out _);
+        MapCity conquestFallbackCity = FindBestViablePlayerCity(aiArmy, aiStrength, allCities, playerFaction, settings, out _);
         if (conquestFallbackCity != null)
         {
             CampaignAIDecision chosen = BuildAttackCityDecision(aiPos, conquestFallbackCity, engagementGap);
@@ -1157,20 +1160,21 @@ public static class CampaignAIController
         return best;
     }
 
-    private static MapCity FindClosestViablePlayerCity(
-        Vector2 aiPos,
+    private static MapCity FindBestViablePlayerCity(
+        FieldArmy aiArmy,
         float aiStrength,
         IReadOnlyList<MapCity> allCities,
         MapFaction playerFaction,
         CampaignAISettings settings,
-        out float bestDist)
+        out float bestScore)
     {
-        bestDist = float.MaxValue;
-        if (allCities == null)
+        bestScore = float.MaxValue;
+        if (aiArmy == null || allCities == null)
         {
             return null;
         }
 
+        Vector2 aiPos = aiArmy.transform.position;
         MapCity best = null;
         foreach (MapCity city in allCities)
         {
@@ -1189,14 +1193,35 @@ public static class CampaignAIController
             }
 
             float dist = Vector2.Distance(aiPos, city.transform.position);
-            if (dist < bestDist)
+            float targetScore = dist + CountFriendlyArmiesTargetingCity(aiArmy, city) * Mathf.Max(0f, settings.cityTargetCrowdingPenalty);
+            if (targetScore < bestScore)
             {
-                bestDist = dist;
+                bestScore = targetScore;
                 best = city;
             }
         }
 
         return best;
+    }
+
+    private static int CountFriendlyArmiesTargetingCity(FieldArmy aiArmy, MapCity city)
+    {
+        int count = 0;
+        foreach (KeyValuePair<FieldArmy, CampaignAIObjectiveState> objective in activeObjectivesByArmy)
+        {
+            FieldArmy committedArmy = objective.Key;
+            if (committedArmy == aiArmy
+                || !IsActiveFactionArmy(committedArmy, aiArmy.owner)
+                || objective.Value.ActionType != CampaignAIActionType.AttackPlayerCity
+                || objective.Value.TargetCity != city)
+            {
+                continue;
+            }
+
+            count++;
+        }
+
+        return count;
     }
 
     private static CampaignAIDecision BuildRetreatDecision(

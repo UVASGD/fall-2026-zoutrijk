@@ -7057,6 +7057,7 @@ RectTransform:
   m_LocalScale: {x: 0, y: 0, z: 0}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 862799757}
   - {fileID: 1005032775}
   - {fileID: 956912530}
   - {fileID: 151057488}
@@ -7066,7 +7067,6 @@ RectTransform:
   - {fileID: 888536183}
   - {fileID: 366522318}
   - {fileID: 608158460}
-  - {fileID: 862799757}
   - {fileID: 120401195}
   - {fileID: 516859813}
   - {fileID: 1742681160}
@@ -7129,6 +7129,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TextHover
   hoverParent: {fileID: 862799756}
   tooltipText: {fileID: 1100234989}
+  defaultOffset: {x: 0, y: 0}
+  screenEdgePadding: 8
 --- !u!82 &871272126
 AudioSource:
   m_ObjectHideFlags: 0

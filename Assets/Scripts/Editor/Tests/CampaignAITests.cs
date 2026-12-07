@@ -18,6 +18,7 @@ public class CampaignAITests
         }
         createdObjects.Clear();
         CampaignMapManager.i = null;
+        CampaignAIController.ResetObjectives();
     }
 
     private T Track<T>(T obj) where T : Object
@@ -193,6 +194,41 @@ public class CampaignAITests
 
         Assert.AreEqual(CampaignAIActionType.AttackPlayerCity, decision.ActionType);
         Assert.AreSame(playerCity, decision.TargetCity);
+    }
+
+    [Test]
+    public void DecideAction_DistributesArmiesAcrossPlayerCities_WhenAnotherArmyIsCommitted()
+    {
+        MapFaction player = CreateFaction("BRE");
+        MapFaction enemy = CreateFaction("OMN");
+        Region region = CreateRegion("R1", "Flanders");
+
+        FieldArmy firstArmy = CreateArmy("AI_Army1", enemy, region, Vector2.zero, 100f, 3);
+        FieldArmy secondArmy = CreateArmy("AI_Army2", enemy, region, new Vector2(1f, 0f), 100f, 3);
+        Projectile siegeProjectile = Track(ScriptableObject.CreateInstance<Projectile>());
+        SetPrivateField(siegeProjectile, "leaveCraterOnImpact", true);
+        foreach (FieldArmy army in new[] { firstArmy, secondArmy })
+        {
+            foreach (CampaignUnit unit in army.units)
+            {
+                SetPrivateField(unit.UnitBase, "rangedProjectile", siegeProjectile);
+            }
+        }
+
+        MapCity nearCity = CreateCity("Near_Player_City", player, region, new Vector2(5f, 0f));
+        MapCity furtherCity = CreateCity("Further_Player_City", player, region, new Vector2(9f, 0f));
+        List<FieldArmy> armies = new List<FieldArmy> { firstArmy, secondArmy };
+        List<MapCity> cities = new List<MapCity> { nearCity, furtherCity };
+
+        CampaignAIDecision firstDecision = CampaignAIController.DecideAction(
+            firstArmy, armies, cities, player, engagementDistance: 1f);
+        CampaignAIDecision secondDecision = CampaignAIController.DecideAction(
+            secondArmy, armies, cities, player, engagementDistance: 1f);
+
+        Assert.AreEqual(CampaignAIActionType.AttackPlayerCity, firstDecision.ActionType);
+        Assert.AreSame(nearCity, firstDecision.TargetCity);
+        Assert.AreEqual(CampaignAIActionType.AttackPlayerCity, secondDecision.ActionType);
+        Assert.AreSame(furtherCity, secondDecision.TargetCity);
     }
 
     [Test]
