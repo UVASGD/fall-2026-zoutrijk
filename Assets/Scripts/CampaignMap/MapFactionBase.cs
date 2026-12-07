@@ -14,6 +14,7 @@ public class MapFactionBase : ScriptableObject
     [SerializeField] Material mapMaterial;
     [SerializeField] List<CultureType> acceptedCultures;
     [SerializeField] int startingMoney;
+    [SerializeField] bool isNeutral;
 
     //getters
     public string FactionTag => factionTag;
@@ -26,6 +27,7 @@ public class MapFactionBase : ScriptableObject
     public Material MapMaterial => mapMaterial;
     public List<CultureType> AcceptedCultures => acceptedCultures;
     public int StartingMoney => startingMoney;
+    public bool IsNeutral => isNeutral;
 }
 public enum CultureType
 {

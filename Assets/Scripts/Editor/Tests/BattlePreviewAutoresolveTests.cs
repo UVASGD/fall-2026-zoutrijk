@@ -181,6 +181,35 @@ public class BattlePreviewAutoresolveTests
     }
 
     [Test]
+    public void BattleMapMessenger_AppendUndeployedPlayerUnits_PreservesUnitsLeftInDeployment()
+    {
+        UnitBase infantry = CreateUnitBase("Infantry");
+        UnitBase cavalry = CreateUnitBase("Cavalry");
+        BattleMapMessenger messenger = Track(new GameObject("Messenger")).AddComponent<BattleMapMessenger>();
+        messenger.unitDeploymentCounts.Add(new UnitDeploymentCount(infantry, 3));
+        messenger.unitDeploymentCounts.Add(new UnitDeploymentCount(cavalry, 0));
+
+        List<UnitSurvivalData> survivors = new List<UnitSurvivalData>
+        {
+            new UnitSurvivalData { unitBaseAssetName = infantry.name, survivingCount = 2 }
+        };
+        messenger.AppendUndeployedPlayerUnits(survivors);
+
+        Dictionary<string, int> remainingByUnitType = FieldArmy.BuildSurvivalMap(survivors);
+        Assert.AreEqual(5, remainingByUnitType[infantry.name]);
+        Assert.IsFalse(remainingByUnitType.ContainsKey(cavalry.name));
+
+        CampaignUnit campaignInfantry = new CampaignUnit(new UnitArmor(0, 0, 0), infantry);
+        campaignInfantry.updateUnitHealth(5f);
+        FieldArmy campaignArmy = Track(new GameObject("CampaignArmy")).AddComponent<FieldArmy>();
+        campaignArmy.units = new List<CampaignUnit> { campaignInfantry };
+        campaignArmy.ApplySurvivingUnits(remainingByUnitType);
+
+        Assert.AreEqual(1, campaignArmy.units.Count);
+        Assert.AreEqual(5f, campaignArmy.units[0].UnitHealth);
+    }
+
+    [Test]
     public void AutoresolvePendingBattle_AppliesOutcomeAndHidesPreview()
     {
         (CampaignMapManager mgr, _, GameObject graphicsParent, _) = CreateCampaignHarness();

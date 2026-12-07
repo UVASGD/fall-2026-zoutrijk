@@ -665,6 +665,7 @@ public class BattleManager : MonoBehaviour
             prisonersCaptured = outcome.prisonersCaptured
         };
 
+        messenger?.AppendUndeployedPlayerUnits(outcome.survivingPlayerUnits);
         return outcome;
     }
 

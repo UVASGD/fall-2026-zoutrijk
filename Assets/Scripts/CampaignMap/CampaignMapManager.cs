@@ -521,7 +521,11 @@ public class CampaignMapManager : MonoBehaviour
             General withdrawn = isGeneralUnit
                 ? (sourceCity.TakeGovernorForDeployment() ?? sourceCity.TakeGeneralForDeployment())
                 : sourceCity.TakeGeneralForDeployment();
-            if (withdrawn != null) spawnedArmy.AssignGeneral(withdrawn);
+            if (withdrawn != null)
+            {
+                spawnedArmy.AssignGeneral(withdrawn);
+                spawnedArmy.OnTurnStart();
+            }
         }
 
         EnsureDummyGeneralIfGeneralless(spawnedArmy, sourceCity);
@@ -1796,7 +1800,8 @@ public class CampaignMapManager : MonoBehaviour
                 cities,
                 playerFaction,
                 battleEngagementDistance,
-                aiSettings);
+                aiSettings,
+                aiArmy.owner.fBase != null && aiArmy.owner.fBase.IsNeutral);
 
             ExecuteAIDecision(aiArmy, decision);
 

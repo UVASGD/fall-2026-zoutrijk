@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
   m_Name: Barracks
   m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
-  constructionCost: 2000
+  constructionCost: 1500
   constructionTime: 3
   buildingData: {fileID: 11400000, guid: 3c859964edd9e98469fa2f71d534f5e2, type: 2}
   isVitalInfrastructure: 0

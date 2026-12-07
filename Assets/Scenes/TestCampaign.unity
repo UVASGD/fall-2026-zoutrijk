@@ -1812,7 +1812,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 21300000, guid: 05a1d5b819ea9524eba4df175acbb761, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -3308,9 +3308,9 @@ MonoBehaviour:
       plating: 0
       padding: 0
       mail: 0
-    unitHealth: 3
+    unitHealth: 75
     veterancy: 0
-    attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
+    attachedUnit: {fileID: 11400000, guid: e2bfa3caca41097428fff49d179233f6, type: 2}
   siegeProfile:
     overrideCitySettings: 0
     mainRoadLayout: 0
@@ -4259,7 +4259,7 @@ MonoBehaviour:
       plating: 0
       padding: 0
       mail: 0
-    unitHealth: 3
+    unitHealth: 25
     veterancy: 0
     attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
   siegeProfile:
@@ -6387,7 +6387,7 @@ MonoBehaviour:
       plating: 0
       padding: 0
       mail: 0
-    unitHealth: 3
+    unitHealth: 25
     veterancy: 0
     attachedUnit: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
   siegeProfile:
@@ -11891,7 +11891,21 @@ MonoBehaviour:
   - {fileID: 0}
   availableToBuildBuildings: []
   recruitableUnits: []
-  garrison: []
+  garrison:
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 5
+    veterancy: 0
+    attachedUnit: {fileID: 11400000, guid: b241b6da930bd064c83b2f425167808e, type: 2}
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 25
+    veterancy: 0
+    attachedUnit: {fileID: 11400000, guid: e2bfa3caca41097428fff49d179233f6, type: 2}
   siegeProfile:
     overrideCitySettings: 0
     mainRoadLayout: 0
@@ -12126,7 +12140,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
   m_AnchoredPosition: {x: 0, y: -50}
-  m_SizeDelta: {x: 200, y: 50}
+  m_SizeDelta: {x: 400, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1515922764
 MonoBehaviour:
@@ -12182,7 +12196,7 @@ MonoBehaviour:
   m_fontSizeMin: 18
   m_fontSizeMax: 72
   m_fontStyle: 1
-  m_HorizontalAlignment: 1
+  m_HorizontalAlignment: 2
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
@@ -12512,15 +12526,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CampaignVictoryCondition
   requiredVictoryRegions:
-  - DOL
-  - VAL
   - ALA
-  - STA
-  - MEA
-  - ERI
-  - SIL
-  - POB
-  - TOL
+  - VAL
   - SAM
   - LIR
 --- !u!1 &1552646429
@@ -16225,7 +16232,14 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a1b2c3d4e5f64789a0b1c2d3e4f50006, type: 2}
   availableToBuildBuildings: []
   recruitableUnits: []
-  garrison: []
+  garrison:
+  - armor:
+      plating: 0
+      padding: 0
+      mail: 0
+    unitHealth: 50
+    veterancy: 0
+    attachedUnit: {fileID: 11400000, guid: e2bfa3caca41097428fff49d179233f6, type: 2}
   siegeProfile:
     overrideCitySettings: 0
     mainRoadLayout: 0

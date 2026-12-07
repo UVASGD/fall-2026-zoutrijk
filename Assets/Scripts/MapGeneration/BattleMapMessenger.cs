@@ -128,6 +128,28 @@ public class BattleMapMessenger : MonoBehaviour
             }
         }
     }
+
+    public void AppendUndeployedPlayerUnits(List<UnitSurvivalData> playerSurvivors)
+    {
+        if (playerSurvivors == null || unitDeploymentCounts == null)
+        {
+            return;
+        }
+
+        foreach (UnitDeploymentCount deploymentCount in unitDeploymentCounts)
+        {
+            if (deploymentCount == null || deploymentCount.unitBase == null || deploymentCount.count <= 0)
+            {
+                continue;
+            }
+
+            playerSurvivors.Add(new UnitSurvivalData
+            {
+                unitBaseAssetName = deploymentCount.unitBase.name,
+                survivingCount = deploymentCount.count
+            });
+        }
+    }
 }
 
 [System.Serializable]

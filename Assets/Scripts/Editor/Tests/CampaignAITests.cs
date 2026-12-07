@@ -318,6 +318,57 @@ public class CampaignAITests
     }
 
     [Test]
+    public void SelectCityDeploymentPlans_KeepsNeutralFactionUnitsInGarrison()
+    {
+        MapFaction neutral = CreateFaction("QOL");
+        SetPrivateField(neutral.fBase, "isNeutral", true);
+        Region region = CreateRegion("R1", "Flanders");
+        MapCity city = CreateCity("Neutral_Fort", neutral, region, Vector2.zero, 80f, 5);
+
+        List<CampaignAIDeploymentPlan> plans = CampaignAIController.SelectCityDeploymentPlans(
+            neutral,
+            new List<MapCity> { city },
+            new List<FieldArmy>());
+
+        Assert.AreEqual(0, plans.Count, "Neutral factions should keep their recruited units in city garrisons.");
+        Assert.AreEqual(5, city.GarrisonUnitCount);
+    }
+
+    [Test]
+    public void DecideAction_NeutralFactionOnlyRespondsToThreats()
+    {
+        MapFaction player = CreateFaction("BRE");
+        MapFaction neutral = CreateFaction("MOL");
+        SetPrivateField(neutral.fBase, "isNeutral", true);
+        Region region = CreateRegion("R1", "Flanders");
+        FieldArmy neutralArmy = CreateArmy("Neutral_Army", neutral, region, Vector2.zero, 100f, 2);
+        MapCity playerCity = CreateCity("Player_City", player, region, new Vector2(8f, 0f));
+
+        CampaignAIDecision idleDecision = CampaignAIController.DecideAction(
+            neutralArmy,
+            new List<FieldArmy> { neutralArmy },
+            new List<MapCity> { playerCity },
+            player,
+            engagementDistance: 1f,
+            isNeutral: true);
+
+        Assert.AreEqual(CampaignAIActionType.None, idleDecision.ActionType, "Neutral factions should not attack player cities.");
+
+        MapCity neutralCity = CreateCity("Neutral_City", neutral, region, new Vector2(5f, 0f));
+        FieldArmy playerArmy = CreateArmy("Player_Raider", player, region, new Vector2(8f, 0f), 100f, 1);
+        CampaignAIDecision defenseDecision = CampaignAIController.DecideAction(
+            neutralArmy,
+            new List<FieldArmy> { neutralArmy, playerArmy },
+            new List<MapCity> { neutralCity, playerCity },
+            player,
+            engagementDistance: 1f,
+            isNeutral: true);
+
+        Assert.AreEqual(CampaignAIActionType.DefendFriendlyCity, defenseDecision.ActionType);
+        Assert.AreSame(neutralCity, defenseDecision.TargetCity);
+    }
+
+    [Test]
     public void DecideAction_MergesWithFriendlyArmy_WhenCombinedForceCanBeatThreat()
     {
         MapFaction player = CreateFaction("BRE");

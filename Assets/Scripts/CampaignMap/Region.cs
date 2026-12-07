@@ -54,12 +54,21 @@ public class Region : MonoBehaviour
     /// <param name="faction"></param>
     public void UpdateOwner(MapFaction faction)
     {
-        if (owner != null)
-            owner.LoseRegion(this);
+        if (owner == faction)
+        {
+            faction?.AddOwnedRegion(this);
+            return;
+        }
+
+        owner?.LoseRegion(this);
 
         owner = faction;
+        faction?.AddOwnedRegion(this);
 
-        RecolorPolitical();
+        if (owner != null)
+        {
+            RecolorPolitical();
+        }
     }
 
     /// <summary>

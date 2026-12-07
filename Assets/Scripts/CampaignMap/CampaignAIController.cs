@@ -254,7 +254,7 @@ public static class CampaignAIController
         settings ??= new CampaignAISettings();
         List<CampaignAIDeploymentPlan> plans = new List<CampaignAIDeploymentPlan>();
 
-        if (faction == null || allCities == null)
+        if (faction == null || allCities == null || (faction.fBase != null && faction.fBase.IsNeutral))
         {
             return plans;
         }
@@ -323,7 +323,8 @@ public static class CampaignAIController
         IReadOnlyList<MapCity> allCities,
         MapFaction playerFaction,
         float engagementDistance,
-        CampaignAISettings settings = null)
+        CampaignAISettings settings = null,
+        bool isNeutral = false)
     {
         settings ??= new CampaignAISettings();
 
@@ -362,7 +363,7 @@ public static class CampaignAIController
 
         // 1b) Keep following the committed conquest objective until it completes, becomes invalid, or
         // the reassessment interval elapses (prevents turn-by-turn back-and-forth oscillation).
-        if (activeObjectivesByArmy.TryGetValue(aiArmy, out CampaignAIObjectiveState existingObjective)
+        if (!isNeutral && activeObjectivesByArmy.TryGetValue(aiArmy, out CampaignAIObjectiveState existingObjective)
             && existingObjective.TurnsRemaining > 0
             && IsObjectiveStillValid(aiArmy, existingObjective, playerFaction, settings))
         {
@@ -378,6 +379,12 @@ public static class CampaignAIController
         {
             CommitObjective(aiArmy, defenseDecision, commitTurns);
             return defenseDecision;
+        }
+
+        if (isNeutral)
+        {
+            activeObjectivesByArmy.Remove(aiArmy);
+            return default;
         }
 
         // 3) Attack closest viable player army or player city (offensive sieges require a siege engine).

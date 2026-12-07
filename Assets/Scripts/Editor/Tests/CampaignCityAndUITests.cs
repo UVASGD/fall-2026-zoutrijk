@@ -33,6 +33,95 @@ public class CampaignCityAndUITests
         field.SetValue(target, value);
     }
 
+    private Region CreateRegion(string code)
+    {
+        GameObject regionObj = Track(new GameObject($"Region_{code}"));
+        regionObj.AddComponent<SpriteRenderer>();
+        Region region = regionObj.AddComponent<Region>();
+        SetPrivateField(region, "regionCode", code);
+        region.InitializeRegion();
+        return region;
+    }
+
+    [Test]
+    public void RegionOwnershipTransfer_UpdatesRuntimeFactionsAndSurvivesCampaignRestore()
+    {
+        MapFactionBase sourceBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        SetPrivateField(sourceBase, "factionTag", "SRC");
+        List<string> sourceStartingRegions = new List<string> { "CAP" };
+        SetPrivateField(sourceBase, "startingRegions", sourceStartingRegions);
+
+        MapFactionBase playerBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        SetPrivateField(playerBase, "factionTag", "PLY");
+        List<string> playerStartingRegions = new List<string> { "HOME" };
+        SetPrivateField(playerBase, "startingRegions", playerStartingRegions);
+        Material mapMaterial = Track(new Material(Shader.Find("Sprites/Default")));
+        SetPrivateField(sourceBase, "mapMaterial", mapMaterial);
+        SetPrivateField(playerBase, "mapMaterial", mapMaterial);
+
+        MapFaction sourceFaction = new MapFaction(sourceBase);
+        MapFaction playerFaction = new MapFaction(playerBase);
+        Region capturedRegion = CreateRegion("CAP");
+        Region homeRegion = CreateRegion("HOME");
+        sourceFaction.OccupyRegion(capturedRegion);
+        playerFaction.OccupyRegion(homeRegion);
+        playerFaction.OccupyRegion(capturedRegion);
+
+        Assert.AreSame(playerFaction, capturedRegion.owner);
+        CollectionAssert.DoesNotContain(sourceFaction.ownedRegions, capturedRegion);
+        CollectionAssert.Contains(playerFaction.ownedRegions, capturedRegion);
+        CollectionAssert.AreEqual(new[] { "CAP" }, sourceBase.StartingRegions);
+        CollectionAssert.AreEqual(new[] { "HOME" }, playerBase.StartingRegions);
+
+        GameObject managerObj = Track(new GameObject("OwnershipPersistenceManager"));
+        CampaignMapManager manager = managerObj.AddComponent<CampaignMapManager>();
+        SetPrivateField(manager, "playerFaction", playerFaction);
+        SetPrivateField(manager, "factions", new List<MapFaction> { sourceFaction, playerFaction });
+        SetPrivateField(manager, "regions", new List<Region> { capturedRegion, homeRegion });
+        SetPrivateField(manager, "mapRegions", new Dictionary<string, Region>
+        {
+            { capturedRegion.RegionCode, capturedRegion },
+            { homeRegion.RegionCode, homeRegion }
+        });
+        SetPrivateField(manager, "factionDictionary", new Dictionary<string, MapFaction>
+        {
+            { sourceBase.FactionTag, sourceFaction },
+            { playerBase.FactionTag, playerFaction }
+        });
+        SetPrivateField(manager, "cities", new List<MapCity>());
+        SetPrivateField(manager, "fieldArmies", new List<FieldArmy>());
+        CampaignStateCapture snapshot = manager.CaptureCampaignState();
+        BattleMapMessenger messenger = Track(new GameObject("BattleMessenger")).AddComponent<BattleMapMessenger>();
+        messenger.campaignSnapshot = snapshot;
+
+        MapFaction restoredSourceFaction = new MapFaction(sourceBase);
+        MapFaction restoredPlayerFaction = new MapFaction(playerBase);
+        Region restoredCapturedRegion = CreateRegion("CAP");
+        Region restoredHomeRegion = CreateRegion("HOME");
+        restoredSourceFaction.OccupyRegion(restoredCapturedRegion);
+        restoredPlayerFaction.OccupyRegion(restoredHomeRegion);
+        SetPrivateField(manager, "playerFaction", restoredPlayerFaction);
+        SetPrivateField(manager, "factions", new List<MapFaction> { restoredSourceFaction, restoredPlayerFaction });
+        SetPrivateField(manager, "regions", new List<Region> { restoredCapturedRegion, restoredHomeRegion });
+        SetPrivateField(manager, "mapRegions", new Dictionary<string, Region>
+        {
+            { restoredCapturedRegion.RegionCode, restoredCapturedRegion },
+            { restoredHomeRegion.RegionCode, restoredHomeRegion }
+        });
+        SetPrivateField(manager, "factionDictionary", new Dictionary<string, MapFaction>
+        {
+            { sourceBase.FactionTag, restoredSourceFaction },
+            { playerBase.FactionTag, restoredPlayerFaction }
+        });
+        manager.RestoreCampaignState(messenger.campaignSnapshot);
+
+        Assert.AreSame(restoredPlayerFaction, restoredCapturedRegion.owner);
+        CollectionAssert.Contains(restoredPlayerFaction.ownedRegions, restoredCapturedRegion);
+        CollectionAssert.DoesNotContain(restoredSourceFaction.ownedRegions, restoredCapturedRegion);
+        CollectionAssert.AreEqual(new[] { "CAP" }, sourceBase.StartingRegions);
+        CollectionAssert.AreEqual(new[] { "HOME" }, playerBase.StartingRegions);
+    }
+
     [Test]
     public void BattleMapSeedData_PreservesCitySnapshotAfterMapCityDestroyed_AndGeneratesSiegeCity()
     {
@@ -724,11 +813,16 @@ public class CampaignCityAndUITests
 
         General govGeneral = Track(ScriptableObject.CreateInstance<General>());
         SetPrivateField(govGeneral, "givenName", "Willem");
+        SetPrivateField(govGeneral, "associatedNoble", Track(ScriptableObject.CreateInstance<Noble>()));
         city.SetGovernor(Noble.CreateRuntimeGovernor(govGeneral));
 
         Assert.IsTrue(mgr.DeploySingleUnitFromGarrison(city, generalUnit, new Vector2(5f, 5f)));
         Assert.IsNull(city.Governor, "Moving the general unit out of the city must remove them as governor of that city.");
         Assert.AreEqual(1, city.GarrisonUnitCount, "Other garrison units should remain in the city.");
+        Assert.AreEqual(1, mgr.fieldArmies.Count);
+        Assert.IsNotNull(mgr.fieldArmies[0].General);
+        Assert.IsFalse(mgr.fieldArmies[0].General.IsDummyGeneral);
+        Assert.AreEqual("Willem", mgr.fieldArmies[0].General.GivenName);
     }
 
     [Test]
@@ -909,6 +1003,7 @@ public class CampaignCityAndUITests
 
         General startingGen = Track(ScriptableObject.CreateInstance<General>());
         SetPrivateField(startingGen, "givenName", "Willem");
+        SetPrivateField(startingGen, "associatedNoble", Track(ScriptableObject.CreateInstance<Noble>()));
 
         GameObject startingArmyObj = Track(new GameObject("StartingArmy"));
         FieldArmy startingArmy = startingArmyObj.AddComponent<FieldArmy>();
@@ -937,6 +1032,17 @@ public class CampaignCityAndUITests
 
         Assert.IsNotNull(city.Governor, "Starting general must remain in the city when non-general units deploy.");
         Assert.AreEqual("Willem", city.Governor.AssociatedGeneral.GivenName);
+
+        General startingRuntimeGeneral = city.Governor.AssociatedGeneral;
+        CampaignUnit generalBodyguard = city.Garrison[0];
+        Assert.IsTrue(mgr.DeploySingleUnitFromGarrison(city, generalBodyguard, new Vector2(9f, 9f)));
+
+        FieldArmy generalArmy = mgr.fieldArmies.Find(a => a != null && a != startingArmy
+            && a.General != null && !a.General.IsDummyGeneral);
+        Assert.IsNotNull(generalArmy);
+        Assert.AreSame(startingRuntimeGeneral, generalArmy.General);
+        Assert.AreEqual("Willem", generalArmy.General.GivenName);
+        Assert.IsNull(city.Governor, "Moving the last general unit out of the city must withdraw its starting general.");
     }
 
     [Test]

@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
   m_Name: Cannonry
   m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
-  constructionCost: 2500
-  constructionTime: 4
+  constructionCost: 2000
+  constructionTime: 2
   buildingData: {fileID: 11400000, guid: decc08a7145d1a84ca50a4e86e0330e8, type: 2}
   isVitalInfrastructure: 0
   vitalInfrastructureCategory: 0

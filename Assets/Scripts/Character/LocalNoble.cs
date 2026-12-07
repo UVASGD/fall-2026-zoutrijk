@@ -26,12 +26,14 @@ public class Noble : ScriptableObject
     {
         get
         {
-            if (associatedGeneral == null) return null;
-            if (runtimeAssociatedGeneral == null)
+            if (runtimeAssociatedGeneral != null)
             {
-                runtimeAssociatedGeneral = General.EnsureRuntimeInstance(associatedGeneral);
+                return runtimeAssociatedGeneral;
             }
-            return runtimeAssociatedGeneral;
+
+            return associatedGeneral != null
+                ? (runtimeAssociatedGeneral = General.EnsureRuntimeInstance(associatedGeneral))
+                : null;
         }
     }
 

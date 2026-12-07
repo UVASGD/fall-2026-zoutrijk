@@ -26,8 +26,15 @@ public class MapFaction
 
     public void OccupyRegion(Region region)
     {
-        ownedRegions.Add(region); //add to the list of owned regions
-        region.UpdateOwner(this); //update the owner on the region's end
+        region?.UpdateOwner(this);
+    }
+
+    internal void AddOwnedRegion(Region region)
+    {
+        if (region != null && !ownedRegions.Contains(region))
+        {
+            ownedRegions.Add(region);
+        }
     }
     
     public void LoseRegion(Region region)
