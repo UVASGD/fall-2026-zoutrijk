@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -5,11 +6,17 @@ public class TitleScreen : MonoBehaviour
 {
     [SerializeField] GameObject credits;
     [SerializeField] private AudioClip mainMenuTheme;
-    [SerializeField] string SGDWebsiteUrl;
+    [SerializeField] string SGDWebsiteUrl = "https://uvasgd.itch.io/";
+    [SerializeField] TMP_Text buildversionText;
     private AudioSource fallbackMusicSource;
 
     private void Start()
     {
+        if(buildversionText != null)
+        {
+            buildversionText.text = Application.version;
+        }
+
         if (mainMenuTheme == null)
         {
             return;
