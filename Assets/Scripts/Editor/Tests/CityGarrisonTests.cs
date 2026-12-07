@@ -156,4 +156,84 @@ public class CityGarrisonTests
         Assert.AreEqual(1, city.GarrisonUnitCount);
         Assert.AreEqual(4, city.Garrison[0].Veterancy);
     }
+
+    [Test]
+    public void AssignOrDisplaceGovernor_RelocatesExistingGovernor_WhenAvailableCityHasNoGovernorOrGeneralUnit()
+    {
+        GameObject otherCityObj = new GameObject("OtherCity");
+        MapCity otherCity = otherCityObj.AddComponent<MapCity>();
+        otherCity.cityName = "Vort";
+        otherCityObj.transform.position = new Vector3(5f, 0f, 0f);
+
+        UnitBase generalUnitBase = ScriptableObject.CreateInstance<UnitBase>();
+        generalUnitBase.name = "General";
+
+        General existingGeneral = ScriptableObject.CreateInstance<General>();
+        existingGeneral.name = "ExistingGen";
+        General incomingGeneral = ScriptableObject.CreateInstance<General>();
+        incomingGeneral.name = "IncomingGen";
+
+        city.SetGovernor(Noble.CreateRuntimeGovernor(existingGeneral));
+        city.AddToGarrison(new CampaignUnit(new UnitArmor(0, 0, 0), generalUnitBase));
+
+        city.AssignOrDisplaceGovernor(incomingGeneral, new[] { city, otherCity });
+
+        Assert.AreEqual(incomingGeneral, city.Governor?.AssociatedGeneral);
+        Assert.AreEqual(existingGeneral, otherCity.Governor?.AssociatedGeneral);
+        Assert.IsFalse(city.HasGeneralUnitInGarrison());
+        Assert.IsTrue(otherCity.HasGeneralUnitInGarrison());
+
+        Object.DestroyImmediate(otherCityObj);
+        Object.DestroyImmediate(generalUnitBase);
+        Object.DestroyImmediate(existingGeneral);
+        Object.DestroyImmediate(incomingGeneral);
+    }
+
+    [Test]
+    public void AssignOrDisplaceGovernor_BoardsIncomingGeneral_WhenOtherCityHasGeneralUnit()
+    {
+        GameObject otherCityObj = new GameObject("OtherCityWithGeneralUnit");
+        MapCity otherCity = otherCityObj.AddComponent<MapCity>();
+        otherCity.cityName = "Vort";
+
+        UnitBase generalUnitBase = ScriptableObject.CreateInstance<UnitBase>();
+        generalUnitBase.name = "General";
+        otherCity.AddToGarrison(new CampaignUnit(new UnitArmor(0, 0, 0), generalUnitBase));
+
+        General existingGeneral = ScriptableObject.CreateInstance<General>();
+        existingGeneral.name = "ExistingGen";
+        General incomingGeneral = ScriptableObject.CreateInstance<General>();
+        incomingGeneral.name = "IncomingGen";
+
+        city.SetGovernor(Noble.CreateRuntimeGovernor(existingGeneral));
+
+        city.AssignOrDisplaceGovernor(incomingGeneral, new[] { city, otherCity });
+
+        Assert.AreEqual(existingGeneral, city.Governor?.AssociatedGeneral);
+        Assert.IsNull(otherCity.Governor);
+        Assert.AreEqual(1, city.StationedGenerals.Count);
+        Assert.AreEqual(incomingGeneral, city.StationedGenerals[0]);
+
+        Object.DestroyImmediate(otherCityObj);
+        Object.DestroyImmediate(generalUnitBase);
+        Object.DestroyImmediate(existingGeneral);
+        Object.DestroyImmediate(incomingGeneral);
+    }
+
+    [Test]
+    public void OnEndTurn_PassivelyGrowsRecruitablePopulation_ByFivePerDevelopmentLevel()
+    {
+        var devField = typeof(MapCity).GetField("developmentLevel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        devField?.SetValue(city, 3);
+        city.SetRecruitablePopulation(10);
+
+        city.OnEndTurn();
+
+        Assert.AreEqual(25, city.recruitablePopulation);
+
+        devField?.SetValue(city, 0);
+        city.OnEndTurn();
+
+        Assert.AreEqual(30, city.recruitablePopulation);
+    }
 }

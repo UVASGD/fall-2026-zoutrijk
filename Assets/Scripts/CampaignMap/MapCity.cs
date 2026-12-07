@@ -119,8 +119,7 @@ public class MapCity : MonoBehaviour
         EnsureGovernorFromStationedGenerals();
 
         //occupation banner
-        occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
-        occupationMarker.sprite = owner.fBase.FactionBanner;
+        UpdateOccupationBanner();
     }
 
     private static CityBuilding cachedBasicRoadsBuilding;
@@ -233,6 +232,8 @@ public class MapCity : MonoBehaviour
             }
         }
 
+        IncrementRecruitablePopulation(Mathf.Max(1, developmentLevel) * 5);
+
         if (buildings != null)
         {
             foreach (var building in buildings)
@@ -339,13 +340,23 @@ public class MapCity : MonoBehaviour
         }
 
         //occupation banner
-        if (transform.childCount > 0)
+        UpdateOccupationBanner();
+    }
+
+    /// <summary>
+    /// Updates the city's occupation banner sprite to match its current owner.
+    /// </summary>
+    public void UpdateOccupationBanner()
+    {
+        if (occupationMarker == null && transform.childCount > 0)
         {
             occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
         }
-        if (occupationMarker != null && HomeRegion != null && HomeRegion.owner != null && HomeRegion.owner.fBase != null)
+
+        MapFaction bannerOwner = owner != null ? owner : HomeRegion?.owner;
+        if (occupationMarker != null && bannerOwner != null && bannerOwner.fBase != null && bannerOwner.fBase.FactionBanner != null)
         {
-            occupationMarker.sprite = HomeRegion.owner.fBase.FactionBanner;
+            occupationMarker.sprite = bannerOwner.fBase.FactionBanner;
         }
     }
 
@@ -587,6 +598,139 @@ public class MapCity : MonoBehaviour
         recruitablePopulation = Mathf.Max(0, recruitablePopulation + change);
     }
 
+    public static bool IsGeneralUnit(CampaignUnit unit)
+    {
+        if (unit == null || unit.UnitBase == null)
+        {
+            return false;
+        }
+
+        string assetName = unit.UnitBase.name ?? string.Empty;
+        string displayName = unit.UnitBase.UnitName ?? string.Empty;
+        return assetName.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0
+            || displayName.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    public bool HasGeneralUnitInGarrison()
+    {
+        if (garrison == null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < garrison.Count; i++)
+        {
+            if (IsGeneralUnit(garrison[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private CampaignUnit TakeGeneralUnitFromGarrison()
+    {
+        if (garrison == null)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < garrison.Count; i++)
+        {
+            if (IsGeneralUnit(garrison[i]))
+            {
+                CampaignUnit found = garrison[i];
+                garrison.RemoveAt(i);
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Assigns an incoming general to this city. If this city already has a governor and another
+    /// friendly city has neither a governor nor a general unit, the current governor is relocated
+    /// there and the incoming general takes over as governor.
+    /// </summary>
+    public void AssignOrDisplaceGovernor(General incomingGeneral, IEnumerable<MapCity> candidateCities = null)
+    {
+        if (incomingGeneral == null || incomingGeneral.IsDummyGeneral)
+        {
+            return;
+        }
+
+        if (governor == null)
+        {
+            SetGovernor(Noble.CreateRuntimeGovernor(incomingGeneral));
+            return;
+        }
+
+        if (governor.AssociatedGeneral == incomingGeneral)
+        {
+            return;
+        }
+
+        MapCity availableCity = FindNearestAvailableCityForGovernor(candidateCities ?? CampaignMapManager.i?.cities);
+        if (availableCity != null)
+        {
+            Noble displacedGovernor = governor;
+            governor = null;
+
+            CampaignUnit displacedGeneralUnit = TakeGeneralUnitFromGarrison();
+            if (displacedGeneralUnit != null)
+            {
+                availableCity.AddToGarrison(displacedGeneralUnit);
+            }
+
+            availableCity.SetGovernor(displacedGovernor);
+            SetGovernor(Noble.CreateRuntimeGovernor(incomingGeneral));
+            return;
+        }
+
+        BoardGeneral(incomingGeneral);
+    }
+
+    private MapCity FindNearestAvailableCityForGovernor(IEnumerable<MapCity> candidateCities)
+    {
+        if (candidateCities == null)
+        {
+            return null;
+        }
+
+        MapCity nearest = null;
+        float bestDist = float.MaxValue;
+        Vector2 origin = transform.position;
+
+        foreach (MapCity candidate in candidateCities)
+        {
+            if (candidate == null || candidate == this)
+            {
+                continue;
+            }
+
+            if (candidate.owner != owner)
+            {
+                continue;
+            }
+
+            if (candidate.Governor != null || candidate.HasGeneralUnitInGarrison())
+            {
+                continue;
+            }
+
+            float dist = Vector2.SqrMagnitude((Vector2)candidate.transform.position - origin);
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                nearest = candidate;
+            }
+        }
+
+        return nearest;
+    }
+
     /// <summary>
     /// Turns a field army into garrisoned units inside this city and boards its general.
     /// </summary>
@@ -605,23 +749,16 @@ public class MapCity : MonoBehaviour
         garrison ??= new List<CampaignUnit>();
         boardingNobles ??= new List<Noble>();
 
+        if (army.General != null && !army.General.IsDummyGeneral)
+        {
+            AssignOrDisplaceGovernor(army.General);
+        }
+
         foreach (CampaignUnit unit in army.units)
         {
             if (unit != null && unit.UnitBase != null)
             {
                 garrison.Add(unit.DeepClone());
-            }
-        }
-
-        if (army.General != null && !army.General.IsDummyGeneral)
-        {
-            if (governor == null)
-            {
-                SetGovernor(Noble.CreateRuntimeGovernor(army.General));
-            }
-            else
-            {
-                BoardGeneral(army.General);
             }
         }
 
@@ -1125,6 +1262,7 @@ public class MapCity : MonoBehaviour
         }
 
         EnsureGovernorFromStationedGenerals();
+        UpdateOccupationBanner();
     }
 }
 

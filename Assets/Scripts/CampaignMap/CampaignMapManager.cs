@@ -615,15 +615,7 @@ public class CampaignMapManager : MonoBehaviour
 
     private static bool IsGeneralUnit(CampaignUnit unit)
     {
-        if (unit == null || unit.UnitBase == null)
-        {
-            return false;
-        }
-
-        string assetName = unit.UnitBase.name ?? string.Empty;
-        string displayName = unit.UnitBase.UnitName ?? string.Empty;
-        return assetName.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0
-            || displayName.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        return MapCity.IsGeneralUnit(unit);
     }
 
     public bool SplitSingleUnitFromArmy(FieldArmy sourceArmy, CampaignUnit unit, Vector2 worldPosition)
@@ -694,21 +686,14 @@ public class CampaignMapManager : MonoBehaviour
             {
                 return false;
             }
-            dropCity.AddToGarrison(unit);
             if ((movingGeneralUnit || sourceArmy.units.Count == 0)
                 && sourceArmy.General != null
                 && !sourceArmy.General.IsDummyGeneral)
             {
-                if (dropCity.Governor == null)
-                {
-                    dropCity.SetGovernor(Noble.CreateRuntimeGovernor(sourceArmy.General));
-                }
-                else
-                {
-                    dropCity.BoardGeneral(sourceArmy.General);
-                }
+                dropCity.AssignOrDisplaceGovernor(sourceArmy.General, cities);
                 sourceArmy.AssignGeneral(null);
             }
+            dropCity.AddToGarrison(unit);
             if (sourceArmy.units.Count > 0)
             {
                 EnsureDummyGeneralIfGeneralless(sourceArmy);
@@ -2224,6 +2209,7 @@ public class CampaignMapManager : MonoBehaviour
 
         if (state.savedArmies != null && fieldArmies != null)
         {
+            FieldArmy prefabToInstantiate = ResolveFieldArmyPrefab();
             HashSet<string> savedIds = new HashSet<string>();
             foreach (ArmySaveData armyData in state.savedArmies)
             {
@@ -2245,13 +2231,20 @@ public class CampaignMapManager : MonoBehaviour
             foreach (ArmySaveData armyData in state.savedArmies)
             {
                 FieldArmy army = fieldArmies.Find(a => a != null && a.ArmyId == armyData.armyId);
-                if (army == null && fieldArmyPrefab != null)
+                if (army == null && prefabToInstantiate != null)
                 {
-                    army = Instantiate(fieldArmyPrefab, unitParent);
+                    army = Instantiate(prefabToInstantiate, unitParent);
                     fieldArmies.Add(army);
                 }
 
-                army?.ApplySaveData(armyData);
+                if (army != null)
+                {
+                    army.ApplySaveData(armyData);
+                    if (army.owner == playerFaction)
+                    {
+                        EnsureDummyGeneralIfGeneralless(army);
+                    }
+                }
             }
         }
     }

@@ -12444,7 +12444,7 @@ MonoBehaviour:
   cameraEffects: {fileID: 716901505}
   terrainSampler: {fileID: 813845827}
   battleMapMessenger: {fileID: 1759856669}
-  fieldArmyPrefab: {fileID: 0}
+  fieldArmyPrefab: {fileID: 823863310986144868, guid: 2e2edc13f6f99fb43ab7f4ffa1f020de, type: 3}
   battleEngagementDistance: 1
   reinforcementRadius: 3
   aiSettings:

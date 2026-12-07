@@ -21,6 +21,7 @@ MonoBehaviour:
   roadInfrastructureType: 0
   TurnEndEffects:
   - rid: 6303898343884718160
+  - rid: 6303898348661768255
   references:
     version: 2
     RefIds:
@@ -29,3 +30,11 @@ MonoBehaviour:
       data:
         effectName: 'Grants bonus trade income: 200 ducats'
         passiveIncome: 200
+    - rid: 6303898348661768255
+      type: {class: UnlockBuildingConstructionEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Still allows construction of: Archery Range, Training Field, Tax Office'
+        unlockedBuildings:
+        - {fileID: 11400000, guid: 335777a5110612541a27fff4ebb4dd7d, type: 2}
+        - {fileID: 11400000, guid: e7ec40567a27ffe40a61b0ade4ddf650, type: 2}
+        - {fileID: 11400000, guid: 5ea662eea36bfd54298b2de5fc231fe4, type: 2}
