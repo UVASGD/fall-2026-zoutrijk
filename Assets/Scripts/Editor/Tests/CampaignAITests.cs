@@ -393,4 +393,21 @@ public class CampaignAITests
         Assert.AreSame(enemyCity, decision.TargetCity);
         Assert.AreSame(playerArmy, decision.TargetArmy);
     }
+
+    [Test]
+    public void ShouldGarrisonSallyForth_ReturnsTrueOnlyWhenGarrisonCanBeatBesieger()
+    {
+        MapFaction player = CreateFaction("BRE");
+        MapFaction enemy = CreateFaction("VLA");
+        Region region = CreateRegion("R1", "Flanders");
+
+        MapCity enemyCity = CreateCity("Enemy_Fort", enemy, region, Vector2.zero, 100f, 3);
+        FieldArmy strongBesieger = CreateArmy("Player_Strong", player, region, Vector2.right, 120f, 3);
+        enemyCity.StartOrContinueSiege(strongBesieger);
+        Assert.IsFalse(CampaignAIController.ShouldGarrisonSallyForth(enemyCity));
+
+        FieldArmy weakBesieger = CreateArmy("Player_Weak", player, region, Vector2.right, 40f, 1);
+        enemyCity.StartOrContinueSiege(weakBesieger);
+        Assert.IsTrue(CampaignAIController.ShouldGarrisonSallyForth(enemyCity));
+    }
 }

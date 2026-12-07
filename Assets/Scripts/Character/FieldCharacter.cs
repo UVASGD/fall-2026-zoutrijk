@@ -18,6 +18,24 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     [SerializeField, Min(1)] int generalAuraRadius = 10;
     public int GeneralAuraRadius => Mathf.Max(1, generalAuraRadius);
     [SerializeField] GameObject healthbarPrefab;
+    private static GameObject sharedHealthbarPrefab;
+
+    public static GameObject GetSharedHealthbarPrefab()
+    {
+        if (sharedHealthbarPrefab != null) return sharedHealthbarPrefab;
+        foreach (FieldCharacter fc in activeCharacters)
+        {
+            if (fc != null && fc.healthbarPrefab != null)
+            {
+                sharedHealthbarPrefab = fc.healthbarPrefab;
+                return sharedHealthbarPrefab;
+            }
+        }
+#if UNITY_EDITOR
+        sharedHealthbarPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/WorldspaceBar.prefab");
+#endif
+        return sharedHealthbarPrefab;
+    }
     private OverlayTile tilePosition;
     public OverlayTile TilePosition => tilePosition;
     public Vector3 GroundWorldPosition => new Vector3(
@@ -40,6 +58,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     public UnitArmor UnitArmor => unitArmor;
     public Weapon UnitWeapon => unitWeapon;
     public int MaximumRangedRange => unit != null ? unit._base.MaximumRangedRange : 0;
+    public int FormationFootprint => unit != null && unit._base != null ? unit._base.FormationFootprint : 1;
     public Projectile RangedProjectile { get; private set; }
     public AudioClip MeleeAttackSfx { get; private set; }
     public AudioClip RangedAttackSfx { get; private set; }
@@ -60,11 +79,17 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     public bool IsExecutingMoveOrder { get; private set; }
     public float MaxMorale { get; private set; } = 50f;
     public float CurrentMorale { get; private set; } = 50f;
+    public int Veterancy { get; private set; }
     private float baseBattleMaxMorale = 50f;
     private const float GeneralAuraBaseMoraleBonus = 0.15f;
     public float MaxFatigue { get; private set; } = 100f;
     public float CurrentFatigue { get; private set; } = 100f;
     public float FatigueRatio => MaxFatigue > 0f ? Mathf.Clamp01(CurrentFatigue / MaxFatigue) : 1f;
+    public float LowFatigueSeverity => FatigueRatio < LowFatigueThreshold
+        ? Mathf.Clamp01((LowFatigueThreshold - FatigueRatio) / LowFatigueThreshold)
+        : 0f;
+    public float FatigueMoveSpeedMultiplier => 1f - (MaxFatigueMoveSpeedPenalty * LowFatigueSeverity);
+    public float FatigueMoraleMultiplier => 1f - (MaxFatigueMoralePenalty * LowFatigueSeverity);
     public float AttackDamageMultiplier { get; private set; } = 1f;
     public bool IsShattered { get; private set; }
     public bool IsRoutingToEdge { get; private set; }
@@ -75,13 +100,18 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     private const float ShatteredMoraleRecoveryPerSecond = 8f;
     private const float ShatterRecoveryMoraleRatio = 0.55f;
     private const float FatigueRecoveryPerSecond = 2f;
-    private const float FatigueDrainMovePerSecond = 3.5f;
-    private const float FatigueDrainCombatPerSecond = 5f;
-    public const float FatigueAttackCost = 2.5f;
+    private const float FatigueDrainMovePerSecond = 0.75f;
+    private const float FatigueDrainCombatPerSecond = 1.25f;
+    public const float FatigueAttackCost = 0.6f;
+    private const float LowFatigueThreshold = 0.5f;
+    private const float MaxFatigueMoveSpeedPenalty = 0.40f;
+    private const float MaxFatigueMoralePenalty = 0.35f;
     private const float AllyDeathMoraleShock = 12f;
     private const float UnhitAllyDeathShockMultiplier = 0.2f;
     private const float UnhitMoraleFloorRatio = 0.25f;
     private const int AllyDeathShockRadius = 5;
+    private const float GeneralDeathMoraleLossRatio = 0.70f;
+    private const float GeneralDeathMinMoraleLoss = 40f;
     private bool isDead;
     private static bool victoryAnnounced;
     private static int enemiesKilled;
@@ -109,6 +139,8 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     [SerializeField] private int playerAutoAttackRange = 5;
     private const int deathRetargetRange = 10;
     private float idleTargetCheckTimer;
+    private float rangedPathFailCooldownUntil;
+    public bool IsOnRangedPathCooldown => Time.unscaledTime < rangedPathFailCooldownUntil;
     private float idleSeparationTimer;
     private const float IdleSeparationInterval = 0.35f;
     #endregion
@@ -205,6 +237,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         reloadTimer = 0f;
         totalReloadDuration = 0f;
         reloadBar?.CancelHealthbar();
+        Veterancy = 0;
         float baseMorale = uBase != null ? uBase.Morale : DefaultUnitMorale;
         baseBattleMaxMorale = Mathf.Max(20f, baseMorale * MoralePerPoint);
         MaxMorale = baseBattleMaxMorale;
@@ -256,9 +289,30 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         }
     }
 
+    public void SetVeterancy(int veterancy)
+    {
+        Veterancy = Mathf.Max(0, veterancy);
+        if (unit != null)
+        {
+            unit.veterancy = Veterancy;
+            unit.CalculateStats();
+        }
+
+        float baseMorale = (unit != null && unit._base != null ? unit._base.Morale : DefaultUnitMorale)
+            + (Veterancy * ZUtilities.VETERANCY_MORALE_BONUS_PER_POINT);
+        baseBattleMaxMorale = Mathf.Max(20f, baseMorale * MoralePerPoint);
+        MaxMorale = baseBattleMaxMorale;
+        CurrentMorale = MaxMorale;
+    }
+
     public void ApplyGeneralStatModifiers(int discipline, int respect, int enemyDread)
     {
-        float baseMorale = unit != null && unit._base != null ? unit._base.Morale : DefaultUnitMorale;
+        discipline = Mathf.Clamp(discipline, 0, 10);
+        respect = Mathf.Clamp(respect, 0, 10);
+        enemyDread = Mathf.Clamp(enemyDread, 0, 10);
+
+        float baseMorale = (unit != null && unit._base != null ? unit._base.Morale : DefaultUnitMorale)
+            + (Veterancy * ZUtilities.VETERANCY_MORALE_BONUS_PER_POINT);
         float moraleMultiplier = Mathf.Max(
             0.25f,
             1f + (discipline * ZUtilities.DISCIPLINE_MORALE_BONUS_PER_POINT) - (enemyDread * ZUtilities.DREAD_ENEMY_MORALE_PENALTY_PER_POINT));
@@ -314,7 +368,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         }
 
         float auraMultiplier = Mathf.Max(0.25f, 1f + friendlyBonus - enemyDreadPenalty);
-        float effectiveMaxMorale = Mathf.Max(20f, baseBattleMaxMorale * auraMultiplier);
+        float effectiveMaxMorale = Mathf.Max(20f, baseBattleMaxMorale * auraMultiplier) * FatigueMoraleMultiplier;
         if (!Mathf.Approximately(effectiveMaxMorale, MaxMorale))
         {
             float ratio = MaxMorale > 0f ? Mathf.Clamp01(CurrentMorale / MaxMorale) : 1f;
@@ -530,7 +584,8 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     [SerializeField] private AnimationCurve movementEase = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
     private float formationMoveSpeedOverride;
     private float BaseMoveSpeed => unit != null ? baseMoveSpeed + (unit.agility * 0.5f) : baseMoveSpeed;
-    public float CurrentMoveSpeed => formationMoveSpeedOverride > 0f ? formationMoveSpeedOverride : BaseMoveSpeed;
+    private float EffectiveIndividualMoveSpeed => BaseMoveSpeed * FatigueMoveSpeedMultiplier;
+    public float CurrentMoveSpeed => formationMoveSpeedOverride > 0f ? formationMoveSpeedOverride : EffectiveIndividualMoveSpeed;
 
     public void SetFormationMoveSpeed(float speed)
     {
@@ -544,7 +599,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
 
     public float MoveSpeedForFormation(List<FieldCharacter> group)
     {
-        float slowest = BaseMoveSpeed;
+        float slowest = EffectiveIndividualMoveSpeed;
 
         if (group == null || group.Count == 0)
         {
@@ -558,7 +613,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
                 continue;
             }
 
-            float memberSpeed = member.BaseMoveSpeed;
+            float memberSpeed = member.EffectiveIndividualMoveSpeed;
             if (memberSpeed < slowest)
             {
                 slowest = memberSpeed;
@@ -570,6 +625,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
 
     public FieldCharacter AttackTarget => attackTarget;
     public bool IsAIFormationControlled { get; set; }
+    public bool IsSynchronizedAIVolleyUnit { get; set; }
 
     private void Update()
     {
@@ -668,7 +724,7 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
             float maxRetainRange = IsRanged ? Mathf.Max(enemyAggroRange * 2, MaximumRangedRange) : enemyAggroRange * 2;
             if (targetDistance <= retainRange)
             {
-                if (CurrentBehavior == BehaviorState.Idle)
+                if (CurrentBehavior == BehaviorState.Idle && !(IsRanged && IsSynchronizedAIVolleyUnit))
                 {
                     SetAttackTarget(attackTarget);
                 }
@@ -686,6 +742,11 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
 
         if (ShouldCheckForIdleTarget())
         {
+            if (IsRanged && (IsOnRangedPathCooldown || IsSynchronizedAIVolleyUnit))
+            {
+                return;
+            }
+
             FieldCharacter nearestPlayerTarget = FindNearestPlayerTarget();
             float effectiveAggroRange = IsRanged
                 ? Mathf.Max(enemyAggroRange, MaximumRangedRange)
@@ -697,6 +758,35 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
             }
         }
 
+    }
+
+    public void StartRangedReloadCooldown()
+    {
+        if (IsReloading)
+        {
+            return;
+        }
+
+        float baseReload = unit != null && unit._base != null ? unit._base.ReloadTime : 0f;
+        float reloadAnimationDuration = spriteHandler != null && spriteHandler.HasReloadAnimation
+            ? spriteHandler.ReloadAnimationDuration
+            : 0f;
+        float duration = Mathf.Max(baseReload, reloadAnimationDuration);
+        if (duration <= 0f)
+        {
+            return;
+        }
+
+        totalReloadDuration = duration;
+        reloadTimer = duration;
+
+        EnsureReloadBar();
+        if (reloadBar != null)
+        {
+            reloadBar.PromptHealthbar();
+            reloadBar.UpdateBarFill(0f);
+            reloadBar.UpdateBarPosition(transform.position);
+        }
     }
 
     private void UpdateReloadTimer()
@@ -754,6 +844,30 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     #endregion
     #region MapObject and HP implementation
 
+    private const float SideFlankDamageMultiplier = 1.5f;
+    private const float SideFlankMaxAbsDot = 0.5f;
+
+    /// <summary>
+    /// Returns true when an attack originating at <paramref name="attackerWorldPosition"/> hits
+    /// this character from its left or right flank (roughly perpendicular to <see cref="facingDirection"/>).
+    /// </summary>
+    public bool IsSidewaysFlankFrom(Vector3 attackerWorldPosition)
+    {
+        if (facingDirection == Vector2Int.zero)
+        {
+            return false;
+        }
+
+        Vector2 toAttacker = attackerWorldPosition - transform.position;
+        if (toAttacker.sqrMagnitude < 0.0001f)
+        {
+            return false;
+        }
+
+        Vector2 forward = ((Vector2)facingDirection).normalized;
+        return Mathf.Abs(Vector2.Dot(forward, toAttacker.normalized)) <= SideFlankMaxAbsDot;
+    }
+
     /// <summary>
     /// Function for taking damage for a FieldCharacter.
     /// </summary>
@@ -762,6 +876,19 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
     /// <returns></returns>
     public IEnumerator TakeDamage(int baseDamage, DamageType damageType)
     {
+        return TakeDamage(baseDamage, damageType, null);
+    }
+
+    public IEnumerator TakeDamage(int baseDamage, DamageType damageType, Vector3? attackerWorldPosition)
+    {
+        if (!PlayerControlled
+            && attackerWorldPosition.HasValue
+            && baseDamage > 0
+            && IsSidewaysFlankFrom(attackerWorldPosition.Value))
+        {
+            baseDamage = Mathf.Max(baseDamage + 1, Mathf.RoundToInt(baseDamage * SideFlankDamageMultiplier));
+        }
+
         switch (damageType)
         {
             case DamageType.Blunt:
@@ -893,7 +1020,20 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         Vector2Int? deathThreatLoc = attackTarget != null && attackTarget.TilePosition != null
             ? attackTarget.TilePosition.gridLocation
             : (tilePosition != null ? tilePosition.gridLocation : (Vector2Int?)null);
-        if (tilePosition != null)
+        if (isGeneral)
+        {
+            foreach (FieldCharacter character in activeCharacters)
+            {
+                if (character == null || character == this || character.IsDead || character.IsShattered || character.PlayerControlled != PlayerControlled)
+                {
+                    continue;
+                }
+
+                float generalShock = Mathf.Max(GeneralDeathMinMoraleLoss, character.MaxMorale * GeneralDeathMoraleLossRatio);
+                character.ApplyMoraleLoss(generalShock, deathThreatLoc);
+            }
+        }
+        else if (tilePosition != null)
         {
             foreach (FieldCharacter character in activeCharacters)
             {
@@ -979,7 +1119,14 @@ public partial class FieldCharacter : MonoBehaviour, ObjectHP
         CurrentBehavior = BehaviorState.Idle;
         attackTarget = null;
 
-        if(isGeneral) BattlefieldAnnouncer.i.BattlefieldAnnouncement($"General {generalName} has died");
+        if (isGeneral)
+        {
+            string displayGeneralName = generalName != null && !string.IsNullOrWhiteSpace(generalName.FullName)
+                ? generalName.FullName.Trim()
+                : internalCharacterName;
+            BattlefieldAnnouncer.i?.BattlefieldAnnouncement($"General {displayGeneralName} has died");
+            BattleManager.i?.NotifyGeneralDied(this);
+        }
 
         if (GlobalEditorSettings.i.RichDebugLogs) Debug.Log("Unit should die here");
         

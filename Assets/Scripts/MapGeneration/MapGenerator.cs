@@ -56,18 +56,24 @@ public class ProceduralCityGenerator : MonoBehaviour
     [Header("4x4 Chunk Data")]
     public StructureData riverChunk; //4x4 water chunk for the river
     public StructureData wallChunk; //1x1 chunk for wall segments
+    [Tooltip("Optional wooden palisade wall StructureData (auto-loads StructureData/pallisadewall_Data when woodenWalls is enabled).")]
+    public StructureData woodenWallChunk;
     public StructureData towerChunk; //4x4 chunk used for wall towers
     public StructureData gatehouseChunk; //chunk used for the gatehouse structure
     public StructureData invertedGatehouseChunk; //chunk used on the left/right gatehouses.
     [Tooltip("Grid offset applied to top/bottom gatehouseChunk placement (isometric +Y = up-left).")]
-    public Vector2Int gatehouseOffset = new Vector2Int(0, 1);
+    public Vector2Int gatehouseOffset = Vector2Int.zero;
     [Tooltip("Grid offset applied to left/right invertedGatehouseChunk placement (isometric +X = up-right).")]
-    public Vector2Int invertedGatehouseOffset = new Vector2Int(1, 0);
+    public Vector2Int invertedGatehouseOffset = Vector2Int.zero;
     [Tooltip("4x4 chunk used for regular road tiles.")]
     public StructureData roadChunk;
     [Tooltip("Road variants indexed by neighbor mask: left=1, right=2, down=4, up=8. Assign straight, corner, endpoint, T-junction, and cross variants as needed.")]
     public StructureData[] roadChunksByMask = new StructureData[16];
     public StructureData sideRoadChunk; //1x1 chunk that connects the main roads to placed structures.
+    [Tooltip("4x4 chunk used for basic/dirt road tiles (auto-loads StructureData/Infrastructure/DirtRoad_Data when basic roads are active).")]
+    public StructureData dirtRoadChunk;
+    [Tooltip("1x1 chunk used for basic/dirt side roads (auto-loads StructureData/Infrastructure/DirtSideRoad_Data when basic roads are active).")]
+    public StructureData dirtSideRoadChunk;
     [Tooltip("4x4 chunk used where roads cross rivers.")]
     public StructureData bridgeChunk;
     [Tooltip("Optional 4x4 or 1x1 paved chunk for central plazas and market squares. Falls back to roadChunk if null.")]
@@ -158,8 +164,8 @@ public class ProceduralCityGenerator : MonoBehaviour
     public List<StructureData> mudTerrainStructures = new List<StructureData>();
     [Tooltip("Intersperse Perlin-noise mud chunks across open fields during rainy weather.")]
     public bool enableRainMudPatches = true;
-    [Range(0.05f, 0.35f)] public float rainMudNoiseScale = 0.14f;
-    [Range(0.45f, 0.85f)] public float rainMudThreshold = 0.62f;
+    [Range(0.05f, 0.35f)] public float rainMudNoiseScale = 0.10f;
+    [Range(0.40f, 0.85f)] public float rainMudThreshold = 0.52f;
 
     [Tooltip("How many tiles to skip between wall tower placements. Values are snapped to the 4x4 grid.")]
     [Min(4)] public int towerSpacing = 16;
@@ -183,6 +189,8 @@ public class ProceduralCityGenerator : MonoBehaviour
 
     [Header("Buildings")]
     [SerializeField] bool walledCity = true;
+    [Tooltip("Use wooden palisade walls (pallisadewall_Data) instead of stone walls.")]
+    public bool woodenWalls = false;
     [Tooltip("If enabled, generates a city at the inspector bounds even when no city origin pixel (terrainType == 3) is sampled.")]
     [SerializeField] bool forceCityWithoutOrigin = false;
     public List<StructureData> buildingPrefabs;
@@ -196,6 +204,8 @@ public class ProceduralCityGenerator : MonoBehaviour
     private CellType[,] cityGrid;
     private BiomePalette seedBiome;
     private bool hasCityOrigin; //true when terrainType == 3 is present in the sampled terrain
+    private bool rainMudApplied;
+    private BattleMapSeedData lastSeedData;
     private Vector2Int detectedCityOriginMacro; //centroid of sampled city origin macro cells (4x4)
     private int activeCityMinX;
     private int activeCityMaxX;
@@ -206,6 +216,7 @@ public class ProceduralCityGenerator : MonoBehaviour
     private readonly List<DestructibleObject> spawnedBarricades = new List<DestructibleObject>();
     private readonly List<GameObject> spawnedCityLights = new List<GameObject>();
     private MainRoadLayout resolvedRoadLayout;
+    private bool useBasicDirtRoads;
     private float wallNoiseSeedX;
     private float wallNoiseSeedY;
     private bool[,] oceanChunkGrid;
@@ -261,6 +272,10 @@ public class ProceduralCityGenerator : MonoBehaviour
 
         seedBiome = seedData.biome;
         ApplyCitySiegeProfile(seedData.citySiegeProfile);
+        ApplyVitalInfrastructure(seedData);
+
+        lastSeedData = seedData;
+        rainMudApplied = false;
 
         // Initialize empty grid
         cityGrid = new CellType[mapWidth, mapLength];
@@ -329,6 +344,7 @@ public class ProceduralCityGenerator : MonoBehaviour
             && BattleWeatherController.i.ActiveWeather == BattleWeatherController.WeatherType.Rain)
         {
             GenerateRainMudPatches(seedData, mudManager);
+            rainMudApplied = true;
         }
 
         // Execute Placements visually in batched Tilemap.SetTiles calls
@@ -992,6 +1008,7 @@ public class ProceduralCityGenerator : MonoBehaviour
     private bool ShouldBuildWalls(BattleMapSeedData seedData)
     {
         if (!walledCity) return false;
+        if (seedData != null && seedData.HasWallInfrastructure) return true;
         if (seedData != null && seedData.HasCityData)
         {
             return seedData.CityDevelopmentLevel >= 2;
@@ -1065,16 +1082,24 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
 
         // bottom wall
+        int southGateStartX = midX + gatehouseOffset.x;
+        int southGateEndX = southGateStartX + 4;
+        int southGateY = minY + gatehouseOffset.y;
         int prevY_Bottom = minY - bottomOffsets[0];
         for (int x = minX; x <= maxX; x++)
         {
             int currentY = minY - bottomOffsets[x - minX];
 
-            if (x >= midX && x < midX + 4)
+            if (x >= southGateStartX && x <= southGateEndX)
             {
-                if (x == midX) PlaceGatehouse(x, minY, gatehouseChunk, gatehouseOffset);
-                prevY_Bottom = minY;
+                if (x == southGateStartX) PlaceGatehouse(midX, minY, gatehouseChunk, gatehouseOffset);
+                prevY_Bottom = southGateY;
                 continue;
+            }
+
+            if (x == southGateStartX - 1 || x == southGateEndX + 1)
+            {
+                currentY = southGateY;
             }
 
             // Draw vertical 90-degree connecting walls if the offset changed
@@ -1097,16 +1122,24 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
 
         // top wall
+        int northGateStartX = midX + gatehouseOffset.x;
+        int northGateEndX = northGateStartX + 4;
+        int northGateY = maxY + gatehouseOffset.y;
         int prevY_Top = maxY + topOffsets[0];
         for (int x = minX; x <= maxX; x++)
         {
             int currentY = maxY + topOffsets[x - minX];
 
-            if (x >= midX && x < midX + 4)
+            if (x >= northGateStartX && x <= northGateEndX)
             {
-                if (x == midX) PlaceGatehouse(x, maxY, gatehouseChunk, gatehouseOffset);
-                prevY_Top = maxY;
+                if (x == northGateStartX) PlaceGatehouse(midX, maxY, gatehouseChunk, gatehouseOffset);
+                prevY_Top = northGateY;
                 continue;
+            }
+
+            if (x == northGateStartX - 1 || x == northGateEndX + 1)
+            {
+                currentY = northGateY;
             }
 
             if (currentY > prevY_Top)
@@ -1125,16 +1158,25 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
 
         //left wall
+        StructureData sideGate = invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk;
+        int westGateStartY = midY + invertedGatehouseOffset.y;
+        int westGateEndY = westGateStartY + 4;
+        int westGateX = minX + invertedGatehouseOffset.x;
         int prevX_Left = minX; // Safe to start at minX because corners are protected from offsets
         for (int y = minY + 1; y < maxY; y++) // Start at +1 to avoid corner overlap
         {
             int currentX = minX - leftOffsets[y - minY];
 
-            if (y >= midY && y < midY + 4)
+            if (y >= westGateStartY && y <= westGateEndY)
             {
-                if (y == midY) PlaceGatehouse(minX, y, invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk, invertedGatehouseOffset);
-                prevX_Left = minX;
+                if (y == westGateStartY) PlaceGatehouse(minX, midY, sideGate, invertedGatehouseOffset);
+                prevX_Left = westGateX;
                 continue;
+            }
+
+            if (y == westGateStartY - 1 || y == westGateEndY + 1)
+            {
+                currentX = westGateX;
             }
 
             if (currentX < prevX_Left)
@@ -1153,16 +1195,24 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
 
         //right wall
+        int eastGateStartY = midY + invertedGatehouseOffset.y;
+        int eastGateEndY = eastGateStartY + 4;
+        int eastGateX = maxX + invertedGatehouseOffset.x;
         int prevX_Right = maxX;
         for (int y = minY + 1; y < maxY; y++)
         {
             int currentX = maxX + rightOffsets[y - minY];
 
-            if (y >= midY && y < midY + 4)
+            if (y >= eastGateStartY && y <= eastGateEndY)
             {
-                if (y == midY) PlaceGatehouse(maxX, y, invertedGatehouseChunk != null ? invertedGatehouseChunk : gatehouseChunk, invertedGatehouseOffset);
-                prevX_Right = maxX;
+                if (y == eastGateStartY) PlaceGatehouse(maxX, midY, sideGate, invertedGatehouseOffset);
+                prevX_Right = eastGateX;
                 continue;
+            }
+
+            if (y == eastGateStartY - 1 || y == eastGateEndY + 1)
+            {
+                currentX = eastGateX;
             }
 
             if (currentX > prevX_Right)
@@ -1183,12 +1233,32 @@ public class ProceduralCityGenerator : MonoBehaviour
         GenerateWallTowers(minX, maxX, minY, maxY, midX, midY);
     }
 
+    private StructureData ResolveWallChunk()
+    {
+        if (!woodenWalls)
+        {
+            return wallChunk;
+        }
+
+        if (woodenWallChunk == null)
+        {
+            woodenWallChunk = Resources.Load<StructureData>("StructureData/pallisadewall_Data");
+        }
+
+        return woodenWallChunk != null ? woodenWallChunk : wallChunk;
+    }
+
     private void TryPlaceWallSegment(int x, int y)
     {
         if (!IsInBounds(x, y)) return;
         if (cityGrid[x, y] != CellType.River)
         {
-            MarkGridAndQueue(x, y, 1, 1, CellType.Wall, wallChunk);
+            StructureData activeWall = ResolveWallChunk();
+            MarkGridAndQueue(x, y, 1, 1, CellType.Wall, activeWall);
+            if (woodenWalls)
+            {
+                EnsureWheatFireManager()?.RegisterWoodenWallPlot(new Vector2Int(x, y), activeWall);
+            }
         }
     }
 
@@ -1277,6 +1347,8 @@ public class ProceduralCityGenerator : MonoBehaviour
 
             prevPoint = pt;
         }
+
+        ConnectRoundedWallsToGatehouses(minX, maxX, minY, maxY, midX, midY);
 
         if (towerChunk != null && towerCandidates.Count > 0)
         {
@@ -1368,12 +1440,134 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
     }
 
+    private void ConnectRoundedWallsToGatehouses(int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        int southGateX = midX + gatehouseOffset.x;
+        int southGateY = minY + gatehouseOffset.y;
+        ConnectWallToGatehouseEndpoint(new Vector2Int(southGateX - 1, southGateY), Vector2Int.left, minX, maxX, minY, maxY, midX, midY);
+        ConnectWallToGatehouseEndpoint(new Vector2Int(southGateX + 5, southGateY), Vector2Int.right, minX, maxX, minY, maxY, midX, midY);
+
+        int northGateX = midX + gatehouseOffset.x;
+        int northGateY = maxY + gatehouseOffset.y;
+        ConnectWallToGatehouseEndpoint(new Vector2Int(northGateX - 1, northGateY), Vector2Int.left, minX, maxX, minY, maxY, midX, midY);
+        ConnectWallToGatehouseEndpoint(new Vector2Int(northGateX + 5, northGateY), Vector2Int.right, minX, maxX, minY, maxY, midX, midY);
+
+        int westGateX = minX + invertedGatehouseOffset.x;
+        int westGateY = midY + invertedGatehouseOffset.y;
+        ConnectWallToGatehouseEndpoint(new Vector2Int(westGateX, westGateY - 1), Vector2Int.down, minX, maxX, minY, maxY, midX, midY);
+        ConnectWallToGatehouseEndpoint(new Vector2Int(westGateX, westGateY + 5), Vector2Int.up, minX, maxX, minY, maxY, midX, midY);
+
+        int eastGateX = maxX + invertedGatehouseOffset.x;
+        int eastGateY = midY + invertedGatehouseOffset.y;
+        ConnectWallToGatehouseEndpoint(new Vector2Int(eastGateX, eastGateY - 1), Vector2Int.down, minX, maxX, minY, maxY, midX, midY);
+        ConnectWallToGatehouseEndpoint(new Vector2Int(eastGateX, eastGateY + 5), Vector2Int.up, minX, maxX, minY, maxY, midX, midY);
+    }
+
+    private void ConnectWallToGatehouseEndpoint(
+        Vector2Int endpoint,
+        Vector2Int outwardDir,
+        int minX, int maxX, int minY, int maxY, int midX, int midY)
+    {
+        if (!IsInBounds(endpoint.x, endpoint.y)) return;
+
+        const int maxSearchRadius = 10;
+        Vector2Int? bestTarget = null;
+        int bestDist = int.MaxValue;
+
+        for (int dx = -maxSearchRadius; dx <= maxSearchRadius; dx++)
+        {
+            if (dx * outwardDir.x < 0) continue;
+            for (int dy = -maxSearchRadius; dy <= maxSearchRadius; dy++)
+            {
+                if (dy * outwardDir.y < 0) continue;
+                int dist = Mathf.Abs(dx) + Mathf.Abs(dy);
+                if (dist > maxSearchRadius || dist >= bestDist) continue;
+
+                int tx = endpoint.x + dx;
+                int ty = endpoint.y + dy;
+                if (!IsInBounds(tx, ty)) continue;
+                if (cityGrid[tx, ty] == CellType.Wall)
+                {
+                    bestDist = dist;
+                    bestTarget = new Vector2Int(tx, ty);
+                }
+            }
+        }
+
+        if (!bestTarget.HasValue) return;
+
+        Vector2Int target = bestTarget.Value;
+        int cx = endpoint.x;
+        int cy = endpoint.y;
+
+        if (!IsNearGatehouse(cx, cy, minX, maxX, minY, maxY, midX, midY, 0))
+        {
+            TryPlaceWallSegment(cx, cy);
+        }
+
+        // Step outward first so we clear the gatehouse footprint, then step perpendicularly to meet the wall.
+        if (outwardDir.x != 0)
+        {
+            while (cx != target.x)
+            {
+                cx += cx < target.x ? 1 : -1;
+                if (!IsNearGatehouse(cx, cy, minX, maxX, minY, maxY, midX, midY, 0))
+                {
+                    TryPlaceWallSegment(cx, cy);
+                }
+            }
+            while (cy != target.y)
+            {
+                cy += cy < target.y ? 1 : -1;
+                if (!IsNearGatehouse(cx, cy, minX, maxX, minY, maxY, midX, midY, 0))
+                {
+                    TryPlaceWallSegment(cx, cy);
+                }
+            }
+        }
+        else
+        {
+            while (cy != target.y)
+            {
+                cy += cy < target.y ? 1 : -1;
+                if (!IsNearGatehouse(cx, cy, minX, maxX, minY, maxY, midX, midY, 0))
+                {
+                    TryPlaceWallSegment(cx, cy);
+                }
+            }
+            while (cx != target.x)
+            {
+                cx += cx < target.x ? 1 : -1;
+                if (!IsNearGatehouse(cx, cy, minX, maxX, minY, maxY, midX, midY, 0))
+                {
+                    TryPlaceWallSegment(cx, cy);
+                }
+            }
+        }
+    }
+
     private bool IsNearGatehouse(int x, int y, int minX, int maxX, int minY, int maxY, int midX, int midY, int pad)
     {
-        bool south = x >= midX - pad && x < midX + 4 + pad && y >= minY - pad && y < minY + 4 + pad;
-        bool north = x >= midX - pad && x < midX + 4 + pad && y >= maxY - pad && y < maxY + 4 + pad;
-        bool west = x >= minX - pad && x < minX + 4 + pad && y >= midY - pad && y < midY + 4 + pad;
-        bool east = x >= maxX - pad && x < maxX + 4 + pad && y >= midY - pad && y < midY + 4 + pad;
+        int southMinX = Mathf.Min(midX, midX + gatehouseOffset.x);
+        int southMaxX = Mathf.Max(midX + 3, midX + gatehouseOffset.x + 4);
+        int southMinY = Mathf.Min(minY, minY + gatehouseOffset.y);
+        int southMaxY = Mathf.Max(minY + 3, minY + gatehouseOffset.y);
+        bool south = x >= southMinX - pad && x <= southMaxX + pad && y >= southMinY - pad && y <= southMaxY + pad;
+
+        int northMinY = Mathf.Min(maxY, maxY + gatehouseOffset.y);
+        int northMaxY = Mathf.Max(maxY + 3, maxY + gatehouseOffset.y);
+        bool north = x >= southMinX - pad && x <= southMaxX + pad && y >= northMinY - pad && y <= northMaxY + pad;
+
+        int westMinX = Mathf.Min(minX, minX + invertedGatehouseOffset.x);
+        int westMaxX = Mathf.Max(minX + 3, minX + invertedGatehouseOffset.x);
+        int westMinY = Mathf.Min(midY, midY + invertedGatehouseOffset.y);
+        int westMaxY = Mathf.Max(midY + 3, midY + invertedGatehouseOffset.y + 4);
+        bool west = x >= westMinX - pad && x <= westMaxX + pad && y >= westMinY - pad && y <= westMaxY + pad;
+
+        int eastMinX = Mathf.Min(maxX, maxX + invertedGatehouseOffset.x);
+        int eastMaxX = Mathf.Max(maxX + 3, maxX + invertedGatehouseOffset.x);
+        bool east = x >= eastMinX - pad && x <= eastMaxX + pad && y >= westMinY - pad && y <= westMaxY + pad;
+
         return south || north || west || east;
     }
 
@@ -1533,7 +1727,9 @@ public class ProceduralCityGenerator : MonoBehaviour
 
                 if (plazaCells[macroX, macroY] && !isRiver)
                 {
-                    StructureData plazaData = plazaChunk != null ? plazaChunk : GetRoadChunkForMask(roadMask);
+                    StructureData plazaData = useBasicDirtRoads
+                        ? ResolveDirtRoadChunk()
+                        : (plazaChunk != null ? plazaChunk : GetRoadChunkForMask(roadMask));
                     MarkGridAndQueue(tileX, tileY, 4, 4, CellType.Plaza, plazaData);
                 }
                 else
@@ -1771,6 +1967,11 @@ public class ProceduralCityGenerator : MonoBehaviour
 
     private StructureData GetRoadChunkForMask(int roadMask)
     {
+        if (useBasicDirtRoads)
+        {
+            return ResolveDirtRoadChunk();
+        }
+
         if (roadChunksByMask != null && roadMask >= 0 && roadMask < roadChunksByMask.Length &&
             roadChunksByMask[roadMask] != null)
         {
@@ -1778,6 +1979,33 @@ public class ProceduralCityGenerator : MonoBehaviour
         }
 
         return roadChunk;
+    }
+
+    private StructureData ResolveDirtRoadChunk()
+    {
+        if (dirtRoadChunk == null)
+        {
+            dirtRoadChunk = Resources.Load<StructureData>("StructureData/Infrastructure/DirtRoad_Data");
+        }
+        return dirtRoadChunk != null ? dirtRoadChunk : roadChunk;
+    }
+
+    private StructureData ResolveDirtSideRoadChunk()
+    {
+        if (dirtSideRoadChunk == null)
+        {
+            dirtSideRoadChunk = Resources.Load<StructureData>("StructureData/Infrastructure/DirtSideRoad_Data");
+        }
+        return dirtSideRoadChunk != null ? dirtSideRoadChunk : sideRoadChunk;
+    }
+
+    private StructureData ResolveActiveSideRoadChunk()
+    {
+        if (useBasicDirtRoads)
+        {
+            return ResolveDirtSideRoadChunk();
+        }
+        return sideRoadChunk;
     }
 
     private void GenerateBuildings(BattleMapSeedData seedData)
@@ -1932,7 +2160,8 @@ public class ProceduralCityGenerator : MonoBehaviour
             StructureData fallbackSideRoad = Resources.Load<StructureData>("StructureData/Infrastructure/SideRoad_Data");
             if (fallbackSideRoad != null) sideRoadChunk = fallbackSideRoad;
         }
-        if (sideRoadChunk == null || buildings == null || buildings.Count == 0) return;
+        StructureData activeSideRoadChunk = ResolveActiveSideRoadChunk();
+        if (activeSideRoadChunk == null || buildings == null || buildings.Count == 0) return;
 
         GetCityBounds(out int minX, out int maxX, out int minY, out int maxY);
         int innerMinX = minX + 1;
@@ -2100,7 +2329,7 @@ public class ProceduralCityGenerator : MonoBehaviour
         {
             if (cityGrid[cell.x, cell.y] == CellType.Empty)
             {
-                MarkGridAndQueue(cell.x, cell.y, 1, 1, CellType.SideRoad, sideRoadChunk);
+                MarkGridAndQueue(cell.x, cell.y, 1, 1, CellType.SideRoad, ResolveActiveSideRoadChunk());
                 sideRoadCells.Add(cell);
             }
         }
@@ -2364,6 +2593,37 @@ public class ProceduralCityGenerator : MonoBehaviour
         return mudManager;
     }
 
+    /// <summary>
+    /// Applies rain mud patches immediately if rain weather is activated after initial map generation.
+    /// </summary>
+    public void ApplyRainMudIfNeeded()
+    {
+        if (!Application.isPlaying || !enableRainMudPatches || rainMudApplied || cityGrid == null || placer == null)
+        {
+            return;
+        }
+
+        BattlefieldMudManager mudManager = EnsureBattlefieldMudManager();
+        if (mudManager == null)
+        {
+            return;
+        }
+
+        int beforeCount = placementQueue.Count;
+        GenerateRainMudPatches(lastSeedData, mudManager);
+        if (placementQueue.Count > beforeCount)
+        {
+            placer.BeginBatch();
+            for (int i = beforeCount; i < placementQueue.Count; i++)
+            {
+                PlacementJob job = placementQueue[i];
+                placer.PlaceStructure(job.data, job.position, job.clearWalkableLayer, job.populateWalkableLayer);
+            }
+            placer.EndBatch();
+        }
+        rainMudApplied = true;
+    }
+
     private void GenerateRainMudPatches(BattleMapSeedData seedData, BattlefieldMudManager mudManager)
     {
         if (mudManager == null || cityGrid == null) return;
@@ -2424,6 +2684,7 @@ public class ProceduralCityGenerator : MonoBehaviour
         if (profile == null) return;
 
         enableFarmlands = profile.enableFarmlands;
+        woodenWalls = profile.woodenWalls;
         farmlandPatchCount = profile.farmlandPatchCount;
         chunksPerFarmlandPatch = profile.chunksPerFarmlandPatch;
         minFarmlandDistanceFromCity = profile.minFarmlandDistanceFromCity;
@@ -2460,6 +2721,23 @@ public class ProceduralCityGenerator : MonoBehaviour
         if (profile.customSideRoadChunk != null) sideRoadChunk = profile.customSideRoadChunk;
         if (profile.customPlazaChunk != null) plazaChunk = profile.customPlazaChunk;
         if (profile.customLandmarkChunk != null) landmarkChunk = profile.customLandmarkChunk;
+    }
+
+    private void ApplyVitalInfrastructure(BattleMapSeedData seedData)
+    {
+        useBasicDirtRoads = false;
+        if (seedData == null) return;
+
+        if (seedData.HasWallInfrastructure)
+        {
+            walledCity = true;
+            woodenWalls = seedData.UsesWoodenWalls;
+        }
+
+        if (seedData.UsesBasicRoads)
+        {
+            useBasicDirtRoads = true;
+        }
     }
 
     private List<StructureData> GetAvailableTreeChunks()
@@ -2807,11 +3085,19 @@ public class ProceduralCityGenerator : MonoBehaviour
                     break;
                 case CellType.Building:
                 case CellType.Wall:
+                case CellType.Gate:
                 case CellType.Tower:
                 case CellType.Landmark:
                     tile.movementCostMultiplier = 100;
                     tile.coverBonus = 0;
                     tile.blocksLineOfSight = true;
+                    if (cellType == CellType.Wall || cellType == CellType.Gate)
+                    {
+                        tile.isBlocked = true;
+                        int hp = (cellType == CellType.Wall && woodenWalls) ? 100 : 200;
+                        tile.wallMaxHp = hp;
+                        tile.wallCurrentHp = hp;
+                    }
                     break;
                 case CellType.River:
                     tile.movementCostMultiplier = 100;
@@ -2874,11 +3160,31 @@ public class ProceduralCityGenerator : MonoBehaviour
     private bool ShouldClearWalkableLayer(CellType type)
     {
         return type == CellType.Building ||
-               type == CellType.Wall ||
                type == CellType.Tower ||
                type == CellType.Landmark ||
                type == CellType.Tree ||
                type == CellType.River;
+    }
+
+    /// <summary>
+    /// Updates the procedural city grid when a wall or gate tile is breached during battle.
+    /// </summary>
+    public void ClearCityWallOrGateCell(Vector2Int pos)
+    {
+        if (cityGrid == null || !IsInBounds(pos.x, pos.y))
+        {
+            return;
+        }
+
+        CellType existing = cityGrid[pos.x, pos.y];
+        if (existing == CellType.Wall)
+        {
+            cityGrid[pos.x, pos.y] = CellType.Empty;
+        }
+        else if (existing == CellType.Gate)
+        {
+            cityGrid[pos.x, pos.y] = CellType.Road;
+        }
     }
 
     /// <summary>

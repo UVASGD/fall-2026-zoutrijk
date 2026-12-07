@@ -68,6 +68,30 @@ public class CampaignMapManager : MonoBehaviour
         inputActions = new InputSystem_Actions();
         inputActions.Player.TestLoadMap.performed += OnTestLoadMap;
         inputActions.Player.Enable();
+
+        MapFaction.OnAnyCurrencyChanged += HandleFactionCurrencyChanged;
+    }
+
+    void OnDestroy()
+    {
+        MapFaction.OnAnyCurrencyChanged -= HandleFactionCurrencyChanged;
+        if (inputActions != null)
+        {
+            inputActions.Player.TestLoadMap.performed -= OnTestLoadMap;
+            inputActions.Dispose();
+        }
+        if (i == this)
+        {
+            i = null;
+        }
+    }
+
+    private void HandleFactionCurrencyChanged(MapFaction faction, int newCurrency)
+    {
+        if (faction != null && faction == playerFaction && campaignUI != null)
+        {
+            campaignUI.UpdateCurrencyText(newCurrency);
+        }
     }
 
     void Start()
@@ -142,7 +166,7 @@ public class CampaignMapManager : MonoBehaviour
         }
     }
 
-    private void RefreshCampaignHUD()
+    public void RefreshCampaignHUD()
     {
         campaignUI.UpdateTurncountText(turnCount);
         if (playerFaction != null)
@@ -351,7 +375,10 @@ public class CampaignMapManager : MonoBehaviour
             }
             else
             {
-                playerArmy.MoveArmy(targetArmy.currentRegion, targetArmy.transform.position, () => MergeArmies(playerArmy, targetArmy));
+                if (playerArmy.MoveArmy(targetArmy.currentRegion, targetArmy.transform.position, () => MergeArmies(playerArmy, targetArmy)))
+            {
+                ClearSiegeForArmy(playerArmy);
+            }
             }
         }
         else if (targetArmy != null && targetArmy != playerArmy && targetArmy.StartingOwner != "BRE")
@@ -369,7 +396,10 @@ public class CampaignMapManager : MonoBehaviour
                     playerArmy.transform.position,
                     targetArmy.transform.position,
                     distanceToEnemy - engagementGap);
-                playerArmy.MoveArmy(targetArmy.currentRegion, engagementPosition, () => BeginBattle(playerArmy, targetArmy));
+                if (playerArmy.MoveArmy(targetArmy.currentRegion, engagementPosition, () => BeginBattle(playerArmy, targetArmy)))
+                {
+                    ClearSiegeForArmy(playerArmy);
+                }
             }
         }
         else if (targetCity != null)
@@ -385,7 +415,10 @@ public class CampaignMapManager : MonoBehaviour
         }
         else if (targetRegion != null)
         {
-            playerArmy.MoveArmy(targetRegion, destination);
+            if (playerArmy.MoveArmy(targetRegion, destination))
+            {
+                ClearSiegeForArmy(playerArmy);
+            }
         }
     }
 
@@ -408,10 +441,28 @@ public class CampaignMapManager : MonoBehaviour
             List<CampaignUnit> detached = new List<CampaignUnit> { unit };
             if (sourceCity.DetachGarrisonUnits(detached, dropArmy) > 0)
             {
-                if (!sourceCity.HasGarrison && dropArmy.General == null)
+                bool movingGeneralUnit = IsGeneralUnit(unit);
+                if (movingGeneralUnit || !sourceCity.HasGarrison)
                 {
-                    General stationed = sourceCity.TakeGeneralForDeployment();
-                    if (stationed != null) dropArmy.AssignGeneral(stationed);
+                    General withdrawn = movingGeneralUnit
+                        ? (sourceCity.TakeGovernorForDeployment() ?? sourceCity.TakeGeneralForDeployment())
+                        : sourceCity.TakeGeneralForDeployment();
+                    if (withdrawn != null && dropArmy.General == null)
+                    {
+                        dropArmy.AssignGeneral(withdrawn);
+                    }
+                    else if (withdrawn != null && dropArmy.General != null && withdrawn != dropArmy.General)
+                    {
+                        MapCity ungoverned = FindNearestUngovernedFriendlyCity(dropArmy.owner, dropArmy.transform.position);
+                        if (ungoverned != null)
+                        {
+                            ungoverned.SetGovernor(Noble.CreateRuntimeGovernor(withdrawn));
+                        }
+                        else
+                        {
+                            sourceCity.BoardGeneral(withdrawn);
+                        }
+                    }
                 }
                 RefreshCampaignHUD();
                 return true;
@@ -425,10 +476,16 @@ public class CampaignMapManager : MonoBehaviour
             if (tempTarget == null) return false;
             if (sourceCity.DetachGarrisonUnits(new List<CampaignUnit> { unit }, tempTarget) > 0)
             {
-                if (!sourceCity.HasGarrison)
+                bool movingGeneralUnit = IsGeneralUnit(unit);
+                if (movingGeneralUnit || !sourceCity.HasGarrison)
                 {
-                    General stationed = sourceCity.TakeGeneralForDeployment();
-                    if (stationed != null) dropCity.BoardGeneral(stationed);
+                    General withdrawn = movingGeneralUnit
+                        ? (sourceCity.TakeGovernorForDeployment() ?? sourceCity.TakeGeneralForDeployment())
+                        : sourceCity.TakeGeneralForDeployment();
+                    if (withdrawn != null)
+                    {
+                        tempTarget.AssignGeneral(withdrawn);
+                    }
                 }
                 dropCity.GarrisonArmy(tempTarget);
                 RemoveArmy(tempTarget);
@@ -442,7 +499,8 @@ public class CampaignMapManager : MonoBehaviour
         FieldArmy spawnedArmy = CreateDetachedArmyAt(
             worldPosition,
             dropRegion != null ? dropRegion : sourceCity.HomeRegion,
-            $"{sourceCity.cityName} Detachment");
+            $"{sourceCity.cityName} Detachment",
+            sourceCity.transform.position.z);
         if (spawnedArmy == null)
         {
             return false;
@@ -454,14 +512,30 @@ public class CampaignMapManager : MonoBehaviour
             return false;
         }
 
-        if (!sourceCity.HasGarrison)
+        bool isGeneralUnit = IsGeneralUnit(unit);
+        if (isGeneralUnit || !sourceCity.HasGarrison)
         {
-            General stationed = sourceCity.TakeGeneralForDeployment();
-            if (stationed != null) spawnedArmy.AssignGeneral(stationed);
+            General withdrawn = isGeneralUnit
+                ? (sourceCity.TakeGovernorForDeployment() ?? sourceCity.TakeGeneralForDeployment())
+                : sourceCity.TakeGeneralForDeployment();
+            if (withdrawn != null) spawnedArmy.AssignGeneral(withdrawn);
         }
 
         SelectDetachedArmy(spawnedArmy);
         return true;
+    }
+
+    private static bool IsGeneralUnit(CampaignUnit unit)
+    {
+        if (unit == null || unit.UnitBase == null)
+        {
+            return false;
+        }
+
+        string assetName = unit.UnitBase.name ?? string.Empty;
+        string displayName = unit.UnitBase.UnitName ?? string.Empty;
+        return assetName.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0
+            || displayName.IndexOf("General", System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     public bool SplitSingleUnitFromArmy(FieldArmy sourceArmy, CampaignUnit unit, Vector2 worldPosition)
@@ -485,7 +559,7 @@ public class CampaignMapManager : MonoBehaviour
                 return false;
             }
             dropArmy.units ??= new List<CampaignUnit>();
-            dropArmy.units.Add(unit);
+            CampaignUnit.AddOrMergeUnit(dropArmy.units, unit);
             CleanupEmptySourceArmy(sourceArmy);
             RefreshCampaignHUD();
             return true;
@@ -500,7 +574,14 @@ public class CampaignMapManager : MonoBehaviour
             dropCity.AddToGarrison(unit);
             if (sourceArmy.units.Count == 0 && sourceArmy.General != null)
             {
-                dropCity.BoardGeneral(sourceArmy.General);
+                if (dropCity.Governor == null)
+                {
+                    dropCity.SetGovernor(Noble.CreateRuntimeGovernor(sourceArmy.General));
+                }
+                else
+                {
+                    dropCity.BoardGeneral(sourceArmy.General);
+                }
             }
             CleanupEmptySourceArmy(sourceArmy);
             RefreshCampaignHUD();
@@ -515,7 +596,8 @@ public class CampaignMapManager : MonoBehaviour
         FieldArmy spawnedArmy = CreateDetachedArmyAt(
             worldPosition,
             dropRegion != null ? dropRegion : sourceArmy.currentRegion,
-            $"{sourceArmy.name} Detachment");
+            $"{sourceArmy.name} Detachment",
+            sourceArmy.transform.position.z);
         if (spawnedArmy == null)
         {
             sourceArmy.units.Add(unit);
@@ -536,29 +618,85 @@ public class CampaignMapManager : MonoBehaviour
         }
 
         targetArmy.units ??= new List<CampaignUnit>();
+
+        bool bothHaveDistinctGenerals = sourceArmy.General != null
+            && targetArmy.General != null
+            && sourceArmy.General != targetArmy.General;
+
+        if (bothHaveDistinctGenerals)
+        {
+            MapCity ungovernedCity = FindNearestUngovernedFriendlyCity(targetArmy.owner, targetArmy.transform.position);
+            if (ungovernedCity != null)
+            {
+                ungovernedCity.SetGovernor(Noble.CreateRuntimeGovernor(sourceArmy.General));
+                sourceArmy.AssignGeneral(null);
+
+                if (sourceArmy.units != null)
+                {
+                    for (int idx = 0; idx < sourceArmy.units.Count; idx++)
+                    {
+                        CampaignUnit candidate = sourceArmy.units[idx];
+                        if (IsGeneralUnit(candidate))
+                        {
+                            sourceArmy.units.RemoveAt(idx);
+                            ungovernedCity.AddToGarrison(candidate);
+                            break;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                int sourceUnitCount = sourceArmy.units != null ? sourceArmy.units.Count : 0;
+                if (sourceUnitCount <= 1)
+                {
+                    return false;
+                }
+
+                // Transfer all extra units, leaving the general behind as a single-unit army.
+                for (int idx = sourceArmy.units.Count - 1; idx >= 1; idx--)
+                {
+                    CampaignUnit unit = sourceArmy.units[idx];
+                    if (unit != null && unit.UnitBase != null)
+                    {
+                        CampaignUnit.AddOrMergeUnit(targetArmy.units, unit);
+                    }
+                    sourceArmy.units.RemoveAt(idx);
+                }
+
+                CampaignUnit.ConsolidateSameTypeUnits(targetArmy.units);
+
+                if (targetArmy.owner == playerFaction)
+                {
+                    selectedCity = null;
+                    selectedArmy = targetArmy;
+                    campaignUI?.PlaceHighlightCursor(targetArmy.transform);
+                    targetArmy.OnUnitSelected(true);
+                    campaignUI?.ShowArmyContents(targetArmy);
+                }
+
+                RefreshCampaignHUD();
+                return true;
+            }
+        }
+
         if (sourceArmy.units != null)
         {
             foreach (CampaignUnit unit in sourceArmy.units)
             {
                 if (unit != null && unit.UnitBase != null)
                 {
-                    targetArmy.units.Add(unit);
+                    CampaignUnit.AddOrMergeUnit(targetArmy.units, unit);
                 }
             }
             sourceArmy.units.Clear();
         }
 
-        if (sourceArmy.General != null)
+        CampaignUnit.ConsolidateSameTypeUnits(targetArmy.units);
+
+        if (sourceArmy.General != null && targetArmy.General == null)
         {
-            if (targetArmy.General == null)
-            {
-                targetArmy.AssignGeneral(sourceArmy.General);
-            }
-            else if (sourceArmy.General != targetArmy.General)
-            {
-                MapCity nearestFriendlyCity = FindNearestFriendlyCity(targetArmy.owner, targetArmy.transform.position);
-                nearestFriendlyCity?.BoardGeneral(sourceArmy.General);
-            }
+            targetArmy.AssignGeneral(sourceArmy.General);
         }
 
         RemoveArmy(sourceArmy);
@@ -582,7 +720,7 @@ public class CampaignMapManager : MonoBehaviour
         ResolveHoveredObject(col, out army, out city, out region);
     }
 
-    private FieldArmy CreateDetachedArmyAt(Vector2 worldPos, Region region, string armyDisplayName)
+    private FieldArmy CreateDetachedArmyAt(Vector2 worldPos, Region region, string armyDisplayName, float? overrideZ = null)
     {
         FieldArmy prefabToInstantiate = ResolveFieldArmyPrefab();
         if (prefabToInstantiate == null)
@@ -590,7 +728,8 @@ public class CampaignMapManager : MonoBehaviour
             return null;
         }
 
-        FieldArmy spawnedArmy = Instantiate(prefabToInstantiate, new Vector3(worldPos.x, worldPos.y, 0f), Quaternion.identity, unitParent);
+        float zPos = overrideZ ?? prefabToInstantiate.transform.position.z;
+        FieldArmy spawnedArmy = Instantiate(prefabToInstantiate, new Vector3(worldPos.x, worldPos.y, zPos), Quaternion.identity, unitParent);
         spawnedArmy.name = armyDisplayName;
         spawnedArmy.units?.Clear();
         spawnedArmy.InitializeSpawnedArmy(
@@ -634,6 +773,24 @@ public class CampaignMapManager : MonoBehaviour
         foreach (MapCity city in cities)
         {
             if (city == null || city.owner != faction) continue;
+            float dist = Vector2.SqrMagnitude((Vector2)city.transform.position - position);
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                nearest = city;
+            }
+        }
+        return nearest;
+    }
+
+    private MapCity FindNearestUngovernedFriendlyCity(MapFaction faction, Vector2 position)
+    {
+        if (cities == null || faction == null) return null;
+        MapCity nearest = null;
+        float bestDist = float.MaxValue;
+        foreach (MapCity city in cities)
+        {
+            if (city == null || city.owner != faction || city.Governor != null) continue;
             float dist = Vector2.SqrMagnitude((Vector2)city.transform.position - position);
             if (dist < bestDist)
             {
@@ -745,7 +902,10 @@ public class CampaignMapManager : MonoBehaviour
                 playerArmy.transform.position,
                 targetCity.transform.position,
                 distanceToCity - engagementGap);
-            playerArmy.MoveArmy(targetCity.HomeRegion, engagementPosition, () => onArrived(playerArmy, targetCity));
+            if (playerArmy.MoveArmy(targetCity.HomeRegion, engagementPosition, () => onArrived(playerArmy, targetCity)))
+            {
+                ClearSiegeForArmy(playerArmy);
+            }
         }
     }
 
@@ -857,6 +1017,11 @@ public class CampaignMapManager : MonoBehaviour
             targetCity.OnCityOccupation(aiArmy.owner);
             RefreshCampaignHUD();
             CampaignSaveSystem.SaveToFile(CaptureCampaignState(), CampaignSaveSystem.AutosaveSlot);
+            return;
+        }
+
+        if (!CampaignAIController.HasSiegeEngine(aiArmy))
+        {
             return;
         }
 
@@ -1042,6 +1207,39 @@ public class CampaignMapManager : MonoBehaviour
         RefreshCampaignHUD();
     }
 
+    public void ContinuePendingSiege()
+    {
+        if (battleMapTransitionCoroutine != null || pendingPlayerArmy == null || pendingTargetCity == null)
+        {
+            return;
+        }
+
+        pendingTargetCity.StartOrContinueSiege(pendingPlayerArmy);
+        pendingPlayerArmy = null;
+        pendingEnemyArmy = null;
+        pendingTargetCity = null;
+        battleMapMessenger?.ResetForNewBattle();
+        campaignUI?.HideBattleDecision();
+        RefreshCampaignHUD();
+        CampaignSaveSystem.SaveToFile(CaptureCampaignState(), CampaignSaveSystem.AutosaveSlot);
+    }
+
+    private void ClearSiegeForArmy(FieldArmy army)
+    {
+        if (army == null || cities == null)
+        {
+            return;
+        }
+
+        foreach (MapCity city in cities)
+        {
+            if (city != null && city.BesiegingArmy == army)
+            {
+                city.ClearSiege();
+            }
+        }
+    }
+
     private bool TryMovePlayerRetreat(FieldArmy army, Vector2 threatPosition, float retreatDistance)
     {
         if (army == null)
@@ -1154,9 +1352,14 @@ public class CampaignMapManager : MonoBehaviour
         if (highlightedArmy != null)
         {
             if(highlightedArmy.StartingOwner != "BRE") return; //only should apply for player armies.
+            if (selectedArmy != null && selectedArmy != highlightedArmy)
+            {
+                selectedArmy.OnUnitSelected(false);
+            }
             selectedArmy = highlightedArmy;
             selectedCity = null;
             campaignUI.PlaceHighlightCursor(selectedArmy.transform);
+            selectedArmy.OnUnitSelected(true);
             campaignUI?.ShowArmyContents(selectedArmy);
         }
         else if (highlightedCity != null)
@@ -1197,7 +1400,10 @@ public class CampaignMapManager : MonoBehaviour
     /// </summary>
     private void ClearHoveredObject()
     {
-        highlightedArmy?.OnUnitSelected(false);
+        if (highlightedArmy != null && highlightedArmy != selectedArmy)
+        {
+            highlightedArmy.OnUnitSelected(false);
+        }
         highlightedArmy = null;
         highlightedCity = null;
         highlightedRegion = null;
@@ -1209,7 +1415,10 @@ public class CampaignMapManager : MonoBehaviour
     /// <param name="region"></param>
     public void UpdateRegion(Region region)
     {
-        highlightedArmy?.OnUnitSelected(false);
+        if (highlightedArmy != null && highlightedArmy != selectedArmy)
+        {
+            highlightedArmy.OnUnitSelected(false);
+        }
         highlightedRegion = region;
         highlightedArmy = null;
         highlightedCity = null;
@@ -1222,6 +1431,10 @@ public class CampaignMapManager : MonoBehaviour
     /// <param name="army"></param>
     public void UpdateArmy(FieldArmy army)
     {
+        if (highlightedArmy != null && highlightedArmy != army && highlightedArmy != selectedArmy)
+        {
+            highlightedArmy.OnUnitSelected(false);
+        }
         highlightedArmy = army;
         highlightedRegion = null;
         highlightedCity = null;
@@ -1237,7 +1450,10 @@ public class CampaignMapManager : MonoBehaviour
     {
         highlightedCity = city;
         highlightedRegion = null;
-        highlightedArmy?.OnUnitSelected(false);
+        if (highlightedArmy != null && highlightedArmy != selectedArmy)
+        {
+            highlightedArmy.OnUnitSelected(false);
+        }
         highlightedArmy = null;
         campaignUI.UpdateHighlightedCityUI(city);
     }
@@ -1375,6 +1591,37 @@ public class CampaignMapManager : MonoBehaviour
                 foreach (CampaignAIDeploymentPlan plan in deploymentPlans)
                 {
                     SpawnAIFieldArmyFromCity(plan.SourceCity, plan.UnitsToDeploy);
+                }
+            }
+        }
+
+        // Besieged AI garrisons sally forth if they judge they can defeat the besieging army.
+        if (cities != null)
+        {
+            foreach (MapCity city in cities)
+            {
+                if (city == null || city.owner == null || city.owner == playerFaction)
+                {
+                    continue;
+                }
+
+                if (!CampaignAIController.ShouldGarrisonSallyForth(city, aiSettings))
+                {
+                    continue;
+                }
+
+                FieldArmy besieger = city.BesiegingArmy;
+                List<CampaignUnit> sallyUnits = new List<CampaignUnit>(city.Garrison);
+                FieldArmy sallyArmy = SpawnAIFieldArmyFromCity(city, sallyUnits);
+                city.ClearSiege();
+
+                if (sallyArmy != null && besieger != null && besieger.owner == playerFaction)
+                {
+                    BeginBattle(besieger, sallyArmy, playerAttacking: false);
+                    while (hasPendingBattle || isLoadingBattleTransition)
+                    {
+                        yield return null;
+                    }
                 }
             }
         }
@@ -1606,7 +1853,13 @@ public class CampaignMapManager : MonoBehaviour
         //check for victory conditions
         int checkforVictoryConditions = victoryCheck.CheckVictoryCondition(playerFaction);
         if(checkforVictoryConditions == 0)
+        {
             campaignUI.OnTurnStart();
+            if (selectedArmy != null)
+            {
+                selectedArmy.OnUnitSelected(true);
+            }
+        }
         else if(checkforVictoryConditions == 1)
             resultsScreen.CampaignVictory();
         else if(checkforVictoryConditions == 2)
@@ -1825,6 +2078,22 @@ public class CampaignMapManager : MonoBehaviour
         }
     }
 
+    private void HandleGeneralDeathInBattle(FieldArmy army, General deadGeneral)
+    {
+        if (army != null)
+        {
+            army.AssignGeneral(null);
+        }
+
+        if (deadGeneral != null && cities != null)
+        {
+            foreach (MapCity city in cities)
+            {
+                city?.RemoveGeneral(deadGeneral);
+            }
+        }
+    }
+
     private void ApplyBattleOutcome(BattleMapMessenger messenger)
     {
         if (messenger == null || messenger.battleOutcome == null || !messenger.battleOutcome.hasOutcome)
@@ -1875,6 +2144,16 @@ public class CampaignMapManager : MonoBehaviour
         if (!messenger.playerGeneralDeployedOnField && playerGeneral != null)
         {
             DynamicTraitEvaluator.EvaluateGeneralAbsentFromBattle(playerGeneral);
+        }
+
+        if (outcome.playerGeneralDied)
+        {
+            HandleGeneralDeathInBattle(pArmy, playerGeneral);
+        }
+
+        if (outcome.enemyGeneralDied)
+        {
+            HandleGeneralDeathInBattle(eArmy, enemyGeneral);
         }
 
         Dictionary<string, int> remainingPlayerSurvivors = FieldArmy.BuildSurvivalMap(outcome.survivingPlayerUnits);
@@ -1928,6 +2207,34 @@ public class CampaignMapManager : MonoBehaviour
         ApplySurvivorsToReinforcements(messenger.reinforcingPlayerArmyIds, remainingPlayerSurvivors);
         ApplySurvivorsToReinforcements(messenger.reinforcingEnemyArmyIds, remainingEnemySurvivors);
 
+        if (outcome.burntFieldsCount > 0)
+        {
+            const int burntFieldPopulationPenalty = 5;
+            MapCity affectedCity = targetCity;
+            if (affectedCity == null && !string.IsNullOrEmpty(messenger.battleRegionCode) && cities != null)
+            {
+                affectedCity = cities.Find(c => c != null && c.HomeRegionCode == messenger.battleRegionCode);
+            }
+
+            affectedCity?.IncrementRecruitablePopulation(-burntFieldPopulationPenalty * outcome.burntFieldsCount);
+        }
+
+        const int burntFieldSpoilsGold = 15;
+        const int burntBuildingSpoilsGold = 30;
+        int playerSpoils = (outcome.playerBurntFieldsCount * burntFieldSpoilsGold)
+            + (outcome.playerBurntBuildingsCount * burntBuildingSpoilsGold);
+        if (playerSpoils > 0 && playerFaction != null)
+        {
+            playerFaction.IncrementMoney(playerSpoils);
+        }
+
+        int enemySpoils = (outcome.enemyBurntFieldsCount * burntFieldSpoilsGold)
+            + (outcome.enemyBurntBuildingsCount * burntBuildingSpoilsGold);
+        if (enemySpoils > 0 && enemyFaction != null)
+        {
+            enemyFaction.IncrementMoney(enemySpoils);
+        }
+
         if (outcome.playerVictory && playerFaction != null && outcome.prisonersCaptured > 0)
         {
             const int prisonerRansomValue = 25;
@@ -1945,6 +2252,26 @@ public class CampaignMapManager : MonoBehaviour
                 playerGeneral,
                 outcome.prisonerDisposition,
                 outcome.prisonersCaptured);
+        }
+
+        if (outcome.playerSurrendered)
+        {
+            int ransomCost = Mathf.Max(0, outcome.surrenderRansomCost);
+            if (ransomCost > 0)
+            {
+                playerFaction?.IncrementMoney(-ransomCost);
+                enemyFaction?.IncrementMoney(ransomCost);
+            }
+
+            if (pArmy != null)
+            {
+                float minSeparation = Mathf.Max(1.5f, battleEngagementDistance * 2f);
+                if (TryMovePlayerRetreat(pArmy, battlePosition, minSeparation) && pArmy.General != null)
+                {
+                    DynamicTraitEvaluator.EvaluateRetreatTraits(pArmy.General);
+                }
+                pArmy.OnUnitSelected(selectedArmy == pArmy);
+            }
         }
 
         CampaignSaveSystem.SaveToFile(CaptureCampaignState(), CampaignSaveSystem.AutosaveSlot);
@@ -2106,6 +2433,7 @@ public class CampaignMapManager : MonoBehaviour
             ClearSelectedObject();
         }
 
+        ClearSiegeForArmy(army);
         army.owner?.fieldArmies.Remove(army);
         fieldArmies.Remove(army);
         Destroy(army.gameObject);

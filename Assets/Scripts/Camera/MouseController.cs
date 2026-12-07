@@ -119,9 +119,14 @@ public class MouseController : MonoBehaviour
         }
     }
 
+    private static bool IsDeploymentPhaseActive()
+    {
+        return BattleManager.i != null && BattleManager.i.battleState == BattleState.Deployment;
+    }
+
     public void BeginSelection()
     {
-        if (BattleManager.i != null && BattleManager.i.battleState == BattleState.Deployment)
+        if (IsDeploymentPhaseActive())
         {
             return;
         }
@@ -140,34 +145,19 @@ public class MouseController : MonoBehaviour
         isSelecting = false;
         BattleUI.i.SetSelecting(false);
 
-        if (BattleManager.i != null && BattleManager.i.battleState == BattleState.Deployment)
+        if (IsDeploymentPhaseActive())
         {
             return;
         }
 
         Vector2 origin = BattleUI.i != null ? BattleUI.i.SelectorOrigin : CurrentMousePos;
         float dragDistance = Vector2.Distance(origin, CurrentMousePos);
-        bool addToSelection = BattleKeyboardManager.i != null
-            ? BattleKeyboardManager.i.IsCtrlModifierHeld()
-            : Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed;
+        bool addToSelection = IsAddToSelectionHeld;
 
         if (dragDistance > selectionDragDeadZonePixels)
         {
             List<FieldCharacter> highlightedUnits = HighlightAllUnitsInRegion(origin, CurrentMousePos);
-            if (highlightedUnits.Count > 0)
-            {
-                updateBattleState?.Invoke(BattleState.UnitSelected);
-            }
-
-            if (addToSelection)
-            {
-                AddToSelection(highlightedUnits);
-            }
-            else
-            {
-                ApplySelection(highlightedUnits);
-            }
-
+            SelectUnits(highlightedUnits, addToSelection);
             return;
         }
 
@@ -181,21 +171,13 @@ public class MouseController : MonoBehaviour
 
         if (clickedObject != null)
         {
-            updateBattleState?.Invoke(BattleState.UnitSelected);
-
             if (clickedCharacter != null && clickedCharacter.PlayerControlled)
             {
-                if (addToSelection)
-                {
-                    AddToSelection(new List<FieldCharacter> { clickedCharacter });
-                }
-                else
-                {
-                    ApplySelection(new List<FieldCharacter> { clickedCharacter });
-                }
+                SelectUnits(new List<FieldCharacter> { clickedCharacter }, addToSelection);
             }
             else if (!addToSelection)
             {
+                updateBattleState?.Invoke(BattleState.UnitSelected);
                 ClearSelectedUnits();
             }
         }
@@ -455,6 +437,7 @@ public class MouseController : MonoBehaviour
 
         int depth = Mathf.Clamp(Mathf.Max(Mathf.Abs(rotatedDelta.x), Mathf.Abs(rotatedDelta.y)), 1, unitCount);
         int width = Mathf.Max(1, Mathf.CeilToInt((float)unitCount / depth));
+        int spacing = BattleSetup.i != null ? BattleSetup.i.SelectedUnitFormationFootprint : 1;
         Vector2Int side = new Vector2Int(axis.y, -axis.x);
         int index = 0;
 
@@ -462,7 +445,7 @@ public class MouseController : MonoBehaviour
         {
             for (int file = 0; file < width && index < unitCount; file++)
             {
-                Vector2Int location = origin.gridLocation + (axis * rank) + (side * file);
+                Vector2Int location = origin.gridLocation + (axis * (rank * spacing)) + (side * (file * spacing));
                 if (MapManager.i != null
                     && MapManager.i.TryGetOverlayTile(location, out OverlayTile tile)
                     && tile != null
@@ -502,7 +485,19 @@ public class MouseController : MonoBehaviour
             return;
         }
 
-        if (IsRangedAttackModifierHeld && selectedCharacters.Count > 0 && HasSelectedRangedUnit())
+        bool isWallOrGate = hoveredTile.cityCellType == ProceduralCityGenerator.CellType.Wall
+            || hoveredTile.cityCellType == ProceduralCityGenerator.CellType.Gate;
+        bool isWoodenWall = hoveredTile.cityCellType == ProceduralCityGenerator.CellType.Wall && hoveredTile.wallMaxHp <= 100;
+        bool allSelectedAreRanged = selectedCharacters.Count > 0
+            && selectedCharacters.All(unit => unit == null || unit.IsRanged);
+        bool targetInaccessibleToRanged = allSelectedAreRanged
+            && hoveredTile.RestingObject == null
+            && MapManager.i != null
+            && selectedCharacters.Any(unit => unit != null && unit.TilePosition != null && !MapManager.i.IsTileAccessibleFrom(unit.TilePosition, hoveredTile));
+
+        if ((IsRangedAttackModifierHeld || (isWallOrGate && HasSelectedSiegeUnit()) || (isWoodenWall && allSelectedAreRanged) || targetInaccessibleToRanged)
+            && selectedCharacters.Count > 0
+            && HasSelectedRangedUnit())
         {
             if (IssueGroundRangedOrder(hoveredTile))
             {
@@ -553,6 +548,24 @@ public class MouseController : MonoBehaviour
         {
             AudioManager.Instance?.PlaySfx(AudioId.clickError);
         }
+    }
+
+    private bool HasSelectedSiegeUnit()
+    {
+        if (selectedCharacters == null) return false;
+        foreach (FieldCharacter unit in selectedCharacters)
+        {
+            if (unit != null
+                && !unit.IsDead
+                && !unit.IsShattered
+                && unit.IsRanged
+                && unit.RangedProjectile != null
+                && unit.RangedProjectile.LeaveCraterOnImpact)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private bool HasSelectedRangedUnit()
@@ -1125,6 +1138,11 @@ public class MouseController : MonoBehaviour
                 return false;
             }
 
+            if (!MapManager.i.IsTileAccessibleFrom(unit.TilePosition, targetTile))
+            {
+                return false;
+            }
+
             List<OverlayTile> path = pathFinder.FindPath(unit.TilePosition, targetTile, selectedTiles);
             if (path.Count == 0 && unit.TilePosition != targetTile)
             {
@@ -1199,6 +1217,14 @@ public class MouseController : MonoBehaviour
         int wideCount = Mathf.Max(1, Mathf.CeilToInt((float)units.Count / deepCount));
 
         Vector2Int side = new Vector2Int(axis.y, -axis.x);
+        int spacing = 1;
+        foreach (FieldCharacter u in units)
+        {
+            if (u != null && u.FormationFootprint > spacing)
+            {
+                spacing = u.FormationFootprint;
+            }
+        }
 
         int index = 0;
         for (int rank = 0; rank < deepCount && index < units.Count; rank++)
@@ -1208,7 +1234,7 @@ public class MouseController : MonoBehaviour
 
             for (int file = 0; file < rowSize && index < units.Count; file++)
             {
-                Vector2Int offset = (axis * rank) + (side * file);
+                Vector2Int offset = (axis * (rank * spacing)) + (side * (file * spacing));
                 targetLocations.Add(origin.gridLocation + offset);
                 index++;
             }
@@ -1474,9 +1500,62 @@ public class MouseController : MonoBehaviour
         return rectangleTiles; //returns the tiles that were highlighted that can be then filtered quickly using LINQ or something
     }
 
+    public bool IsAddToSelectionHeld => BattleKeyboardManager.i != null
+        ? BattleKeyboardManager.i.IsCtrlModifierHeld()
+        : Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed;
+
+    /// <summary>
+    /// Unified unit selection entry point used by box-drag/click selection, group unit cards, and formation banners.
+    /// </summary>
+    public void SelectUnits(IReadOnlyList<FieldCharacter> units, bool? addToSelectionOverride = null)
+    {
+        if (IsDeploymentPhaseActive())
+        {
+            return;
+        }
+
+        bool addToSelection = addToSelectionOverride ?? IsAddToSelectionHeld;
+
+        List<FieldCharacter> validUnits = new List<FieldCharacter>();
+        if (units != null)
+        {
+            for (int i = 0; i < units.Count; i++)
+            {
+                FieldCharacter unit = units[i];
+                if (unit != null
+                    && !unit.IsDead
+                    && unit.gameObject.activeInHierarchy
+                    && unit.PlayerControlled
+                    && !validUnits.Contains(unit))
+                {
+                    validUnits.Add(unit);
+                }
+            }
+        }
+
+        if (!addToSelection)
+        {
+            OverlayTile.HideAllVisibleTiles();
+        }
+
+        if (validUnits.Count > 0)
+        {
+            updateBattleState?.Invoke(BattleState.UnitSelected);
+        }
+
+        if (addToSelection)
+        {
+            AddToSelection(validUnits);
+        }
+        else
+        {
+            ApplySelection(validUnits);
+        }
+    }
+
     public void AddToSelection(List<FieldCharacter> units)
     {
-        if (units == null || units.Count == 0)
+        if (IsDeploymentPhaseActive() || units == null || units.Count == 0)
         {
             return;
         }
@@ -1498,6 +1577,11 @@ public class MouseController : MonoBehaviour
 
     public void ApplySelection(List<FieldCharacter> units)
     {
+        if (IsDeploymentPhaseActive())
+        {
+            return;
+        }
+
         if (units == null || units.Count == 0)
         {
             ClearSelectedUnits();
@@ -1515,23 +1599,39 @@ public class MouseController : MonoBehaviour
 
     public void SetSelectedUnits(List<FieldCharacter> units)
     {
-        selectedCharacters.Clear();
-        selectedCharacters.AddRange(
-            units
-                .Where(unit => unit != null)
-                .Distinct()
-        );
-        selectedCharacters.ForEach(unit => unit.TargetTile?.ShowTile());
-        characterToMoveSource = selectedCharacters.Count > 0 ? selectedCharacters[0].TilePosition : null;
-        BattleUI.i.SetHighlightedUnits(selectedCharacters);
-
-        if (selectedCharacters.Count > 0)
+        if (IsDeploymentPhaseActive())
         {
-            GroupUI.i.UpdateNumberOfSelectedUnits(selectedCharacters.Count);
+            return;
         }
-        else
+
+        selectedCharacters.Clear();
+        if (units != null)
         {
-            GroupUI.i.UpdateNumberOfSelectedUnits(0, true);
+            selectedCharacters.AddRange(
+                units
+                    .Where(unit => unit != null && !unit.IsDead && unit.gameObject.activeInHierarchy)
+                    .Distinct()
+            );
+        }
+
+        foreach (FieldCharacter unit in selectedCharacters)
+        {
+            unit.TargetTile?.ShowTile();
+        }
+
+        characterToMoveSource = selectedCharacters.Count > 0 ? selectedCharacters[0].TilePosition : null;
+        BattleUI.i?.SetHighlightedUnits(selectedCharacters);
+
+        if (GroupUI.i != null)
+        {
+            if (selectedCharacters.Count > 0)
+            {
+                GroupUI.i.UpdateNumberOfSelectedUnits(selectedCharacters.Count);
+            }
+            else
+            {
+                GroupUI.i.UpdateNumberOfSelectedUnits(0, true);
+            }
         }
     }
 
@@ -1539,8 +1639,8 @@ public class MouseController : MonoBehaviour
     {
         selectedCharacters.Clear();
         characterToMoveSource = null;
-        BattleUI.i.ClearHighlightedUnits();
-        GroupUI.i.UpdateNumberOfSelectedUnits(0, true);
+        BattleUI.i?.ClearHighlightedUnits();
+        GroupUI.i?.UpdateNumberOfSelectedUnits(0, true);
     }
 
     private struct FormationMovePlan

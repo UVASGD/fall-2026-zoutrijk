@@ -41,7 +41,7 @@ MonoBehaviour:
   - levelName: Ward of the Moirkinites
     epithet:
       title: 
-      priority: 0
+      priority: 3
     flavorText: The Ancient Anapepromeni believed that the nine winds held unlimited favor for those fated to heroism. If they are to be trusted, this man will change the world.
     requiredPoints: 3
     Modifiers:

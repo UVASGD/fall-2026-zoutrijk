@@ -97,6 +97,11 @@ public class GroupUI : MonoBehaviour
     /// </summary>
     private void SelectGroup(int groupNumber)
     {
+        if (BattleManager.i != null && BattleManager.i.battleState == BattleState.Deployment)
+        {
+            return;
+        }
+
         RemoveDeadUnitsFromGroups();
         RemoveEmptyGroups();
 
@@ -106,7 +111,7 @@ public class GroupUI : MonoBehaviour
         }
 
         if(GlobalEditorSettings.i.RichDebugLogs) Debug.Log($"Group {groupNumber} selected");
-        MouseController.i.SetSelectedUnits(soldierGroups[groupNumber].AssignedSoldiers);
+        MouseController.i?.SelectUnits(soldierGroups[groupNumber].AssignedSoldiers);
     }
 
     private void RemoveUnitFromGroups(FieldCharacter unit)

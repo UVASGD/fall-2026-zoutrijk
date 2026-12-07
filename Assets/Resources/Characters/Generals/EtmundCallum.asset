@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ecd666007e17dd34f9931c405d02aaa8, type: 3}
+  m_Name: EtmundCallum
+  m_EditorClassIdentifier: Assembly-CSharp::General
+  givenName: Etmund Callum
+  epithet: 
+  stats:
+  - key: 0
+    value: 4
+  - key: 1
+    value: 0
+  - key: 2
+    value: 3
+  - key: 3
+    value: 2
+  associatedNoble: {fileID: 11400000, guid: 84ad5d38e83b8794dac8ac415b904e1f, type: 2}
+  traitController:
+    activeTraits:
+    - key: NOBILITY
+      value:
+        TraitDef: {fileID: 11400000, guid: 87c7303a92bf8d549880d13157920b21, type: 2}
+        CurrentPoints: 2
+    - key: RELIGION
+      value:
+        TraitDef: {fileID: 11400000, guid: ab62b070411e2eb45b4b4ccd67e32594, type: 2}
+        CurrentPoints: -1
+    - key: VETERAN
+      value:
+        TraitDef: {fileID: 11400000, guid: ba3995c565c532f44bdaaa7ca6b3931f, type: 2}
+        CurrentPoints: 2
+    - key: LUCKY_VICTORY
+      value:
+        TraitDef: {fileID: 11400000, guid: e5fd050fddd0eaa4e823d7632554f231, type: 2}
+        CurrentPoints: 2
+    - key: HEDONISM
+      value:
+        TraitDef: {fileID: 11400000, guid: 301f28318481db9439126463d1ce54b7, type: 2}
+        CurrentPoints: -1
+    - key: ALCOHOLISM
+      value:
+        TraitDef: {fileID: 11400000, guid: 875f5c7c120103a46bcc4f5a3f2a1aec, type: 2}
+        CurrentPoints: 1
+  scorecard:
+    battlesFought: 0
+    victories: 0
+    defeats: 0
+    siegesWon: 0
+    totalEnemiesDefeated: 0
+    totalFriendlyCasualties: 0
+    totalPrisonersCaptured: 0
+    battleHistory: []
+    rivalries: []
+  customDynamicTraitRules: []

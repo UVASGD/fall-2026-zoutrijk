@@ -41,7 +41,7 @@ MonoBehaviour:
   - levelName: Financially Responsible
     epithet:
       title: 
-      priority: 0
+      priority: 1
     flavorText: This man keeps his finances in excellent order, reviewing his books at every opportunity.
     requiredPoints: 1
     Modifiers:

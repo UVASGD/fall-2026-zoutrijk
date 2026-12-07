@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0fe864827acd244fb77439b19306752, type: 3}
+  m_Name: SimpleRoads_Data
+  m_EditorClassIdentifier: Assembly-CSharp::StructureData
+  tilePalette:
+  - {fileID: 21300000, guid: af2f7081382c08b49b65ef1550af22bf, type: 3}
+  layers:
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: 0000000000000000i
+    - rows: 0000000000000000i
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffi
+    - rows: ffffffffffffffffi
+  footprint: {x: 2, y: 2}
+  icon: {fileID: 21300000, guid: 6a2f6f4210d1b3e41b00e22d28b04c56, type: 3}

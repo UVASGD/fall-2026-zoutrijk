@@ -6,6 +6,7 @@ using UnityEngine;
 public class Unit
 {
     public int level; //the level of the unit applies
+    public int veterancy;
     public UnitBase _base {get; private set;} //this just means it can be accessed but not reassigned by another script (only internally by the constructor). Useful in all sorts of places.
     public Unit(UnitBase _base)
     {
@@ -20,12 +21,14 @@ public class Unit
         
         agility = level + _base.Agility;
         strength = level + _base.Strength;
+        morale = veterancy + _base.Morale;
     }
 
     //compiled stats (not base)
     public int vitality {get; private set;}
     public int agility {get; private set;}
     public int strength {get; private set;}
+    public int morale {get; private set;}
     public int dexterity {get; private set;}
     public int tactics {get; private set;}
 }

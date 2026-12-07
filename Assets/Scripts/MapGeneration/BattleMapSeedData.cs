@@ -18,9 +18,40 @@ public class BattleMapSeedData
     public bool isSiegeBattle;
     public List<StructureData> cityBuildingStructures = new List<StructureData>();
     public CitySiegeProfile citySiegeProfile;
+    public bool hasStoneWallInfrastructure;
+    public bool hasWoodenWallInfrastructure;
+    public bool hasPavedRoadInfrastructure;
+    public bool hasBasicRoadInfrastructure;
 
     public bool HasCityData => localCity != null || hasCitySnapshot;
     public int CityDevelopmentLevel => localCity != null ? localCity.DevelopmentLevel : cityDevelopmentLevel;
+
+    public bool HasWallInfrastructure
+    {
+        get
+        {
+            GetVitalInfrastructureFlags(out bool stoneWall, out bool woodenWall, out _, out _);
+            return stoneWall || woodenWall;
+        }
+    }
+
+    public bool UsesWoodenWalls
+    {
+        get
+        {
+            GetVitalInfrastructureFlags(out bool stoneWall, out bool woodenWall, out _, out _);
+            return woodenWall && !stoneWall;
+        }
+    }
+
+    public bool UsesBasicRoads
+    {
+        get
+        {
+            GetVitalInfrastructureFlags(out _, out _, out bool pavedRoad, out bool basicRoad);
+            return basicRoad && !pavedRoad;
+        }
+    }
 
     public BattleMapSeedData(int[,] terrainSample, BiomePalette biome, MapCity localCity, bool isSiegeBattle = false)
     {
@@ -42,7 +73,20 @@ public class BattleMapSeedData
             {
                 foreach (CityBuilding building in localCity.buildings)
                 {
-                    if (building != null && building.BuildingData != null)
+                    if (building == null) continue;
+
+                    if (building.IsVitalInfrastructure)
+                    {
+                        AccumulateVitalInfrastructure(
+                            building,
+                            ref hasStoneWallInfrastructure,
+                            ref hasWoodenWallInfrastructure,
+                            ref hasPavedRoadInfrastructure,
+                            ref hasBasicRoadInfrastructure);
+                        continue;
+                    }
+
+                    if (building.BuildingData != null)
                     {
                         cityBuildingStructures.Add(building.BuildingData);
                     }
@@ -58,7 +102,7 @@ public class BattleMapSeedData
             List<StructureData> liveStructures = new List<StructureData>();
             foreach (CityBuilding building in localCity.buildings)
             {
-                if (building != null && building.BuildingData != null)
+                if (building != null && !building.IsVitalInfrastructure && building.BuildingData != null)
                 {
                     liveStructures.Add(building.BuildingData);
                 }
@@ -67,5 +111,61 @@ public class BattleMapSeedData
         }
 
         return cityBuildingStructures;
+    }
+
+    private void GetVitalInfrastructureFlags(out bool stoneWall, out bool woodenWall, out bool pavedRoad, out bool basicRoad)
+    {
+        if (localCity != null && localCity.buildings != null)
+        {
+            stoneWall = false;
+            woodenWall = false;
+            pavedRoad = false;
+            basicRoad = false;
+            foreach (CityBuilding building in localCity.buildings)
+            {
+                if (building != null && building.IsVitalInfrastructure)
+                {
+                    AccumulateVitalInfrastructure(building, ref stoneWall, ref woodenWall, ref pavedRoad, ref basicRoad);
+                }
+            }
+            return;
+        }
+
+        stoneWall = hasStoneWallInfrastructure;
+        woodenWall = hasWoodenWallInfrastructure;
+        pavedRoad = hasPavedRoadInfrastructure;
+        basicRoad = hasBasicRoadInfrastructure;
+    }
+
+    private static void AccumulateVitalInfrastructure(
+        CityBuilding building,
+        ref bool stoneWall,
+        ref bool woodenWall,
+        ref bool pavedRoad,
+        ref bool basicRoad)
+    {
+        switch (building.InfrastructureCategory)
+        {
+            case VitalInfrastructureCategory.Wall:
+                if (building.WallType == WallInfrastructureType.Wooden)
+                {
+                    woodenWall = true;
+                }
+                else
+                {
+                    stoneWall = true;
+                }
+                break;
+            case VitalInfrastructureCategory.Road:
+                if (building.RoadType == RoadInfrastructureType.Basic)
+                {
+                    basicRoad = true;
+                }
+                else
+                {
+                    pavedRoad = true;
+                }
+                break;
+        }
     }
 }

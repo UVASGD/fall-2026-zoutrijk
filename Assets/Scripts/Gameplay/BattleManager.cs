@@ -15,9 +15,13 @@ public class BattleManager : MonoBehaviour
     public List<FieldCharacter> prisonerLedger => prisoners;
     public int battleSpeed {get; private set;} //can either be 0 (paused), 1 (normal), or 2 (sped up)
     public float TimeScaleMultiplier => battleSpeed <= 0 ? 0f : battleSpeed;
+    private bool playerGeneralDied;
+    private bool enemyGeneralDied;
     void Awake()
     {
         if (i == null) i = this;
+        playerGeneralDied = false;
+        enemyGeneralDied = false;
         MouseController.i.updateBattleState += UpdateBattleState;
         SpeedButton.onSpeedButtonClicked += SetBattleSpeed;
         currentStates = new Stack<BattleState>();
@@ -49,6 +53,23 @@ public class BattleManager : MonoBehaviour
         if (BattleUI.i != null && BattleUI.i.GetComponent<FormationBannerManager>() == null)
         {
             BattleUI.i.gameObject.AddComponent<FormationBannerManager>();
+        }
+    }
+
+    public void NotifyGeneralDied(FieldCharacter deadGeneral)
+    {
+        if (deadGeneral == null || !deadGeneral.IsGeneral)
+        {
+            return;
+        }
+
+        if (deadGeneral.PlayerControlled)
+        {
+            playerGeneralDied = true;
+        }
+        else
+        {
+            enemyGeneralDied = true;
         }
     }
 
@@ -91,6 +112,9 @@ public class BattleManager : MonoBehaviour
 
     private bool isReturningToCampaign;
     private readonly Dictionary<string, int> initialGroupCounts = new Dictionary<string, int>();
+    private readonly Dictionary<string, (string Title, bool IsPlayerGroup)> trackedFormations =
+        new Dictionary<string, (string Title, bool IsPlayerGroup)>();
+    private readonly HashSet<string> resolvedFormations = new HashSet<string>();
     private readonly List<FormationBannerManager.UnitGroupSnapshot> unitGroupsScratch = new List<FormationBannerManager.UnitGroupSnapshot>();
     private float nextSurrenderCheckTime;
     private float nextTotalRoutCheckTime;
@@ -188,6 +212,8 @@ public class BattleManager : MonoBehaviour
             return;
         }
 
+        CheckAndAnnounceWipedFormations(deadUnit);
+
         int livingPlayers = 0;
         int livingEnemies = 0;
 
@@ -225,10 +251,39 @@ public class BattleManager : MonoBehaviour
     private void RecordInitialGroupCounts()
     {
         initialGroupCounts.Clear();
+        trackedFormations.Clear();
+        resolvedFormations.Clear();
         FormationBannerManager.CollectUnitGroups(unitGroupsScratch);
         foreach (FormationBannerManager.UnitGroupSnapshot group in unitGroupsScratch)
         {
             initialGroupCounts[group.GroupKey] = group.Units.Count;
+            trackedFormations[group.GroupKey] = (group.Title, group.IsPlayerGroup);
+        }
+    }
+
+    private void CheckAndAnnounceWipedFormations(FieldCharacter excludedUnit)
+    {
+        FormationBannerManager.CollectUnitGroups(unitGroupsScratch, excludedUnit);
+        HashSet<string> activeKeys = new HashSet<string>();
+        foreach (FormationBannerManager.UnitGroupSnapshot group in unitGroupsScratch)
+        {
+            activeKeys.Add(group.GroupKey);
+            if (!trackedFormations.ContainsKey(group.GroupKey))
+            {
+                trackedFormations[group.GroupKey] = (group.Title, group.IsPlayerGroup);
+            }
+        }
+
+        foreach (KeyValuePair<string, (string Title, bool IsPlayerGroup)> entry in trackedFormations)
+        {
+            if (resolvedFormations.Contains(entry.Key) || activeKeys.Contains(entry.Key))
+            {
+                continue;
+            }
+
+            resolvedFormations.Add(entry.Key);
+            string sideLabel = entry.Value.IsPlayerGroup ? "Friendly" : "Enemy";
+            BattlefieldAnnouncer.i?.BattlefieldAnnouncement($"{sideLabel} {entry.Value.Title} formation has been wiped out!");
         }
     }
 
@@ -278,6 +333,7 @@ public class BattleManager : MonoBehaviour
             List<FieldCharacter> opposingSide = group.IsPlayerGroup ? livingEnemies : livingPlayers;
             if (ShouldSideSurrender(group.Units, opposingSide, initialGroupCount))
             {
+                resolvedFormations.Add(group.GroupKey);
                 ExecuteGroupSurrender(group.Units, group.Title, isEnemyGroup: !group.IsPlayerGroup);
                 anyGroupSurrendered = true;
             }
@@ -456,15 +512,69 @@ public class BattleManager : MonoBehaviour
         BattleUI.i?.ShowBattleResults(outcome);
     }
 
+    public int CalculateSurrenderRansomCost()
+    {
+        int livingPlayerUnits = 0;
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character != null && !character.IsDead && character.PlayerControlled)
+            {
+                livingPlayerUnits++;
+            }
+        }
+
+        return Mathf.Max(50, livingPlayerUnits * 25);
+    }
+
+    public void SurrenderBattle()
+    {
+        if (battleState == BattleState.BattleEnded || isReturningToCampaign)
+        {
+            return;
+        }
+
+        currentStates.Clear();
+        currentStates.Push(BattleState.BattleEnded);
+        battleState = BattleState.BattleEnded;
+        GetComponent<EnemyBattleAI>()?.StopBattleAI();
+        SetBattleSpeed(0);
+        AudioManager.Instance?.StopMusic();
+        AudioManager.Instance?.StopSpeech();
+        AudioManager.Instance?.StopMeleeSfx();
+        AudioManager.Instance?.StopAmbience();
+        AudioManager.Instance?.StopBattleAmbience();
+
+        int ransomCost = CalculateSurrenderRansomCost();
+        BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
+        BattleOutcomeData outcome = BuildBattleOutcome(playerVictory: false, lastDeadUnit: null, messenger: messenger);
+        outcome.playerSurrendered = true;
+        outcome.surrenderRansomCost = ransomCost;
+
+        if (messenger != null)
+        {
+            messenger.battleOutcome = outcome;
+        }
+
+        BattlefieldAnnouncer.i?.BattlefieldAnnouncement($"Full Surrender! Paid {ransomCost} gold ransom to retreat.");
+        BattleUI.i?.ShowBattleResults(outcome);
+    }
+
     private BattleOutcomeData BuildBattleOutcome(bool playerVictory, FieldCharacter lastDeadUnit, BattleMapMessenger messenger = null)
     {
         BattleOutcomeData outcome = new BattleOutcomeData
         {
             hasOutcome = true,
             playerVictory = playerVictory,
+            playerGeneralDied = playerGeneralDied || (lastDeadUnit != null && lastDeadUnit.IsGeneral && lastDeadUnit.PlayerControlled),
+            enemyGeneralDied = enemyGeneralDied || (lastDeadUnit != null && lastDeadUnit.IsGeneral && !lastDeadUnit.PlayerControlled),
             prisonersCaptured = prisoners.Count,
             playerCasualties = FieldCharacter.FriendlyUnitsKilled,
-            enemyCasualties = FieldCharacter.EnemiesKilled
+            enemyCasualties = FieldCharacter.EnemiesKilled,
+            burntFieldsCount = WheatFireManager.i != null ? WheatFireManager.i.CountBurntFields() : 0,
+            playerBurntFieldsCount = WheatFireManager.i != null ? WheatFireManager.i.CountBurntFields(true) : 0,
+            playerBurntBuildingsCount = WheatFireManager.i != null ? WheatFireManager.i.CountBurntBuildings(true) : 0,
+            enemyBurntFieldsCount = WheatFireManager.i != null ? WheatFireManager.i.CountBurntFields(false) : 0,
+            enemyBurntBuildingsCount = WheatFireManager.i != null ? WheatFireManager.i.CountBurntBuildings(false) : 0
         };
 
         Dictionary<string, int> playerCounts = new Dictionary<string, int>();
@@ -622,12 +732,19 @@ public class BattleManager : MonoBehaviour
         if(attackType == AttackType.Melee)
         {
             attacker.ConsumeFatigue(FieldCharacter.FatigueAttackCost);
-            int baseDamage = attacker.Unit.strength + attacker.UnitWeapon.BaseDamage;
+            int baseDamage = attacker.Unit != null && attacker.UnitWeapon != null
+                ? attacker.Unit.strength + attacker.UnitWeapon.BaseDamage
+                : (attacker.Unit != null ? attacker.Unit.strength : 1);
             int attackerDamage = Mathf.Max(1, Mathf.RoundToInt(baseDamage * attacker.AttackDamageMultiplier));
-            receiver.TakeDamage(attackerDamage, attacker.UnitWeapon.DamageType);
-            if (receiver is FieldCharacter)
+            DamageType dmgType = attacker.UnitWeapon != null ? attacker.UnitWeapon.DamageType : DamageType.Blunt;
+            if (receiver is FieldCharacter targetFieldChar)
             {
+                targetFieldChar.TakeDamage(attackerDamage, dmgType, attacker.transform.position);
                 CombatMusicManager.i?.NotifyFirstMeleeDamage();
+            }
+            else
+            {
+                receiver.TakeDamage(attackerDamage, dmgType);
             }
         }
         else if(attackType == AttackType.Ranged)
@@ -637,26 +754,29 @@ public class BattleManager : MonoBehaviour
                 Debug.Log($"Ranged attack from {attacker.name} to {attacker.AttackTarget?.name ?? receiver.ToString()}.");
             }
 
+            attacker.StartRangedReloadCooldown();
+
             if (attacker.RangedProjectile != null && attacker.AttackTarget != null)
             {
                 LaunchProjectile(attacker);
                 return;
             }
 
-            List<FieldCharacter> opponentArmy = FieldCharacter.ActiveCharacters
-                .Where(character => character != null
-                    && !character.IsDead
-                    && character != attacker
-                    && (attacker.PlayerControlled || (character.PlayerControlled ^ attacker.PlayerControlled))
-                    && character.TilePosition != null)
-                .ToList();
             int splashRadius = GetEffectiveSplashRadius(attacker);
-            foreach (FieldCharacter opponent in opponentArmy)
+            int fallbackDamage = attacker.UnitWeapon != null ? attacker.UnitWeapon.BaseDamage : attacker.RangedProjectile != null ? attacker.RangedProjectile.Damage : 1;
+            DamageType fallbackDmgType = attacker.UnitWeapon != null ? attacker.UnitWeapon.DamageType : DamageType.Blunt;
+            int rangedDamage = Mathf.Max(1, Mathf.RoundToInt(fallbackDamage * attacker.AttackDamageMultiplier));
+            foreach (FieldCharacter opponent in FieldCharacter.ActiveCharacters)
             {
-                if (attacker.AttackTarget.GetTileDistanceTo(opponent) <= splashRadius)
+                if (opponent != null
+                    && !opponent.IsDead
+                    && opponent != attacker
+                    && (attacker.PlayerControlled || opponent.PlayerControlled != attacker.PlayerControlled)
+                    && opponent.TilePosition != null
+                    && attacker.AttackTarget != null
+                    && attacker.AttackTarget.GetTileDistanceTo(opponent) <= splashRadius)
                 {
-                    int rangedDamage = Mathf.Max(1, Mathf.RoundToInt(attacker.UnitWeapon.BaseDamage * attacker.AttackDamageMultiplier));
-                    opponent.TakeDamage(rangedDamage, attacker.UnitWeapon.DamageType);
+                    opponent.TakeDamage(rangedDamage, fallbackDmgType, attacker.transform.position);
                 }
             }
         }
@@ -666,14 +786,13 @@ public class BattleManager : MonoBehaviour
     {
         TriggerBombardFireShake(attacker);
 
-        GameObject projectileObject = new GameObject($"{attacker.name} Projectile");
-        projectileObject.transform.position = attacker.transform.position;
-        ProjectileInstance projectileInstance = projectileObject.AddComponent<ProjectileInstance>();
         int effectiveSplash = GetEffectiveSplashRadius(attacker);
+        DamageType dmgType = attacker.UnitWeapon != null ? attacker.UnitWeapon.DamageType : DamageType.Blunt;
+        ProjectileInstance projectileInstance = ProjectileInstance.Spawn(attacker.transform.position);
         projectileInstance.Initialize(
             attacker.RangedProjectile,
             attacker.AttackTarget,
-            attacker.UnitWeapon.DamageType,
+            dmgType,
             attacker.PlayerControlled,
             0.40f,
             attacker.AttackDamageMultiplier,
@@ -693,13 +812,12 @@ public class BattleManager : MonoBehaviour
             return;
         }
 
+        attacker.StartRangedReloadCooldown();
         TriggerBombardFireShake(attacker);
 
-        GameObject projectileObject = new GameObject($"{attacker.name} GroundProjectile");
-        projectileObject.transform.position = attacker.transform.position;
-        ProjectileInstance projectileInstance = projectileObject.AddComponent<ProjectileInstance>();
         DamageType damageType = attacker.UnitWeapon != null ? attacker.UnitWeapon.DamageType : DamageType.Blunt;
         int effectiveSplash = GetEffectiveSplashRadius(attacker);
+        ProjectileInstance projectileInstance = ProjectileInstance.Spawn(attacker.transform.position);
         projectileInstance.Initialize(
             attacker.RangedProjectile,
             null,

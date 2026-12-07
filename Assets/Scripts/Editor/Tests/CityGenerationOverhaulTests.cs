@@ -389,6 +389,57 @@ public class CityGenerationOverhaulTests
         Assert.IsFalse(ps.isEmitting, "Charred building should no longer emit fire particles.");
     }
 
+    [Test]
+    public void WheatFireManager_RainPreventsFireSpread_AndCountsBurntFields()
+    {
+        GameObject weatherObj = new GameObject("BattleWeatherController");
+        createdObjects.Add(weatherObj);
+        BattleWeatherController weather = weatherObj.AddComponent<BattleWeatherController>();
+        weather.ApplyWeather(BattleWeatherController.WeatherType.Rain, false);
+
+        GameObject fireMgrObj = new GameObject("WheatFireManager");
+        createdObjects.Add(fireMgrObj);
+        WheatFireManager fireMgr = fireMgrObj.AddComponent<WheatFireManager>();
+        StructureData burntChunk = CreateDummyStructure(4, 4);
+        StructureData intactChunk = CreateDummyStructure(4, 4);
+        fireMgr.Configure(burntChunk);
+
+        var plot1 = fireMgr.RegisterWheatPlot(new Vector2Int(0, 0), 4, 4, intactChunk);
+        var plot2 = fireMgr.RegisterWheatPlot(new Vector2Int(4, 0), 4, 4, intactChunk);
+
+        Assert.IsTrue(fireMgr.TryIgniteAtGridPosition(new Vector2Int(1, 2)));
+        fireMgr.AdvanceFires(11.0f);
+
+        Assert.AreEqual(WheatPlotState.Charred, plot1.State);
+        Assert.AreEqual(WheatPlotState.Intact, plot2.State, "Rain should prevent fire from spreading to adjacent plots.");
+        Assert.AreEqual(1, fireMgr.CountBurntFields());
+    }
+
+    [Test]
+    public void WheatFireManager_TracksIgnitingSideAcrossSpread_ForBurntFieldsAndBuildings()
+    {
+        GameObject fireMgrObj = new GameObject("WheatFireManager");
+        createdObjects.Add(fireMgrObj);
+        WheatFireManager fireMgr = fireMgrObj.AddComponent<WheatFireManager>();
+        StructureData dummy = CreateDummyStructure(4, 4);
+        fireMgr.Configure(dummy);
+
+        var field1 = fireMgr.RegisterWheatPlot(new Vector2Int(0, 0), 4, 4, dummy);
+        var field2 = fireMgr.RegisterWheatPlot(new Vector2Int(4, 0), 4, 4, dummy);
+        var building = fireMgr.RegisterBuildingPlot(new Vector2Int(20, 20), 3, 3, dummy);
+
+        Assert.IsTrue(fireMgr.TryIgniteAtGridPosition(new Vector2Int(1, 1), ignitedByPlayer: true));
+        Assert.IsTrue(fireMgr.TryIgniteAtGridPosition(new Vector2Int(21, 21), ignitedByPlayer: false));
+
+        fireMgr.AdvanceFires(4.0f);
+        fireMgr.AdvanceFires(10.5f);
+
+        Assert.AreEqual(2, fireMgr.CountBurntFields(true));
+        Assert.AreEqual(0, fireMgr.CountBurntFields(false));
+        Assert.AreEqual(0, fireMgr.CountBurntBuildings(true));
+        Assert.AreEqual(1, fireMgr.CountBurntBuildings(false));
+    }
+
     private bool IsRoadOrPlaza(int x, int y)
     {
         var cell = generator.CityGrid[x, y];

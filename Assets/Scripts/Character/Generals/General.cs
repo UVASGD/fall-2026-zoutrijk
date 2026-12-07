@@ -18,6 +18,11 @@ public class General : ScriptableObject
     [SerializeField] private GeneralScorecard scorecard = new GeneralScorecard();
     [SerializeField] private List<DynamicTraitTriggerRule> customDynamicTraitRules = new List<DynamicTraitTriggerRule>();
     public Noble noble => associatedNoble; //public getter
+
+    public void AssignNoble(Noble newNoble)
+    {
+        associatedNoble = newNoble;
+    }
     public GeneralScorecard Scorecard => scorecard ?? (scorecard = new GeneralScorecard());
     public bool IsRuntimeInstance { get; private set; }
 
@@ -174,7 +179,7 @@ public class General : ScriptableObject
     /// <returns></returns>
     public int GetStatType(StatType stat)
     {
-        return traitController != null ? traitController.GetTotalStatVal(stat) : 0;
+        return traitController != null ? Mathf.Clamp(traitController.GetTotalStatVal(stat), 0, 10) : 0;
     }
 
     [ContextMenu("Recalculate Stats")]
@@ -189,7 +194,7 @@ public class General : ScriptableObject
         for (int i = 0; i < statTypes.Length; i++)
         {
             stats[(StatType)statTypes[i]] = traitController != null
-                ? traitController.GetTotalStatVal((StatType)statTypes[i])
+                ? Mathf.Clamp(traitController.GetTotalStatVal((StatType)statTypes[i]), 0, 10)
                 : 0;
         }
 

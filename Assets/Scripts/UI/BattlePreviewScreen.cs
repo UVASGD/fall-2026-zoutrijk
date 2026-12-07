@@ -17,6 +17,7 @@ public class BattlePreviewScreen : MonoBehaviour
     [SerializeField] Button FightBattleButton;
     [SerializeField] Button AutoresolveButton;
     [SerializeField] Button RetreatButton;
+    [SerializeField] Button ContinueSiegeButton;
 
     private void OnEnable()
     {
@@ -29,9 +30,12 @@ public class BattlePreviewScreen : MonoBehaviour
             }
         }
 
+        EnsureContinueSiegeButton();
+
         FightBattleButton?.onClick.AddListener(OnFightBattle);
         AutoresolveButton?.onClick.AddListener(OnAutoresolveBattle);
         RetreatButton?.onClick.AddListener(OnRetreatBattle);
+        ContinueSiegeButton?.onClick.AddListener(OnContinueSiege);
     }
 
     private void OnDisable()
@@ -39,6 +43,37 @@ public class BattlePreviewScreen : MonoBehaviour
         FightBattleButton?.onClick.RemoveListener(OnFightBattle);
         AutoresolveButton?.onClick.RemoveListener(OnAutoresolveBattle);
         RetreatButton?.onClick.RemoveListener(OnRetreatBattle);
+        ContinueSiegeButton?.onClick.RemoveListener(OnContinueSiege);
+    }
+
+    private void EnsureContinueSiegeButton()
+    {
+        if (ContinueSiegeButton != null || GraphicsParent == null)
+        {
+            return;
+        }
+
+        Transform existing = GraphicsParent.transform.Find("ContinueSiege");
+        if (existing != null)
+        {
+            ContinueSiegeButton = existing.GetComponent<Button>();
+            return;
+        }
+
+        Button template = RetreatButton != null ? RetreatButton : AutoresolveButton;
+        if (template == null)
+        {
+            return;
+        }
+
+        Button clone = Instantiate(template, template.transform.parent);
+        clone.name = "ContinueSiege";
+        TMP_Text label = clone.GetComponentInChildren<TMP_Text>(true);
+        if (label != null)
+        {
+            label.text = "Continue Siege";
+        }
+        ContinueSiegeButton = clone;
     }
 
     /// <summary>
@@ -62,6 +97,7 @@ public class BattlePreviewScreen : MonoBehaviour
         attackerManpower.text = $"{attackerManpowerValue} men";
         defenderManpower.text = $"{defenderManpowerValue} men";
         SetRetreatInteractable(true);
+        SetContinueSiegeVisible(false);
     }
 
     /// <summary>
@@ -69,7 +105,10 @@ public class BattlePreviewScreen : MonoBehaviour
     /// </summary>
     public void PopulateSiegePreviewScreen(FieldArmy attacker, MapCity targetCity, bool canRetreat = true, float extraAttackerManpower = 0f, float extraDefenderManpower = 0f)
     {
-        headerText.text = $"Siege of {targetCity.cityName}";
+        int turnsToStarve = targetCity.IsUnderSiege && targetCity.BesiegingArmy == attacker
+            ? targetCity.SiegeTurnsRemaining
+            : Mathf.Max(1, targetCity.DevelopmentLevel);
+        headerText.text = $"Siege of {targetCity.cityName} (Starves in {turnsToStarve} turns)";
 
         attackerGeneral.sprite = ResolveGeneralPortrait(attacker.General, attacker.owner);
         defenderGeneral.sprite = ResolveNobleOrFactionPortrait(targetCity.Governor, targetCity.owner);
@@ -81,6 +120,17 @@ public class BattlePreviewScreen : MonoBehaviour
         attackerManpower.text = $"{attackerManpowerValue} men";
         defenderManpower.text = $"{defenderManpowerValue} men";
         SetRetreatInteractable(canRetreat);
+        SetContinueSiegeVisible(canRetreat);
+    }
+
+    public void SetContinueSiegeVisible(bool visible)
+    {
+        EnsureContinueSiegeButton();
+        if (ContinueSiegeButton != null)
+        {
+            ContinueSiegeButton.gameObject.SetActive(visible);
+            ContinueSiegeButton.interactable = visible;
+        }
     }
 
     public void SetRetreatInteractable(bool canRetreat)
@@ -125,5 +175,10 @@ public class BattlePreviewScreen : MonoBehaviour
     private void OnRetreatBattle()
     {
         CampaignMapManager.i.RetreatPendingBattle();
+    }
+
+    private void OnContinueSiege()
+    {
+        CampaignMapManager.i.ContinuePendingSiege();
     }
 }

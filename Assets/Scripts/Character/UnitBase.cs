@@ -29,6 +29,7 @@ public class UnitBase : ScriptableObject
     [SerializeField] float reloadTime = 0.5f;
     [Header("Combat")]
     [SerializeField] int maximumRangedRange = 5;
+    [SerializeField] [Min(1)] int formationFootprint = 1;
 
     [SerializeField] int unitMaintenance;
     [SerializeField] int recruitmentCost; //how much the upstart cost is to muster
@@ -58,6 +59,7 @@ public class UnitBase : ScriptableObject
     public float AttackDelay { get { return attackDelay; } }
     public float ReloadTime { get { return Mathf.Max(0f, reloadTime); } }
     public int MaximumRangedRange => Mathf.Max(1, maximumRangedRange);
+    public int FormationFootprint => Mathf.Max(1, formationFootprint);
 
     public int RecruitmentCost => recruitmentCost;
     public int UnitMaintenance => unitMaintenance;

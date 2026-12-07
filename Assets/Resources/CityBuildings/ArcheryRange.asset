@@ -10,26 +10,27 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
-  m_Name: Rally Point
+  m_Name: ArcheryRange
   m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
   constructionCost: 500
   constructionTime: 1
-  buildingData: {fileID: 11400000, guid: e555cf412d773064dabdfabc425f618d, type: 2}
+  buildingData: {fileID: 11400000, guid: c5395cc0f17a92c438045d47a96e1e25, type: 2}
   TurnEndEffects:
-  - rid: 4040172086472474686
-  - rid: 4040172086472474687
+  - rid: 6303898343884718142
+  - rid: 6303898343884718149
   references:
     version: 2
     RefIds:
-    - rid: 4040172086472474686
-      type: {class: PassiveIncomeEffect, ns: , asm: Assembly-CSharp}
-      data:
-        effectName: 'Seasonal Maintenance: 50 ducats'
-        passiveIncome: -50
-    - rid: 4040172086472474687
+    - rid: 6303898343884718142
       type: {class: EnableUnitRecruitmentEffect, ns: , asm: Assembly-CSharp}
       data:
-        effectName: 'Unlocks Recruitment of: Levy Infantry (max 10 per turn)'
+        effectName: 'Unlocks Recruitment of: Forest Archer (Cap 10)'
         allowedUnitRecruitment:
-        - unitBase: {fileID: 11400000, guid: b2aac64e9b57beb4b98059fc3a69caea, type: 2}
+        - unitBase: {fileID: 11400000, guid: e2bfa3caca41097428fff49d179233f6, type: 2}
           recruitmentCap: 10
+    - rid: 6303898343884718149
+      type: {class: UnlockBuildingConstructionEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Unlocks Construction: Siege Works'
+        unlockedBuildings:
+        - {fileID: 11400000, guid: 94f027927fe6da640b75670103775c7a, type: 2}

@@ -135,10 +135,19 @@ public class BattleOutcomeData
 {
     public bool hasOutcome;
     public bool playerVictory;
+    public bool playerSurrendered;
+    public bool playerGeneralDied;
+    public bool enemyGeneralDied;
+    public int surrenderRansomCost;
     public int prisonersCaptured;
     public PrisonerDisposition prisonerDisposition = PrisonerDisposition.Ransom;
     public int playerCasualties;
     public int enemyCasualties;
+    public int burntFieldsCount;
+    public int playerBurntFieldsCount;
+    public int playerBurntBuildingsCount;
+    public int enemyBurntFieldsCount;
+    public int enemyBurntBuildingsCount;
     public BattleSummary battleSummary;
     public List<UnitSurvivalData> survivingPlayerUnits = new List<UnitSurvivalData>();
     public List<UnitSurvivalData> survivingEnemyUnits = new List<UnitSurvivalData>();

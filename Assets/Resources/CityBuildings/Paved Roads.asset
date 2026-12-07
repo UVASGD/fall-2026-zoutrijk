@@ -10,19 +10,22 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
-  m_Name: CompoundInterestInvestmentCity Building
+  m_Name: Paved Roads
   m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
-  constructionCost: 400
+  constructionCost: 200
   constructionTime: 1
-  buildingData: {fileID: 11400000, guid: c57b68f1c5598b346b8d9ae8002531ec, type: 2}
+  buildingData: {fileID: 11400000, guid: 5efe4d9c6a8c3df439ae592b697d1504, type: 2}
+  isVitalInfrastructure: 1
+  vitalInfrastructureCategory: 1
+  wallInfrastructureType: 0
+  roadInfrastructureType: 0
   TurnEndEffects:
-  - rid: 3172787262604967999
+  - rid: 6303898343884718160
   references:
     version: 2
     RefIds:
-    - rid: 3172787262604967999
-      type: {class: CompoundInterestEffect, ns: , asm: Assembly-CSharp}
+    - rid: 6303898343884718160
+      type: {class: PassiveIncomeEffect, ns: , asm: Assembly-CSharp}
       data:
-        effectName: Provides 9% interest per annum, compounded.
-        interestRate: 0.09
-        initialInvestment: 1226.3219
+        effectName: 'Grants bonus trade income: 200 ducats'
+        passiveIncome: 200

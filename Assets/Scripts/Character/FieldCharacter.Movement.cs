@@ -83,11 +83,6 @@ public partial class FieldCharacter
         {
             tile.SetRestingObject(this);
         }
-
-        if (!isDead && !IsRangedUnit && WheatFireManager.i != null)
-        {
-            WheatFireManager.i.TryIgniteNearGridPosition(tile.gridLocation, 1);
-        }
     }
 
     private void UpdateMovementFacing(List<OverlayTile> path, int segmentIndex, OverlayTile sourceTile)

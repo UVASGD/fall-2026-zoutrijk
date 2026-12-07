@@ -9,6 +9,7 @@ public class Projectile : ScriptableObject
     [SerializeField] private int splashRadius;
     [Header("Impact Crater")]
     [SerializeField] private bool leaveCraterOnImpact;
+    [SerializeField] private bool flamingAndSmoking = true;
     [SerializeField] private TileBase craterTile;
     [SerializeField] private StructureData craterStructure;
     [SerializeField] private ParticleSystem impactParticlesPrefab;
@@ -23,6 +24,7 @@ public class Projectile : ScriptableObject
     public int Damage => damage;
     public int SplashRadius => Mathf.Max(0, splashRadius);
     public bool LeaveCraterOnImpact => leaveCraterOnImpact;
+    public bool FlamingAndSmoking => flamingAndSmoking;
     public TileBase CraterTile => craterTile;
     public StructureData CraterStructure => craterStructure;
     public ParticleSystem ImpactParticlesPrefab => impactParticlesPrefab;

@@ -38,6 +38,7 @@ public class CampaignUnitSaveData
 {
     public string unitBaseAssetName;
     public float unitHealth;
+    public int veterancy;
     public int plating;
     public int padding;
     public int mail;

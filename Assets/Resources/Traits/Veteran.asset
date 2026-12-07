@@ -37,7 +37,7 @@ MonoBehaviour:
   - levelName: Combat Veteran
     epithet:
       title: 
-      priority: 0
+      priority: 3
     flavorText: This man is acclimated to the horrors of war; his home is the battlefield and though he may someday leave it, it shall never leave him.
     requiredPoints: 3
     Modifiers:

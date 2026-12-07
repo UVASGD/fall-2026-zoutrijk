@@ -55,7 +55,7 @@ public class TraitController
             }
         }
 
-        return total;
+        return Mathf.Clamp(total, 0, 10);
     }
     
     /// <summary>

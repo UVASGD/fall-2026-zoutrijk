@@ -118,7 +118,12 @@ public partial class FieldCharacter
 
     public bool IsTargetInWeaponRange(FieldCharacter target)
     {
-        if (target == null || target.TilePosition == null || TilePosition == null || UnitWeapon == null)
+        if (target == null || target.TilePosition == null || TilePosition == null)
+        {
+            return false;
+        }
+
+        if (!IsRangedUnit && UnitWeapon == null)
         {
             return false;
         }
@@ -148,6 +153,8 @@ public partial class FieldCharacter
     private const int TacticalMaxSearchNodes = 2500;
     private const int SupportMaxSearchNodes = 1500;
     private const int MaxAttackTilePathChecks = 4;
+    private const int MaxRangedAttackTilePathChecks = 2;
+    private const float RangedPathFailCooldownSeconds = 1.25f;
     private const int MaxSupportTilePathChecks = 3;
 
     private struct CandidateTile
@@ -190,11 +197,11 @@ public partial class FieldCharacter
         int minY = targetLocation.y - range;
         int maxY = targetLocation.y + range;
 
-        // For long-range units (e.g., Bombards with range 50), clamp the search box to a local window around the unit
-        // or along the approach vector so we don't scan 10,000+ tiles.
-        if (IsRangedUnit && range > 12)
+        // For ranged units (especially archers/bombards), clamp the search box to a local window around the unit
+        // or along the approach vector so we don't scan hundreds/thousands of tiles.
+        if (IsRangedUnit && range > 5)
         {
-            const int localSearchRadius = 10;
+            const int localSearchRadius = 5;
             int currentDist = Mathf.Max(Mathf.Abs(selfLocation.x - targetLocation.x), Mathf.Abs(selfLocation.y - targetLocation.y));
             Vector2Int windowCenter = currentDist <= range
                 ? selfLocation
@@ -213,7 +220,8 @@ public partial class FieldCharacter
                 if (!MapManager.i.TryGetOverlayTile(new Vector2Int(x, y), out OverlayTile tile)
                     || tile == null
                     || tile.isBlocked
-                    || tile == target.TilePosition)
+                    || tile == target.TilePosition
+                    || !MapManager.i.IsTileAccessibleFrom(TilePosition, tile))
                 {
                     continue;
                 }
@@ -276,7 +284,8 @@ public partial class FieldCharacter
             return cmp != 0 ? cmp : a.secondaryOrder.CompareTo(b.secondaryOrder);
         });
 
-        int checks = Mathf.Min(MaxAttackTilePathChecks, candidateScratch.Count);
+        int maxChecks = IsRangedUnit ? MaxRangedAttackTilePathChecks : MaxAttackTilePathChecks;
+        int checks = Mathf.Min(maxChecks, candidateScratch.Count);
         for (int i = 0; i < checks; i++)
         {
             OverlayTile candidate = candidateScratch[i].tile;
@@ -471,8 +480,18 @@ public partial class FieldCharacter
             yield break;
         }
 
+        while (IsReloading)
+        {
+            if (isDead || IsShattered || targetTile == null)
+            {
+                attackRoutine = null;
+                yield break;
+            }
+            yield return null;
+        }
+
         FaceTile(targetTile);
-        AudioManager.Instance?.PlaySfxAt(RangedAttackSfx, transform.position);
+        PlayRangedAttackSfx();
         Coroutine rangedAnimRoutine = null;
         if (spriteHandler != null && spriteHandler.HasRangedAnimation)
         {
@@ -549,6 +568,13 @@ public partial class FieldCharacter
         FaceTile(target.TilePosition);
         if (IsTargetInWeaponRange(target))
         {
+            if (IsRangedUnit && IsSynchronizedAIVolleyUnit)
+            {
+                CurrentBehavior = BehaviorState.Idle;
+                attackRoutine = null;
+                return;
+            }
+
             CurrentBehavior = IsRangedUnit ? BehaviorState.RangeAttacking : BehaviorState.MeleeAttacking;
             attackRoutine = StartCoroutine(AttackAfterDelay());
         }
@@ -571,7 +597,14 @@ public partial class FieldCharacter
         {
             if (IsTargetInWeaponRange(attackTarget))
             {
-                CurrentBehavior = BehaviorState.MeleeAttacking;
+                if (IsRangedUnit && IsSynchronizedAIVolleyUnit)
+                {
+                    CurrentBehavior = BehaviorState.Idle;
+                    attackRoutine = null;
+                    yield break;
+                }
+
+                CurrentBehavior = IsRangedUnit ? BehaviorState.RangeAttacking : BehaviorState.MeleeAttacking;
                 attackRoutine = StartCoroutine(AttackAfterDelay());
                 yield break;
             }
@@ -580,6 +613,10 @@ public partial class FieldCharacter
             {
                 if (IsRangedUnit || !TryFindSupportTileBehindAlly(attackTarget, out OverlayTile supportTile, out List<OverlayTile> supportPath))
                 {
+                    if (IsRangedUnit)
+                    {
+                        rangedPathFailCooldownUntil = Time.unscaledTime + RangedPathFailCooldownSeconds;
+                    }
                     attackTarget = null;
                     CurrentBehavior = BehaviorState.Idle;
                     attackRoutine = null;
@@ -632,7 +669,14 @@ public partial class FieldCharacter
 
             if (IsTargetInWeaponRange(attackTarget))
             {
-                CurrentBehavior = BehaviorState.MeleeAttacking;
+                if (IsRangedUnit && IsSynchronizedAIVolleyUnit)
+                {
+                    CurrentBehavior = BehaviorState.Idle;
+                    attackRoutine = null;
+                    yield break;
+                }
+
+                CurrentBehavior = IsRangedUnit ? BehaviorState.RangeAttacking : BehaviorState.MeleeAttacking;
                 attackRoutine = StartCoroutine(AttackAfterDelay());
                 yield break;
             }
@@ -768,7 +812,13 @@ public partial class FieldCharacter
                     yield break;
                 }
 
-                AudioManager.Instance?.PlaySfxAt(RangedAttackSfx, transform.position);
+                if (IsReloading)
+                {
+                    ReleaseAttackSlot(target);
+                    continue;
+                }
+
+                PlayRangedAttackSfx();
                 Coroutine rangedAnimRoutine = null;
                 if (spriteHandler != null && spriteHandler.HasRangedAnimation)
                 {
@@ -795,6 +845,12 @@ public partial class FieldCharacter
                     CurrentBehavior = BehaviorState.Moving;
                     attackRoutine = StartCoroutine(MoveToNearestAttackTileAndAttack());
                     yield break;
+                }
+
+                if (IsReloading)
+                {
+                    ReleaseAttackSlot(target);
+                    continue;
                 }
 
                 if (BattleManager.i != null)
@@ -867,21 +923,108 @@ public partial class FieldCharacter
         attackRoutine = null;
     }
 
+    public bool TryFireSynchronizedVolleyShot(FieldCharacter target)
+    {
+        if (isDead
+            || IsShattered
+            || !IsRangedUnit
+            || IsReloading
+            || target == null
+            || target.IsDead
+            || !target.gameObject.activeInHierarchy
+            || attackRoutine != null
+            || !IsTargetInWeaponRange(target))
+        {
+            return false;
+        }
+
+        if (CurrentBehavior == BehaviorState.Moving)
+        {
+            InterruptUnit();
+        }
+
+        attackTarget = target;
+        FaceTile(target.TilePosition);
+        CurrentBehavior = BehaviorState.RangeAttacking;
+        attackRoutine = StartCoroutine(SynchronizedVolleyShotRoutine(target));
+        return true;
+    }
+
+    private IEnumerator SynchronizedVolleyShotRoutine(FieldCharacter target)
+    {
+        bool isCannonball = RangedProjectile != null && RangedProjectile.LeaveCraterOnImpact;
+
+        PlayRangedAttackSfx();
+        Coroutine rangedAnimRoutine = null;
+        if (spriteHandler != null && spriteHandler.HasRangedAnimation)
+        {
+            if (isCannonball)
+            {
+                rangedAnimRoutine = StartCoroutine(spriteHandler.PlayRangedAnimation());
+            }
+            else
+            {
+                yield return StartCoroutine(spriteHandler.PlayRangedAnimation());
+            }
+        }
+
+        if (isDead
+            || IsShattered
+            || target == null
+            || target.IsDead
+            || !target.gameObject.activeInHierarchy
+            || !IsTargetInWeaponRange(target))
+        {
+            CurrentBehavior = BehaviorState.Idle;
+            attackRoutine = null;
+            yield break;
+        }
+
+        if (!IsReloading && BattleManager.i != null)
+        {
+            BattleManager.i.PerformAttack(this, target, AttackType.Ranged);
+        }
+
+        if (rangedAnimRoutine != null)
+        {
+            yield return rangedAnimRoutine;
+        }
+
+        if (spriteHandler != null && spriteHandler.HasReloadAnimation)
+        {
+            yield return StartCoroutine(ReloadRangedWeapon());
+        }
+
+        if (target == null || target.UnitHP <= 0 || !target.gameObject.activeInHierarchy)
+        {
+            attackTarget = null;
+        }
+
+        CurrentBehavior = BehaviorState.Idle;
+        attackRoutine = null;
+    }
+
+    private void PlayRangedAttackSfx()
+    {
+        if (AudioManager.Instance == null)
+        {
+            return;
+        }
+
+        if (RangedAttackSfx != null)
+        {
+            AudioManager.Instance.PlaySfxAt(RangedAttackSfx, transform.position);
+            return;
+        }
+
+        bool isCatapult = RangedProjectile != null
+            && RangedProjectile.name.IndexOf("Catapult", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        AudioManager.Instance.PlaySfxAt(isCatapult ? AudioId.catapultLaunch : AudioId.arrowFire, transform.position);
+    }
+
     private IEnumerator ReloadRangedWeapon()
     {
-        float reloadAnimationDuration = spriteHandler != null && spriteHandler.HasReloadAnimation
-            ? spriteHandler.ReloadAnimationDuration
-            : 0f;
-        totalReloadDuration = Mathf.Max(0.01f, unit._base.ReloadTime, reloadAnimationDuration);
-        reloadTimer = totalReloadDuration;
-
-        EnsureReloadBar();
-        if (reloadBar != null)
-        {
-            reloadBar.PromptHealthbar();
-            reloadBar.UpdateBarFill(0f);
-            reloadBar.UpdateBarPosition(transform.position);
-        }
+        StartRangedReloadCooldown();
 
         Coroutine reloadAnimationRoutine = spriteHandler != null && spriteHandler.HasReloadAnimation
             ? StartCoroutine(spriteHandler.PlayReloadAnimation())

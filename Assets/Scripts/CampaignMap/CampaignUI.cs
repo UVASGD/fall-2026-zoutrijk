@@ -75,10 +75,22 @@ public class CampaignUI : MonoBehaviour
     /// <param name="currentMode"></param>
     public void UpdateHighlightedRegionUI(Region region, Mapmode currentMode)
     {
+        if (region == null)
+        {
+            contextualHighlightText.text = string.Empty;
+            return;
+        }
+
         if (currentMode == Mapmode.political)
-            contextualHighlightText.text = region != null ? $"{region.RegionName} ({region.owner.fBase.FactionAdjective})" : string.Empty;
+        {
+            string factionAdj = region.owner != null && region.owner.fBase != null ? $" ({region.owner.fBase.FactionAdjective})" : string.Empty;
+            contextualHighlightText.text = $"{region.RegionName}{factionAdj}";
+        }
         else if (currentMode == Mapmode.terrain)
-            contextualHighlightText.text = region != null ? $"{region.RegionName} : {region.RegionalTerrain.TerrainName}" : string.Empty;
+        {
+            string terrainName = region.RegionalTerrain != null ? region.RegionalTerrain.TerrainName : "Unknown";
+            contextualHighlightText.text = $"{region.RegionName} : {terrainName}";
+        }
     }
 
     /// <summary>
@@ -87,7 +99,16 @@ public class CampaignUI : MonoBehaviour
     /// <param name="army"></param>
     public void UpdateHighlightedArmyUI(FieldArmy army)
     {
-        contextualHighlightText.text = army != null ? $"{army.General.FullName}'s Army in {army.currentRegion.RegionName} ({army.owner.fBase.FactionAdjective})" : string.Empty;
+        if (army == null)
+        {
+            contextualHighlightText.text = string.Empty;
+            return;
+        }
+
+        string leaderName = army.General != null ? army.General.FullName : army.name;
+        string regionName = army.currentRegion != null ? army.currentRegion.RegionName : "Unknown Region";
+        string factionAdj = army.owner != null && army.owner.fBase != null ? $" ({army.owner.fBase.FactionAdjective})" : string.Empty;
+        contextualHighlightText.text = $"{leaderName}'s Army in {regionName}{factionAdj}";
     }
 
     /// <summary>
@@ -96,7 +117,14 @@ public class CampaignUI : MonoBehaviour
     /// <param name="city"></param>
     public void UpdateHighlightedCityUI(MapCity city)
     {
-        contextualHighlightText.text = city != null ? $"{city.cityName} ({city.owner.fBase.FactionAdjective})" : string.Empty;
+        if (city == null)
+        {
+            contextualHighlightText.text = string.Empty;
+            return;
+        }
+
+        string factionAdj = city.owner != null && city.owner.fBase != null ? $" ({city.owner.fBase.FactionAdjective})" : string.Empty;
+        contextualHighlightText.text = $"{city.cityName}{factionAdj}";
     }
 
     /// <summary>
@@ -268,7 +296,10 @@ public class CampaignUI : MonoBehaviour
     /// <param name="newCurrency"></param>
     public void UpdateCurrencyText(int newCurrency)
     {
-        moneyText.text = $"{newCurrency} ducats";
+        if (moneyText != null)
+        {
+            moneyText.text = $"{newCurrency} ducats";
+        }
     }
 
     /// <summary>

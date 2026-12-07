@@ -24,10 +24,12 @@ public class WheatFireManager : MonoBehaviour
         public int Height;
         public StructureData IntactStructure;
         public bool IsBuilding;
+        public bool IsWoodenWall;
         public WheatPlotState State;
         public float BurnTimer;
         public float SpreadTimer;
         public PixelFireEffect FireEffect;
+        public bool? IgnitedByPlayer;
 
         public bool ContainsGridPosition(Vector2Int pos)
         {
@@ -41,6 +43,10 @@ public class WheatFireManager : MonoBehaviour
     [SerializeField] private float spreadIntervalSeconds = 3.5f;
     [SerializeField] private float fireIntensity = 1.15f;
 
+    [Header("Unit Fire Damage")]
+    [SerializeField] private int fireDamagePerTick = 15;
+    [SerializeField] private float fireDamageIntervalSeconds = 0.75f;
+
     [Header("Burnt Structure")]
     [SerializeField] private StructureData burntWheatChunk;
     [SerializeField] private TileBase burntPlotTile;
@@ -50,6 +56,9 @@ public class WheatFireManager : MonoBehaviour
     private Texture2D fallbackBurntPlotTexture;
 
     private readonly List<WheatPlot> plots = new List<WheatPlot>();
+    private readonly Dictionary<FieldCharacter, float> unitFireDamageTimers = new Dictionary<FieldCharacter, float>();
+    private readonly List<FieldCharacter> fireTimerKeysScratch = new List<FieldCharacter>();
+    private readonly List<FieldCharacter> activeUnitsScratch = new List<FieldCharacter>();
     public IReadOnlyList<WheatPlot> Plots => plots;
 
     private void Awake()
@@ -109,6 +118,38 @@ public class WheatFireManager : MonoBehaviour
             }
         }
         plots.Clear();
+        unitFireDamageTimers.Clear();
+    }
+
+    public int CountBurntFields(bool? byPlayer = null)
+    {
+        return CountBurntPlots(isBuilding: false, byPlayer: byPlayer);
+    }
+
+    public int CountBurntBuildings(bool? byPlayer = null)
+    {
+        return CountBurntPlots(isBuilding: true, byPlayer: byPlayer);
+    }
+
+    private int CountBurntPlots(bool isBuilding, bool? byPlayer)
+    {
+        int count = 0;
+        for (int i = 0; i < plots.Count; i++)
+        {
+            WheatPlot plot = plots[i];
+            if (plot == null || plot.IsWoodenWall || plot.IsBuilding != isBuilding || plot.State != WheatPlotState.Charred)
+            {
+                continue;
+            }
+
+            if (byPlayer.HasValue && plot.IgnitedByPlayer != byPlayer.Value)
+            {
+                continue;
+            }
+
+            count++;
+        }
+        return count;
     }
 
     public WheatPlot RegisterWheatPlot(Vector2Int origin, int width, int height, StructureData intactStructure)
@@ -141,21 +182,37 @@ public class WheatFireManager : MonoBehaviour
         return plot;
     }
 
-    public bool TryIgniteAtGridPosition(Vector2Int gridPos)
+    public WheatPlot RegisterWoodenWallPlot(Vector2Int origin, StructureData intactStructure)
+    {
+        WheatPlot plot = new WheatPlot
+        {
+            Origin = origin,
+            Width = 1,
+            Height = 1,
+            IntactStructure = intactStructure,
+            IsBuilding = false,
+            IsWoodenWall = true,
+            State = WheatPlotState.Intact
+        };
+        plots.Add(plot);
+        return plot;
+    }
+
+    public bool TryIgniteAtGridPosition(Vector2Int gridPos, bool? ignitedByPlayer = null)
     {
         for (int idx = 0; idx < plots.Count; idx++)
         {
             WheatPlot plot = plots[idx];
             if (plot.State == WheatPlotState.Intact && plot.ContainsGridPosition(gridPos))
             {
-                return IgnitePlot(plot);
+                return IgnitePlot(plot, ignitedByPlayer);
             }
         }
 
         return false;
     }
 
-    public bool TryIgniteNearGridPosition(Vector2Int gridPos, int radius = 1)
+    public bool TryIgniteNearGridPosition(Vector2Int gridPos, int radius = 1, bool? ignitedByPlayer = null)
     {
         int clampedRadius = Mathf.Max(0, radius);
         bool ignitedAny = false;
@@ -169,7 +226,7 @@ public class WheatFireManager : MonoBehaviour
 
             bool withinX = gridPos.x >= plot.Origin.x - clampedRadius && gridPos.x < plot.Origin.x + plot.Width + clampedRadius;
             bool withinY = gridPos.y >= plot.Origin.y - clampedRadius && gridPos.y < plot.Origin.y + plot.Height + clampedRadius;
-            if (withinX && withinY && IgnitePlot(plot))
+            if (withinX && withinY && IgnitePlot(plot, ignitedByPlayer))
             {
                 ignitedAny = true;
             }
@@ -178,7 +235,7 @@ public class WheatFireManager : MonoBehaviour
         return ignitedAny;
     }
 
-    public bool IgnitePlot(WheatPlot plot)
+    public bool IgnitePlot(WheatPlot plot, bool? ignitedByPlayer = null)
     {
         if (plot == null || plot.State != WheatPlotState.Intact)
         {
@@ -188,6 +245,7 @@ public class WheatFireManager : MonoBehaviour
         plot.State = WheatPlotState.Burning;
         plot.BurnTimer = burnDurationSeconds;
         plot.SpreadTimer = spreadIntervalSeconds;
+        plot.IgnitedByPlayer = ignitedByPlayer;
 
         Vector3 centerWorld = ResolvePlotWorldCenter(plot);
         float radius = plot.IsBuilding
@@ -228,7 +286,9 @@ public class WheatFireManager : MonoBehaviour
             return;
         }
 
-        List<WheatPlot> newlyIgnited = null;
+        List<(WheatPlot neighbor, bool? ignitedByPlayer)> newlyIgnited = null;
+        bool isRaining = BattleWeatherController.i != null
+            && BattleWeatherController.i.ActiveWeather == BattleWeatherController.WeatherType.Rain;
 
         for (int idx = 0; idx < plots.Count; idx++)
         {
@@ -238,15 +298,18 @@ public class WheatFireManager : MonoBehaviour
                 continue;
             }
 
-            plot.SpreadTimer -= scaledDeltaTime;
-            if (plot.SpreadTimer <= 0f)
+            if (!isRaining)
             {
-                plot.SpreadTimer = spreadIntervalSeconds;
-                WheatPlot neighbor = FindAdjacentIntactPlot(plot);
-                if (neighbor != null)
+                plot.SpreadTimer -= scaledDeltaTime;
+                if (plot.SpreadTimer <= 0f)
                 {
-                    newlyIgnited ??= new List<WheatPlot>();
-                    newlyIgnited.Add(neighbor);
+                    plot.SpreadTimer = spreadIntervalSeconds;
+                    WheatPlot neighbor = FindAdjacentIntactPlot(plot);
+                    if (neighbor != null)
+                    {
+                        newlyIgnited ??= new List<(WheatPlot, bool?)>();
+                        newlyIgnited.Add((neighbor, plot.IgnitedByPlayer));
+                    }
                 }
             }
 
@@ -259,11 +322,127 @@ public class WheatFireManager : MonoBehaviour
 
         if (newlyIgnited != null)
         {
-            foreach (WheatPlot neighbor in newlyIgnited)
+            foreach ((WheatPlot neighbor, bool? ignitedByPlayer) entry in newlyIgnited)
             {
-                IgnitePlot(neighbor);
+                IgnitePlot(entry.neighbor, entry.ignitedByPlayer);
             }
         }
+
+        ApplyBurningFieldDamage(scaledDeltaTime);
+    }
+
+    public bool IsGridPositionBurning(Vector2Int gridPos, bool fieldsOnly = true)
+    {
+        for (int idx = 0; idx < plots.Count; idx++)
+        {
+            WheatPlot plot = plots[idx];
+            if (plot == null || plot.State != WheatPlotState.Burning)
+            {
+                continue;
+            }
+
+            if (fieldsOnly && (plot.IsBuilding || plot.IsWoodenWall))
+            {
+                continue;
+            }
+
+            if (plot.ContainsGridPosition(gridPos))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool HasAnyBurningField()
+    {
+        for (int idx = 0; idx < plots.Count; idx++)
+        {
+            WheatPlot plot = plots[idx];
+            if (plot != null && !plot.IsBuilding && !plot.IsWoodenWall && plot.State == WheatPlotState.Burning)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void ApplyBurningFieldDamage(float scaledDeltaTime)
+    {
+        if (unitFireDamageTimers.Count > 0)
+        {
+            fireTimerKeysScratch.Clear();
+            foreach (FieldCharacter key in unitFireDamageTimers.Keys)
+            {
+                fireTimerKeysScratch.Add(key);
+            }
+
+            for (int idx = 0; idx < fireTimerKeysScratch.Count; idx++)
+            {
+                FieldCharacter unit = fireTimerKeysScratch[idx];
+                if (unit == null || unit.IsDead)
+                {
+                    unitFireDamageTimers.Remove(unit);
+                    continue;
+                }
+
+                float remaining = unitFireDamageTimers[unit] - scaledDeltaTime;
+                if (remaining <= 0f)
+                {
+                    unitFireDamageTimers.Remove(unit);
+                }
+                else
+                {
+                    unitFireDamageTimers[unit] = remaining;
+                }
+            }
+
+            fireTimerKeysScratch.Clear();
+        }
+
+        if (fireDamagePerTick <= 0 || !HasAnyBurningField())
+        {
+            return;
+        }
+
+        if (BattleManager.i != null
+            && (BattleManager.i.battleState == BattleState.Deployment || BattleManager.i.battleState == BattleState.BattleEnded))
+        {
+            return;
+        }
+
+        activeUnitsScratch.Clear();
+        foreach (FieldCharacter character in FieldCharacter.ActiveCharacters)
+        {
+            if (character != null && !character.IsDead && character.TilePosition != null)
+            {
+                activeUnitsScratch.Add(character);
+            }
+        }
+
+        for (int idx = 0; idx < activeUnitsScratch.Count; idx++)
+        {
+            FieldCharacter unit = activeUnitsScratch[idx];
+            if (unit == null || unit.IsDead || unit.TilePosition == null)
+            {
+                continue;
+            }
+
+            if (unitFireDamageTimers.ContainsKey(unit))
+            {
+                continue;
+            }
+
+            if (IsGridPositionBurning(unit.TilePosition.gridLocation, fieldsOnly: true))
+            {
+                unitFireDamageTimers[unit] = Mathf.Max(0.1f, fireDamageIntervalSeconds);
+                unit.TakeDamage(fireDamagePerTick, DamageType.Blunt);
+            }
+        }
+
+        activeUnitsScratch.Clear();
     }
 
     private WheatPlot FindAdjacentIntactPlot(WheatPlot source)
@@ -301,6 +480,39 @@ public class WheatFireManager : MonoBehaviour
 
         Configure();
         Vector3Int origin = new Vector3Int(plot.Origin.x, plot.Origin.y, 0);
+
+        if (plot.IsWoodenWall)
+        {
+            ProceduralCityGenerator cityGenerator = FindAnyObjectByType<ProceduralCityGenerator>();
+            int width = Mathf.Max(1, plot.Width);
+            int height = Mathf.Max(1, plot.Height);
+
+            for (int dx = 0; dx < width; dx++)
+            {
+                for (int dy = 0; dy < height; dy++)
+                {
+                    Vector2Int cell = new Vector2Int(plot.Origin.x + dx, plot.Origin.y + dy);
+                    StructurePlacer.i?.ClearStructureTilesAt(cell);
+                    StructurePlacer.i?.SetWalkableGrassAt(cell);
+                    if (MapManager.i != null && MapManager.i.TryGetOverlayTile(cell, out OverlayTile wallTile) && wallTile != null)
+                    {
+                        if (wallTile.wallHealthBar != null)
+                        {
+                            wallTile.wallHealthBar.CancelHealthbar();
+                            Destroy(wallTile.wallHealthBar.gameObject);
+                            wallTile.wallHealthBar = null;
+                        }
+                        wallTile.wallCurrentHp = 0;
+                        wallTile.isBlocked = false;
+                        wallTile.blocksLineOfSight = false;
+                        wallTile.cityCellType = ProceduralCityGenerator.CellType.Empty;
+                    }
+                    cityGenerator?.ClearCityWallOrGateCell(cell);
+                }
+            }
+            MapManager.i?.RebuildAccessibilityRegions();
+            return;
+        }
 
         if (plot.IsBuilding)
         {

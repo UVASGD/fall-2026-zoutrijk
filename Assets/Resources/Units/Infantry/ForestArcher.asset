@@ -22,16 +22,17 @@ MonoBehaviour:
   unitDescription: Hunters, frontiersmen, or foresters, these men have gained experience in the lifelong skill of archery.
   portraitSprite: {fileID: 21300000, guid: 64d7a1ba58379844786843e9f065c4a3, type: 3}
   vitality: 4
-  morale: 10
+  morale: 8
   agility: 10
   strength: 3
   attackDelay: 0.5
-  reloadTime: 0.5
+  reloadTime: 2
   maximumRangedRange: 100
+  formationFootprint: 1
   unitMaintenance: 0
   recruitmentCost: 0
   recruitmentTime: 0
   startingArmor:
     plating: 0
-    padding: 0
+    padding: 5
     mail: 0

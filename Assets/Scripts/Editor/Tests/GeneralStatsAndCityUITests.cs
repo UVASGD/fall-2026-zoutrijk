@@ -200,4 +200,40 @@ public class GeneralStatsAndCityUITests
         cappedEffect.OnEndTurnEffect(city);
         Assert.AreEqual(10, city.recruitablePopulation);
     }
+
+    [Test]
+    public void GeneralStats_AreClampedBetweenZeroAndTen()
+    {
+        General general = Track(ScriptableObject.CreateInstance<General>());
+        TraitController tc = new TraitController();
+
+        TraitDefinition highDef = Track(ScriptableObject.CreateInstance<TraitDefinition>());
+        highDef.levels = new List<TraitLevel>
+        {
+            new TraitLevel
+            {
+                requiredPoints = 1,
+                Modifiers = new List<StatModifier>
+                {
+                    new StatModifier { Stat = StatType.Discipline, Value = 15 },
+                    new StatModifier { Stat = StatType.Dread, Value = -4 }
+                }
+            }
+        };
+        tc.activeTraits["stat_clamp_test"] = new Trait(highDef, 1);
+        SetPrivateField(general, "traitController", tc);
+
+        Assert.AreEqual(10, general.GetStatType(StatType.Discipline), "Stats above 10 should clamp to 10.");
+        Assert.AreEqual(0, general.GetStatType(StatType.Dread), "Negative stats should clamp to 0.");
+
+        GameObject charObj = Track(new GameObject("ClampCharacter"));
+        FieldCharacter fc = charObj.AddComponent<FieldCharacter>();
+        UnitBase unitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        SetPrivateField(unitBase, "morale", 5);
+        SetPrivateField(fc, "unit", new Unit(unitBase));
+
+        fc.ApplyGeneralStatModifiers(discipline: 25, respect: 25, enemyDread: -5);
+        Assert.AreEqual(75f, fc.MaxMorale, 0.01f, "Discipline should clamp to 10 (+50% morale) and negative enemyDread to 0.");
+        Assert.AreEqual(1.5f, fc.AttackDamageMultiplier, 0.001f, "Respect should clamp to 10 (+50% attack).");
+    }
 }

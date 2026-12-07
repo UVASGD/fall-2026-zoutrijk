@@ -39,7 +39,7 @@ MonoBehaviour:
   - levelName: Healthy
     epithet:
       title: 
-      priority: 0
+      priority: 1
     flavorText: Sickness is a stranger to this man, he stands tall and steady in the harshest of weather.
     requiredPoints: 1
     Modifiers:

@@ -22,6 +22,10 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
     private readonly List<FieldCharacter> formationUnits = new List<FieldCharacter>();
     private Vector3 worldAnchor;
 
+    private const float WaveringMoraleThreshold = 0.35f;
+    private const float WaveringFlashSpeed = 6f;
+    private static readonly Color WaveringDimColor = new Color(1f, 1f, 1f, 0.25f);
+
     public bool IsPlayerFormation => isPlayerFormation;
     public IReadOnlyList<FieldCharacter> FormationUnits => formationUnits;
 
@@ -140,7 +144,64 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
             labelText.text = $"{title} ({livingCount})";
         }
 
+        RefreshLabelFlash(Time.unscaledTime);
         UpdateScreenPosition();
+    }
+
+    private void Update()
+    {
+        if (gameObject.activeSelf)
+        {
+            RefreshLabelFlash(Time.unscaledTime);
+        }
+    }
+
+    public bool IsWaveringNearBreaking()
+    {
+        float sumMoraleRatio = 0f;
+        int livingCount = 0;
+        bool hasNonShattered = false;
+
+        foreach (FieldCharacter u in formationUnits)
+        {
+            if (u == null || u.IsDead)
+            {
+                continue;
+            }
+
+            float ratio = u.MaxMorale > 0f ? Mathf.Clamp01(u.CurrentMorale / u.MaxMorale) : 1f;
+            sumMoraleRatio += ratio;
+            livingCount++;
+            if (!u.IsShattered)
+            {
+                hasNonShattered = true;
+            }
+        }
+
+        if (livingCount == 0 || !hasNonShattered)
+        {
+            return false;
+        }
+
+        float avgMoraleRatio = sumMoraleRatio / livingCount;
+        return avgMoraleRatio <= WaveringMoraleThreshold;
+    }
+
+    public void RefreshLabelFlash(float unscaledTime)
+    {
+        if (labelText == null)
+        {
+            return;
+        }
+
+        if (!IsWaveringNearBreaking())
+        {
+            labelText.color = Color.white;
+            return;
+        }
+
+        float pulse = Mathf.PingPong(unscaledTime * WaveringFlashSpeed, 1f);
+        labelText.color = Color.Lerp(WaveringDimColor, Color.white, pulse);
     }
 
     public void RefreshFatigueFill()
@@ -198,6 +259,11 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
 
     public void OnPointerClick(PointerEventData eventData)
     {
+        if (BattleManager.i != null && BattleManager.i.battleState == BattleState.Deployment)
+        {
+            return;
+        }
+
         if (formationUnits.Count == 0 || MouseController.i == null)
         {
             return;
@@ -209,7 +275,7 @@ public class FormationBanner : MonoBehaviour, IPointerClickHandler
 
         if (isPlayerFormation && button == PointerEventData.InputButton.Left)
         {
-            MouseController.i.SetSelectedUnits(formationUnits);
+            MouseController.i.SelectUnits(formationUnits);
             AudioManager.Instance?.PlaySfx(AudioId.buttonClick);
         }
         else if (!isPlayerFormation && button == PointerEventData.InputButton.Right)

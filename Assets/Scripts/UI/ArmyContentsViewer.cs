@@ -179,10 +179,13 @@ public class ArmyContentsViewer : MonoBehaviour
         UnitBase uBase = unit.UnitBase;
         int armorWeight = unit.Armor != null ? unit.Armor.weight : 0;
         string dragHint = allowDrag ? "\nDrag onto map to deploy / merge" : string.Empty;
+        string veterancyLine = unit.Veterancy > 0
+            ? $"\nVeterancy: {unit.Veterancy} (+{unit.Veterancy * ZUtilities.VETERANCY_MORALE_BONUS_PER_POINT} Morale)"
+            : string.Empty;
         return $"{uBase.UnitName}\n" +
                $"Strength: {Mathf.RoundToInt(unit.UnitHealth)}\n" +
                $"Type: {uBase.UnitType}\n" +
-               $"Armor Weight: {armorWeight}\n" +
+               $"Armor Weight: {armorWeight}{veterancyLine}\n" +
                $"Maintenance: {unit.GetUnitMaintenance():0.#}{dragHint}";
     }
 }

@@ -241,7 +241,7 @@ public static class CampaignAIController
                 break;
             }
 
-            if (!city.HasGarrison)
+            if (!city.HasGarrison || city.IsUnderSiege)
             {
                 continue;
             }
@@ -320,9 +320,12 @@ public static class CampaignAIController
             return defenseDecision;
         }
 
-        // 3) Attack closest viable player army or player city.
+        // 3) Attack closest viable player army or player city (offensive sieges require a siege engine).
         FieldArmy bestPlayerArmy = FindClosestViablePlayerArmy(aiPos, aiStrength, allArmies, playerFaction, settings, out float bestArmyDist);
-        MapCity bestPlayerCity = FindClosestViablePlayerCity(aiPos, aiStrength, allCities, playerFaction, settings, out float bestCityDist);
+        float bestCityDist = float.MaxValue;
+        MapCity bestPlayerCity = HasSiegeEngine(aiArmy)
+            ? FindClosestViablePlayerCity(aiPos, aiStrength, allCities, playerFaction, settings, out bestCityDist)
+            : null;
 
         if (bestPlayerArmy != null && bestPlayerCity != null)
         {
@@ -433,6 +436,50 @@ public static class CampaignAIController
             ThreatPosition = cityThreat.transform.position
         };
         return true;
+    }
+
+    /// <summary>
+    /// Returns true when a besieged AI city's garrison is strong enough to sally forth
+    /// and defeat the besieging army.
+    /// </summary>
+    public static bool ShouldGarrisonSallyForth(MapCity city, CampaignAISettings settings = null)
+    {
+        if (city == null
+            || !city.IsUnderSiege
+            || city.BesiegingArmy == null
+            || !city.HasGarrison
+            || city.owner == null
+            || city.BesiegingArmy.owner == city.owner)
+        {
+            return false;
+        }
+
+        CampaignAISettings resolvedSettings = settings ?? new CampaignAISettings();
+        float garrisonStrength = EvaluateCityGarrisonStrength(city);
+        float besiegerStrength = EvaluateArmyStrength(city.BesiegingArmy);
+        return besiegerStrength <= 0f || garrisonStrength >= besiegerStrength * resolvedSettings.minAttackStrengthRatio;
+    }
+
+    public static bool HasSiegeEngine(FieldArmy army)
+    {
+        if (army == null || army.units == null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < army.units.Count; i++)
+        {
+            CampaignUnit unit = army.units[i];
+            if (unit != null
+                && unit.UnitBase != null
+                && unit.UnitBase.RangedProjectile != null
+                && unit.UnitBase.RangedProjectile.LeaveCraterOnImpact)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static List<MapCity> CollectOwnedCities(MapFaction faction, IReadOnlyList<MapCity> allCities)

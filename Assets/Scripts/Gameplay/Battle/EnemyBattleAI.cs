@@ -27,6 +27,7 @@ public class EnemyBattleAI : MonoBehaviour
     [SerializeField] [Range(0.5f, 1.5f)] private float formationAdvanceSpeedScale = 1.0f;
     [SerializeField] private int meleeEngageDistance = 4;
     [SerializeField] private int siegeDefenseTriggerDistance = 14;
+    [SerializeField] [Min(0.1f)] private float rangedVolleyInterval = 0.9f;
 
     public AIState CurrentState { get; private set; } = AIState.Inactive;
 
@@ -35,6 +36,7 @@ public class EnemyBattleAI : MonoBehaviour
     private readonly Dictionary<FieldCharacter, Coroutine> activeMoveRoutines = new Dictionary<FieldCharacter, Coroutine>();
     private Vector2 lineAnchor;
     private bool isSiegeDefense;
+    private bool isSiegeAttack;
 
     public void BeginBattleAI()
     {
@@ -44,6 +46,7 @@ public class EnemyBattleAI : MonoBehaviour
         bool isSiege = messenger != null && messenger.seedData != null && messenger.seedData.isSiegeBattle;
         bool playerAttacking = messenger == null || messenger.battleContext == null || messenger.battleContext.playerAttacking;
         isSiegeDefense = isSiege && playerAttacking;
+        isSiegeAttack = isSiege && !playerAttacking;
 
         CurrentState = AIState.FormingLine;
         aiLoopRoutine = StartCoroutine(RunBattleAILoop());
@@ -67,7 +70,16 @@ public class EnemyBattleAI : MonoBehaviour
             if (entry.Key != null)
             {
                 entry.Key.IsAIFormationControlled = false;
+                entry.Key.IsSynchronizedAIVolleyUnit = false;
                 entry.Key.ClearFormationMoveSpeed();
+            }
+        }
+
+        foreach (FieldCharacter enemy in GetLivingUnits(playerControlled: false))
+        {
+            if (enemy != null)
+            {
+                enemy.IsSynchronizedAIVolleyUnit = false;
             }
         }
 
@@ -104,6 +116,7 @@ public class EnemyBattleAI : MonoBehaviour
         yield return WaitBattleSeconds(0.5f);
 
         float formationStepTimer = 0f;
+        float rangedVolleyTimer = 0f;
         const float targetScanInterval = 0.45f;
 
         while (BattleManager.i != null && BattleManager.i.battleState != BattleState.BattleEnded)
@@ -123,9 +136,21 @@ public class EnemyBattleAI : MonoBehaviour
             Vector2 advanceDir = GetAdvanceDirection(formationCenter, playerCenter);
             int closestUnitDistance = GetMinimumUnitPairDistance(enemies, players);
 
+            bool anyAccessible = AnyUnitPairAccessible(enemies, players);
+
+            if (isSiegeAttack && !anyAccessible)
+            {
+                AssignSiegeWallBreachOrders(enemies, players);
+            }
+
             AssignRangedTargets(enemies, players);
 
-            if (closestUnitDistance <= meleeEngageDistance)
+            if (rangedVolleyTimer <= 0f && FireSynchronizedRangedVolley(enemies))
+            {
+                rangedVolleyTimer = rangedVolleyInterval;
+            }
+
+            if (closestUnitDistance <= meleeEngageDistance && anyAccessible)
             {
                 CurrentState = AIState.Engaging;
                 CommitMeleeEngagement(enemies, players);
@@ -133,10 +158,29 @@ public class EnemyBattleAI : MonoBehaviour
 
             if (formationStepTimer <= 0f)
             {
-                if (isSiegeDefense && closestUnitDistance > siegeDefenseTriggerDistance)
+                if (isSiegeDefense)
+                {
+                    if (anyAccessible && closestUnitDistance <= siegeDefenseTriggerDistance)
+                    {
+                        CurrentState = AIState.Engaging;
+                        IssueLineFormationOrders(enemies, lineAnchor, advanceDir);
+                        formationStepTimer = 1.2f;
+                    }
+                    else
+                    {
+                        CurrentState = AIState.FormingLine;
+                        Vector2 campAnchor = FindWallCampAnchor(enemies, playerCenter, lineAnchor);
+                        if (Vector2.Distance(campAnchor, lineAnchor) >= 3f)
+                        {
+                            lineAnchor = campAnchor;
+                            IssueLineFormationOrders(enemies, lineAnchor, advanceDir);
+                        }
+                        formationStepTimer = 2.0f;
+                    }
+                }
+                else if (isSiegeAttack && !anyAccessible)
                 {
                     CurrentState = AIState.FormingLine;
-                    IssueLineFormationOrders(enemies, lineAnchor, advanceDir);
                     formationStepTimer = 1.5f;
                 }
                 else
@@ -163,6 +207,7 @@ public class EnemyBattleAI : MonoBehaviour
 
             yield return WaitBattleSeconds(targetScanInterval);
             formationStepTimer -= targetScanInterval;
+            rangedVolleyTimer = Mathf.Max(0f, rangedVolleyTimer - targetScanInterval);
         }
 
         CurrentState = AIState.Inactive;
@@ -298,7 +343,9 @@ public class EnemyBattleAI : MonoBehaviour
 
         int effectiveMaxWidth = Mathf.Max(maxFrontlineWidth, Mathf.CeilToInt(Mathf.Sqrt(depthOrdered.Count) * 1.5f));
         int width = Mathf.Clamp(depthOrdered.Count, 1, effectiveMaxWidth);
-        int step = Mathf.Max(1, frontlineTileSpacing + 1);
+        int maxFootprint = depthOrdered.Max(u => u.FormationFootprint);
+        int step = Mathf.Max(1, Mathf.Max(frontlineTileSpacing + 1, maxFootprint));
+        int rankStep = Mathf.Max(2, maxFootprint);
         int totalRanks = Mathf.CeilToInt((float)depthOrdered.Count / width);
 
         for (int rank = 0; rank < totalRanks; rank++)
@@ -317,7 +364,7 @@ public class EnemyBattleAI : MonoBehaviour
                 float centeredFile = file - (rowCount - 1) * 0.5f;
 
                 Vector2 targetFloat = anchor
-                    + advanceDir * (rankDepthOffset - rank * 2)
+                    + advanceDir * (rankDepthOffset - rank * rankStep)
                     + sideDir * (centeredFile * step);
 
                 Vector2Int desiredCoord = ClampToMapBounds(new Vector2Int(
@@ -403,7 +450,14 @@ public class EnemyBattleAI : MonoBehaviour
                 continue;
             }
 
+            enemy.IsSynchronizedAIVolleyUnit = true;
+
             if (enemy.AttackTarget != null && !enemy.AttackTarget.IsDead && enemy.IsTargetInWeaponRange(enemy.AttackTarget))
+            {
+                continue;
+            }
+
+            if (enemy.IsOnRangedPathCooldown)
             {
                 continue;
             }
@@ -425,6 +479,11 @@ public class EnemyBattleAI : MonoBehaviour
 
             if (bestTarget != null)
             {
+                if (enemy.AttackTarget == bestTarget && enemy.CurrentBehavior == FieldCharacter.BehaviorState.Moving)
+                {
+                    continue;
+                }
+
                 StopUnitFormationMove(enemy);
                 enemy.IsAIFormationControlled = false;
                 enemy.SetAttackTarget(bestTarget);
@@ -445,6 +504,31 @@ public class EnemyBattleAI : MonoBehaviour
         }
     }
 
+    private bool FireSynchronizedRangedVolley(List<FieldCharacter> enemies)
+    {
+        bool firedAny = false;
+        foreach (FieldCharacter enemy in enemies)
+        {
+            if (enemy == null || enemy.IsDead || !enemy.IsRanged || enemy.TilePosition == null)
+            {
+                continue;
+            }
+
+            FieldCharacter target = enemy.AttackTarget;
+            if (target == null || target.IsDead || !enemy.IsTargetInWeaponRange(target))
+            {
+                continue;
+            }
+
+            if (enemy.TryFireSynchronizedVolleyShot(target))
+            {
+                firedAny = true;
+            }
+        }
+
+        return firedAny;
+    }
+
     private void CommitMeleeEngagement(List<FieldCharacter> enemies, List<FieldCharacter> players)
     {
         foreach (FieldCharacter enemy in enemies)
@@ -460,7 +544,9 @@ public class EnemyBattleAI : MonoBehaviour
             }
 
             FieldCharacter nearestPlayer = FindNearestUnit(enemy, players);
-            if (nearestPlayer != null && enemy.GetTileDistanceTo(nearestPlayer) <= meleeEngageDistance)
+            if (nearestPlayer != null
+                && enemy.GetTileDistanceTo(nearestPlayer) <= meleeEngageDistance
+                && (MapManager.i == null || MapManager.i.IsTileAccessibleFrom(enemy.TilePosition, nearestPlayer.TilePosition)))
             {
                 StopUnitFormationMove(enemy);
                 enemy.IsAIFormationControlled = false;
@@ -478,6 +564,171 @@ public class EnemyBattleAI : MonoBehaviour
         }
         activeMoveRoutines.Remove(unit);
         unit.ClearFormationMoveSpeed();
+    }
+
+    private static Vector2 FindWallCampAnchor(List<FieldCharacter> defenders, Vector2 playerCenter, Vector2 fallbackAnchor)
+    {
+        if (MapManager.i == null || MapManager.i.map == null || defenders == null || defenders.Count == 0)
+        {
+            return fallbackAnchor;
+        }
+
+        int defenderRegionId = 0;
+        for (int i = 0; i < defenders.Count; i++)
+        {
+            FieldCharacter d = defenders[i];
+            if (d != null && !d.IsDead && d.TilePosition != null && d.TilePosition.accessibilityRegionId > 0)
+            {
+                defenderRegionId = d.TilePosition.accessibilityRegionId;
+                break;
+            }
+        }
+
+        OverlayTile nearestWall = null;
+        float bestWallDist = float.MaxValue;
+        foreach (OverlayTile tile in MapManager.i.map.Values)
+        {
+            if (tile == null) continue;
+            if (tile.cityCellType != ProceduralCityGenerator.CellType.Wall
+                && tile.cityCellType != ProceduralCityGenerator.CellType.Gate)
+            {
+                continue;
+            }
+
+            float dist = Vector2.SqrMagnitude((Vector2)tile.gridLocation - playerCenter);
+            if (dist < bestWallDist)
+            {
+                bestWallDist = dist;
+                nearestWall = tile;
+            }
+        }
+
+        if (nearestWall == null)
+        {
+            return fallbackAnchor;
+        }
+
+        Vector2 inwardDir = ((Vector2)nearestWall.gridLocation - playerCenter).normalized;
+        if (inwardDir.sqrMagnitude < 0.001f)
+        {
+            inwardDir = Vector2.up;
+        }
+
+        for (int step = 3; step <= 6; step++)
+        {
+            Vector2Int candidateCoord = Vector2Int.RoundToInt((Vector2)nearestWall.gridLocation + inwardDir * step);
+            if (MapManager.i.TryGetOverlayTile(candidateCoord, out OverlayTile candidate)
+                && candidate != null
+                && !candidate.isBlocked
+                && (defenderRegionId == 0 || candidate.accessibilityRegionId == defenderRegionId))
+            {
+                return candidateCoord;
+            }
+        }
+
+        return fallbackAnchor;
+    }
+
+    private static bool AnyUnitPairAccessible(List<FieldCharacter> enemies, List<FieldCharacter> players)
+    {
+        if (MapManager.i == null || !MapManager.i.HasAccessibilityRegions)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            FieldCharacter e = enemies[i];
+            if (e == null || e.IsDead || e.TilePosition == null) continue;
+            for (int j = 0; j < players.Count; j++)
+            {
+                FieldCharacter p = players[j];
+                if (p == null || p.IsDead || p.TilePosition == null) continue;
+                if (MapManager.i.IsTileAccessibleFrom(e.TilePosition, p.TilePosition))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private void AssignSiegeWallBreachOrders(List<FieldCharacter> enemies, List<FieldCharacter> players)
+    {
+        if (MapManager.i == null || MapManager.i.map == null)
+        {
+            return;
+        }
+
+        Vector2 playerCenter = ComputeCentroid(players);
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            FieldCharacter enemy = enemies[i];
+            if (enemy == null
+                || enemy.IsDead
+                || !enemy.IsRanged
+                || enemy.RangedProjectile == null
+                || !enemy.RangedProjectile.LeaveCraterOnImpact
+                || enemy.TilePosition == null)
+            {
+                continue;
+            }
+
+            if (enemy.CurrentBehavior == FieldCharacter.BehaviorState.RangeAttacking || enemy.IsReloading)
+            {
+                continue;
+            }
+
+            OverlayTile targetWall = FindNearestBreachableWallOrGateTile(enemy, playerCenter);
+            if (targetWall != null)
+            {
+                StopUnitFormationMove(enemy);
+                enemy.IsAIFormationControlled = false;
+                enemy.SetGroundAttackTarget(targetWall);
+            }
+        }
+    }
+
+    private static OverlayTile FindNearestBreachableWallOrGateTile(FieldCharacter siegeUnit, Vector2 playerCenter)
+    {
+        if (siegeUnit == null || siegeUnit.TilePosition == null || MapManager.i == null || MapManager.i.map == null)
+        {
+            return null;
+        }
+
+        int maxRange = Mathf.Max(1, siegeUnit.MaximumRangedRange);
+        Vector2Int unitGrid = siegeUnit.TilePosition.gridLocation;
+        OverlayTile bestTile = null;
+        float bestScore = float.MaxValue;
+
+        foreach (OverlayTile tile in MapManager.i.map.Values)
+        {
+            if (tile == null) continue;
+            if (tile.cityCellType != ProceduralCityGenerator.CellType.Wall
+                && tile.cityCellType != ProceduralCityGenerator.CellType.Gate)
+            {
+                continue;
+            }
+
+            int dist = Mathf.Max(
+                Mathf.Abs(tile.gridLocation.x - unitGrid.x),
+                Mathf.Abs(tile.gridLocation.y - unitGrid.y));
+            if (dist > maxRange)
+            {
+                continue;
+            }
+
+            float distToPlayers = Vector2.Distance(tile.gridLocation, playerCenter);
+            float score = dist + distToPlayers * 0.35f;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestTile = tile;
+            }
+        }
+
+        return bestTile;
     }
 
     private static void DivideUnits(

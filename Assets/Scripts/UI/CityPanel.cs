@@ -45,6 +45,7 @@ public class CityPanel : MonoBehaviour
 
     public void ShowCityPanel(bool show)
     {
+        EnsureConstructionUI();
         EnsureRecruitmentUI();
         if (graphicsParent != null)
         {
@@ -62,6 +63,17 @@ public class CityPanel : MonoBehaviour
         if (currentCity.RequestAdditionToBuildingQueue(construction.buildingToConstruct))
         {
             RefreshPanelData(currentCity);
+            CampaignMapManager.i?.RefreshCampaignHUD();
+        }
+    }
+
+    private void OnCancelConstructionClicked(int queueIndex)
+    {
+        if (currentCity == null) return;
+        if (currentCity.CancelBuildingConstructionAt(queueIndex))
+        {
+            RefreshPanelData(currentCity);
+            CampaignMapManager.i?.RefreshCampaignHUD();
         }
     }
 
@@ -96,14 +108,25 @@ public class CityPanel : MonoBehaviour
 
         ZUtilities.DestroyAllChildren(buildingIconParent.gameObject);
         
-        foreach(var building in mCity.buildings)
+        if (mCity.buildings != null)
         {
-            GameObject pref = Instantiate(buildingIconPrefab, buildingIconParent);
-            BuildingIcon icon = pref.GetComponent<BuildingIcon>();
-            icon.iconImage.sprite = building.BuildingData.icon;
-            icon.textHoverTrigger.UpdateTooltipText(building.GetPanelDisplayText());
+            foreach (var building in mCity.buildings)
+            {
+                if (building == null) continue;
+                GameObject pref = Instantiate(buildingIconPrefab, buildingIconParent);
+                BuildingIcon icon = pref.GetComponent<BuildingIcon>();
+                if (icon != null)
+                {
+                    if (icon.iconImage != null)
+                    {
+                        icon.iconImage.sprite = building.BuildingData != null ? building.BuildingData.icon : null;
+                    }
+                    icon.textHoverTrigger?.UpdateTooltipText(building.GetPanelDisplayText());
+                }
+            }
         }
 
+        EnsureConstructionUI();
         EnsureRecruitmentUI();
         EnsureGovernorText();
         RefreshConstructionOptions(mCity);
@@ -174,6 +197,137 @@ public class CityPanel : MonoBehaviour
         tmp.color = Color.white;
         tmp.raycastTarget = false;
         governorText = tmp;
+    }
+
+    private void EnsureConstructionUI()
+    {
+        if (activeConstructionQueueParent != null)
+        {
+            return;
+        }
+
+        ScrollRect availableScroll = constructionOptionsParent != null
+            ? constructionOptionsParent.GetComponentInParent<ScrollRect>()
+            : null;
+        if (availableScroll != null && availableScroll.transform.parent != null)
+        {
+            Transform parentTransform = availableScroll.transform.parent;
+            Transform existingQueueScroll = parentTransform.Find("ActiveConstructionQueueScrollView");
+            if (existingQueueScroll != null)
+            {
+                ScrollRect existingSr = existingQueueScroll.GetComponent<ScrollRect>();
+                if (existingSr != null && existingSr.content != null)
+                {
+                    activeConstructionQueueParent = existingSr.content;
+                    return;
+                }
+            }
+
+            GameObject clonedObj = Instantiate(availableScroll.gameObject, parentTransform);
+            clonedObj.name = "ActiveConstructionQueueScrollView";
+            ScrollRect clonedScroll = clonedObj.GetComponent<ScrollRect>();
+            if (clonedScroll != null && clonedScroll.content != null)
+            {
+                ZUtilities.DestroyAllChildren(clonedScroll.content.gameObject);
+
+                RectTransform availRt = availableScroll.GetComponent<RectTransform>();
+                RectTransform queueRt = clonedObj.GetComponent<RectTransform>();
+                if (availRt != null && queueRt != null)
+                {
+                    // Fit both the buildable options and active construction queue above the built-buildings list
+                    // (which occupies y = [-300, -100] in BackPanel) without overlapping either neighbor.
+                    const float rowHeight = 126f;
+                    const float gap = 9f;
+                    float topEdge = availRt.anchoredPosition.y + (availRt.sizeDelta.y * (1f - availRt.pivot.y));
+                    availRt.sizeDelta = new Vector2(availRt.sizeDelta.x, rowHeight);
+                    availRt.anchoredPosition = new Vector2(availRt.anchoredPosition.x, topEdge - rowHeight * (1f - availRt.pivot.y));
+
+                    queueRt.sizeDelta = new Vector2(availRt.sizeDelta.x, rowHeight);
+                    queueRt.anchoredPosition = availRt.anchoredPosition - new Vector2(0f, rowHeight + gap);
+                }
+
+                if (clonedScroll.viewport != null)
+                {
+                    clonedScroll.viewport.offsetMin = new Vector2(12f, 6f);
+                    clonedScroll.viewport.offsetMax = new Vector2(-12f, -6f);
+                }
+
+                RectTransform clonedContentRt = clonedScroll.content;
+                clonedContentRt.anchorMin = new Vector2(0f, 0f);
+                clonedContentRt.anchorMax = new Vector2(0f, 1f);
+                clonedContentRt.pivot = new Vector2(0f, 0.5f);
+                clonedContentRt.anchoredPosition = Vector2.zero;
+                clonedContentRt.sizeDelta = new Vector2(clonedContentRt.sizeDelta.x, 0f);
+
+                HorizontalLayoutGroup clonedHlg = clonedContentRt.GetComponent<HorizontalLayoutGroup>();
+                if (clonedHlg != null)
+                {
+                    clonedHlg.spacing = 12f;
+                    clonedHlg.padding = new RectOffset(8, 8, 4, 4);
+                    clonedHlg.childAlignment = TextAnchor.MiddleLeft;
+                    clonedHlg.childControlWidth = false;
+                    clonedHlg.childControlHeight = false;
+                    clonedHlg.childForceExpandWidth = false;
+                    clonedHlg.childForceExpandHeight = false;
+                }
+
+                activeConstructionQueueParent = clonedScroll.content;
+                return;
+            }
+        }
+
+        if (graphicsParent == null)
+        {
+            return;
+        }
+
+        GameObject scrollObj = new GameObject("ActiveConstructionQueueScrollView", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(ScrollRect));
+        scrollObj.transform.SetParent(graphicsParent.transform, false);
+        RectTransform scrollRt = scrollObj.GetComponent<RectTransform>();
+        scrollRt.anchorMin = new Vector2(0.5f, 0.5f);
+        scrollRt.anchorMax = new Vector2(0.5f, 0.5f);
+        scrollRt.pivot = new Vector2(0.5f, 0.5f);
+        scrollRt.anchoredPosition = new Vector2(0f, -95f);
+        scrollRt.sizeDelta = new Vector2(600f, 110f);
+        scrollObj.GetComponent<UnityEngine.UI.Image>().color = new Color(0f, 0f, 0f, 0.25f);
+
+        GameObject viewportObj = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
+        viewportObj.transform.SetParent(scrollObj.transform, false);
+        RectTransform viewportRt = viewportObj.GetComponent<RectTransform>();
+        viewportRt.anchorMin = Vector2.zero;
+        viewportRt.anchorMax = Vector2.one;
+        viewportRt.offsetMin = new Vector2(6f, 6f);
+        viewportRt.offsetMax = new Vector2(-6f, -6f);
+
+        GameObject contentObj = new GameObject("Content", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
+        contentObj.transform.SetParent(viewportObj.transform, false);
+        RectTransform contentRt = contentObj.GetComponent<RectTransform>();
+        contentRt.anchorMin = new Vector2(0f, 0f);
+        contentRt.anchorMax = new Vector2(0f, 1f);
+        contentRt.pivot = new Vector2(0f, 0.5f);
+        contentRt.anchoredPosition = Vector2.zero;
+        contentRt.sizeDelta = new Vector2(0f, 0f);
+
+        HorizontalLayoutGroup hlg = contentObj.GetComponent<HorizontalLayoutGroup>();
+        hlg.spacing = 12f;
+        hlg.padding = new RectOffset(6, 6, 4, 4);
+        hlg.childAlignment = TextAnchor.MiddleLeft;
+        hlg.childControlWidth = false;
+        hlg.childControlHeight = false;
+        hlg.childForceExpandWidth = false;
+        hlg.childForceExpandHeight = false;
+
+        ContentSizeFitter csf = contentObj.GetComponent<ContentSizeFitter>();
+        csf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        csf.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+
+        ScrollRect sr = scrollObj.GetComponent<ScrollRect>();
+        sr.viewport = viewportRt;
+        sr.content = contentRt;
+        sr.horizontal = true;
+        sr.vertical = false;
+
+        activeConstructionQueueParent = contentRt;
     }
 
     private void EnsureRecruitmentUI()
@@ -300,6 +454,25 @@ public class CityPanel : MonoBehaviour
         //for each one, instantiate a prefab for the building queue
         foreach(var construction in available)
         {
+            if (construction == null) continue;
+            if (mCity.buildings != null && (mCity.buildings.Contains(construction) || mCity.buildings.Exists(existing => existing != null && construction.IsSupersededBy(existing))))
+            {
+                continue;
+            }
+            if (mCity.ConstructionQueue != null)
+            {
+                bool alreadyQueued = false;
+                foreach (BuildingConstruction queued in mCity.ConstructionQueue)
+                {
+                    if (queued != null && queued.buildingToConstruct == construction)
+                    {
+                        alreadyQueued = true;
+                        break;
+                    }
+                }
+                if (alreadyQueued) continue;
+            }
+
             BuildingQueuePrefab queuePref = Instantiate(optionPrefab, constructionOptionsParent.transform).GetComponent<BuildingQueuePrefab>();
             queuePref.setupOptionItem(new BuildingConstruction(construction));
         }
@@ -432,16 +605,28 @@ public class CityPanel : MonoBehaviour
             ZUtilities.DestroyAllChildren(activeConstructionQueueParent.gameObject);
             if (mCity.ConstructionQueue != null)
             {
-                foreach (BuildingConstruction item in mCity.ConstructionQueue)
+                for (int i = 0; i < mCity.ConstructionQueue.Count; i++)
                 {
+                    BuildingConstruction item = mCity.ConstructionQueue[i];
                     if (item == null || item.buildingToConstruct == null) continue;
                     GameObject iconObj = Instantiate(buildingIconPrefab, activeConstructionQueueParent);
                     BuildingIcon icon = iconObj.GetComponent<BuildingIcon>();
                     if (icon != null)
                     {
-                        icon.iconImage.sprite = item.buildingToConstruct.BuildingData != null ? item.buildingToConstruct.BuildingData.icon : null;
-                        icon.textHoverTrigger?.UpdateTooltipText($"{item.buildingToConstruct.name} ({item.turnsRemaining} turns remaining)");
+                        if (icon.iconImage != null)
+                        {
+                            icon.iconImage.sprite = item.buildingToConstruct.BuildingData != null ? item.buildingToConstruct.BuildingData.icon : null;
+                        }
+                        icon.textHoverTrigger?.UpdateTooltipText($"{item.buildingToConstruct.name} ({item.turnsRemaining} turns remaining)\nClick to cancel & refund");
                     }
+
+                    UnityEngine.UI.Button cancelBtn = iconObj.GetComponent<UnityEngine.UI.Button>();
+                    if (cancelBtn == null)
+                    {
+                        cancelBtn = iconObj.AddComponent<UnityEngine.UI.Button>();
+                    }
+                    int capturedIndex = i;
+                    cancelBtn.onClick.AddListener(() => OnCancelConstructionClicked(capturedIndex));
                 }
             }
         }

@@ -37,7 +37,7 @@ MonoBehaviour:
   - levelName: Respects Prisoners
     epithet:
       title: 
-      priority: 0
+      priority: 1
     flavorText: "This man is not one to physically abuse those in his captive. It\u2019s his duty as an overlord and guardian."
     requiredPoints: 1
     Modifiers:

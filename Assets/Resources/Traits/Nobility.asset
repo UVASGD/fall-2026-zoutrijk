@@ -39,7 +39,7 @@ MonoBehaviour:
   - levelName: Noble
     epithet:
       title: 
-      priority: 0
+      priority: 1
     flavorText: A genteel from a family of particular renown. Happy to mention his distant relations to more noteworthy Houses.
     requiredPoints: 1
     Modifiers:

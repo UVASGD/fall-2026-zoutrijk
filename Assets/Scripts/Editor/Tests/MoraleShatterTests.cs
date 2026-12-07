@@ -119,6 +119,30 @@ public class MoraleShatterTests
     }
 
     [Test]
+    public void LowFatigue_PenalizesMoraleAndMovementSpeed()
+    {
+        FieldCharacter unit = CreateTestCharacter(morale: 5);
+        typeof(FieldCharacter).GetField("baseBattleMaxMorale", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?.SetValue(unit, 50f);
+
+        float restedSpeed = unit.CurrentMoveSpeed;
+        float restedMaxMorale = unit.MaxMorale;
+
+        // Above 50% fatigue: no penalty
+        unit.ConsumeFatigue(40f); // 60% fatigue
+        unit.UpdateGeneralAuraMorale();
+        Assert.AreEqual(restedSpeed, unit.CurrentMoveSpeed, 0.001f);
+        Assert.AreEqual(restedMaxMorale, unit.MaxMorale, 0.001f);
+
+        // Exhausted (0% fatigue): movement speed and morale are penalized
+        unit.ConsumeFatigue(60f); // 0% fatigue
+        unit.UpdateGeneralAuraMorale();
+        Assert.Less(unit.CurrentMoveSpeed, restedSpeed);
+        Assert.Less(unit.MaxMorale, restedMaxMorale);
+        Assert.Less(unit.CurrentMorale, restedMaxMorale);
+    }
+
+    [Test]
     public void UnhitUnit_ResistsShatteringFromNearbyAllyDeaths()
     {
         FieldCharacter unhitWitness = CreateTestCharacter(morale: 2, vitality: 10);

@@ -52,6 +52,7 @@ public class DestructibleObject : MonoBehaviour, ObjectHP
                 tilePosition.ClearRestingObject();
                 tilePosition.isBlocked = false;
                 tilePosition.blocksLineOfSight = false;
+                MapManager.i?.RebuildAccessibilityRegions();
             }
             //cause the destruction effect to take place on this sprite only
             if (destructionEffect != null)

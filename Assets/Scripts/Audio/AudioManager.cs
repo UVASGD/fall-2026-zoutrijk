@@ -177,10 +177,20 @@ public class AudioManager : MonoBehaviour
         sfxPlayer.PlayOneShot(clip); //Doesn't cancel other sound running async
     }
 
+    private const float SfxMinRepeatIntervalSeconds = 0.05f;
+    private readonly Dictionary<AudioClip, float> lastSfxPlayTimes = new Dictionary<AudioClip, float>();
+
     public void PlaySfxAt(AudioClip clip, Vector3 worldPosition)
     {
         if (clip == null || sfxPlayer == null) return;
 
+        float now = Time.unscaledTime;
+        if (lastSfxPlayTimes.TryGetValue(clip, out float lastPlayed) && (now - lastPlayed) < SfxMinRepeatIntervalSeconds)
+        {
+            return;
+        }
+
+        lastSfxPlayTimes[clip] = now;
         sfxPlayer.PlayOneShot(clip, GetSpatialVolumeScale(worldPosition));
     }
 
@@ -189,6 +199,13 @@ public class AudioManager : MonoBehaviour
         if (!TryGetClip(audioID, out AudioClip clip)) return;
 
         PlaySfx(clip);
+    }
+
+    public void PlaySfxAt(AudioId audioID, Vector3 worldPosition)
+    {
+        if (!TryGetClip(audioID, out AudioClip clip)) return;
+
+        PlaySfxAt(clip, worldPosition);
     }
 
     public void PlayMeleeSfx(AudioClip overrideClip, Vector3 worldPosition)
@@ -327,7 +344,9 @@ public enum AudioId
     hover,
     meleeSounds,
     tacticalTransition,
-    burning
+    burning,
+    arrowFire,
+    catapultLaunch
 }
 
 [System.Serializable]

@@ -3958,14 +3958,17 @@ MonoBehaviour:
   defaultLandChunk: {fileID: 11400000, guid: e5714b6df7ce54340ad6db4573d46621, type: 2}
   riverChunk: {fileID: 11400000, guid: 9be038f8c3659e74e8b38cffd9d669e4, type: 2}
   wallChunk: {fileID: 11400000, guid: 9d0dfd767c6b9c84980055d16111067d, type: 2}
+  woodenWallChunk: {fileID: 0}
   towerChunk: {fileID: 11400000, guid: b1ee18aebc5b98c4dbe708a17d331e35, type: 2}
   gatehouseChunk: {fileID: 11400000, guid: 752a8853bea14a44886189146e0da20a, type: 2}
   invertedGatehouseChunk: {fileID: 11400000, guid: e0693b2d18c014444b4a8c44765166da, type: 2}
-  gatehouseOffset: {x: 0, y: 1}
-  invertedGatehouseOffset: {x: 1, y: 0}
+  gatehouseOffset: {x: 0, y: 0}
+  invertedGatehouseOffset: {x: 0, y: 0}
   roadChunk: {fileID: 11400000, guid: cd6555a58f5781042a24d599722c735b, type: 2}
   roadChunksByMask: []
   sideRoadChunk: {fileID: 11400000, guid: 05119d57139e05d42971c13a9c60e2b6, type: 2}
+  dirtRoadChunk: {fileID: 11400000, guid: a1b2c3d4e5f64789a0b1c2d3e4f50001, type: 2}
+  dirtSideRoadChunk: {fileID: 11400000, guid: a1b2c3d4e5f64789a0b1c2d3e4f50002, type: 2}
   bridgeChunk: {fileID: 11400000, guid: cd6555a58f5781042a24d599722c735b, type: 2}
   plazaChunk: {fileID: 11400000, guid: cd6555a58f5781042a24d599722c735b, type: 2}
   landmarkChunk: {fileID: 11400000, guid: dd00ab0bf7bebe74b8e216afae9399f4, type: 2}
@@ -3981,7 +3984,7 @@ MonoBehaviour:
   enableAlleyways: 1
   maxAlleyLength: 16
   enablePlazas: 1
-  enableBarricades: 1
+  enableBarricades: 0
   maxBarricades: 5
   enableCityTrees: 1
   maxCityTrees: 10
@@ -4014,6 +4017,11 @@ MonoBehaviour:
   brazierLightIntensity: 0.9
   brazierLightRadius: 6.5
   enableDynamicClouds: 1
+  enableBattleWeather: 1
+  mudTerrainStructures: []
+  enableRainMudPatches: 1
+  rainMudNoiseScale: 0.1
+  rainMudThreshold: 0.52
   towerSpacing: 16
   enableIncrementalTowers: 1
   roundedWalls: 1
@@ -4026,6 +4034,7 @@ MonoBehaviour:
   minOutcroppingDepth: 4
   maxOutcroppingDepth: 8
   walledCity: 1
+  woodenWalls: 0
   forceCityWithoutOrigin: 0
   buildingPrefabs:
   - {fileID: 11400000, guid: 3f40a94df90e0a14ab6545af803aa460, type: 2}

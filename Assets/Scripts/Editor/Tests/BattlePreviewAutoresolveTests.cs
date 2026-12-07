@@ -296,4 +296,52 @@ public class BattlePreviewAutoresolveTests
         Assert.Contains(nearbyEnemyArmy.ArmyId, messenger.reinforcingEnemyArmyIds);
         Assert.AreEqual(70, messenger.battleContext.enemyArmySize);
     }
+
+    [Test]
+    public void ContinuePendingSiege_StarvesAndSurrendersCityInDevelopmentLevelTurns()
+    {
+        (CampaignMapManager mgr, _, _, CampaignUI ui) = CreateCampaignHarness();
+        MapFaction player = CreateFaction("BRE");
+        MapFaction enemy = CreateFaction("VLA");
+        Region region = CreateRegion("R1", "Flanders");
+        UnitBase infantry = CreateUnitBase("Infantry");
+
+        FieldArmy playerArmy = CreateArmy("PlayerArmy", player, region, Vector2.zero, 60f, infantry);
+        mgr.fieldArmies.Add(playerArmy);
+
+        GameObject cityObj = Track(new GameObject("EnemyCity"));
+        cityObj.transform.position = new Vector2(0.5f, 0f);
+        MapCity enemyCity = cityObj.AddComponent<MapCity>();
+        enemyCity.setOwner(enemy);
+        SetPrivateField(enemyCity, "cityName", "Bruges");
+        SetPrivateField(enemyCity, "homeRegion", region);
+        SetPrivateField(enemyCity, "developmentLevel", 3);
+        enemyCity.AddToGarrison(new CampaignUnit(new UnitArmor(0, 0, 0), infantry));
+        mgr.cities.Add(enemyCity);
+
+        MethodInfo beginSiege = typeof(CampaignMapManager).GetMethod("BeginSiegeBattle", BindingFlags.Instance | BindingFlags.NonPublic);
+        beginSiege.Invoke(mgr, new object[] { playerArmy, enemyCity });
+
+        mgr.ContinuePendingSiege();
+        Assert.IsTrue(enemyCity.IsUnderSiege);
+        Assert.AreEqual(3, enemyCity.SiegeTurnsRemaining);
+        Assert.AreEqual(enemy, enemyCity.owner);
+
+        // Turn 1
+        enemyCity.OnEndTurn();
+        Assert.AreEqual(2, enemyCity.SiegeTurnsRemaining);
+        Assert.AreEqual(enemy, enemyCity.owner);
+
+        // Turn 2
+        enemyCity.OnEndTurn();
+        Assert.AreEqual(1, enemyCity.SiegeTurnsRemaining);
+        Assert.AreEqual(enemy, enemyCity.owner);
+
+        // Turn 3 -> city starves and surrenders to besieger
+        enemyCity.OnEndTurn();
+        Assert.IsFalse(enemyCity.IsUnderSiege);
+        Assert.AreEqual(0, enemyCity.SiegeTurnsRemaining);
+        Assert.AreEqual(player, enemyCity.owner);
+        Assert.AreEqual(0, enemyCity.Garrison.Count);
+    }
 }

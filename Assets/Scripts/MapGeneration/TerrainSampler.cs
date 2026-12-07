@@ -474,7 +474,7 @@ public class TerrainSampler : MonoBehaviour
 
         if (!IsLogicPixelWalkable(originPx.x, originPx.y))
         {
-            if (!TryFindNearestWalkablePixel(originPx, 4, out originPx)) return spans;
+            if (!TryFindNearestWalkablePixel(originPx, 12, out originPx)) return spans;
         }
 
         // Choose stride so the Dijkstra grid stays around <= ~140x140 cells for instant aura updates.

@@ -19,7 +19,7 @@ MonoBehaviour:
       title: 
       priority: 0
     flavorText: All men have their own idiosyncrasies, but those held by this man have a tendency to unnerve more often than amuse.
-    requiredPoints: 0
+    requiredPoints: 1
     Modifiers:
     - Stat: 1
       Value: 1

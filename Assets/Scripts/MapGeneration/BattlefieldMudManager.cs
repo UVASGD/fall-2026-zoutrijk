@@ -19,6 +19,7 @@ public class BattlefieldMudManager : MonoBehaviour
 
     private readonly Dictionary<Vector2Int, int> conflictHeat = new Dictionary<Vector2Int, int>();
     private readonly HashSet<Vector2Int> muddedTiles = new HashSet<Vector2Int>();
+    private readonly List<Vector2Int> craterLocations = new List<Vector2Int>();
 
     private static readonly Vector2Int[] CardinalAndDiagonalOffsets =
     {
@@ -32,6 +33,23 @@ public class BattlefieldMudManager : MonoBehaviour
     {
         if (i == null) i = this;
         EnsureMudStructuresLoaded();
+    }
+
+    public static BattlefieldMudManager GetOrCreate()
+    {
+        if (i != null) return i;
+        if (!Application.isPlaying) return null;
+
+        BattlefieldMudManager existing = FindAnyObjectByType<BattlefieldMudManager>();
+        if (existing != null)
+        {
+            i = existing;
+            return i;
+        }
+
+        GameObject mudObj = new GameObject("BattlefieldMudManager");
+        i = mudObj.AddComponent<BattlefieldMudManager>();
+        return i;
     }
 
     private void OnDestroy()
@@ -65,11 +83,14 @@ public class BattlefieldMudManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Replaces several open-field tiles around a bombard crater with mud variants.
+    /// Replaces open-field tiles around a bombard crater with mud variants and bridges mud
+    /// between nearby crater holes.
     /// </summary>
     public void ApplyMudAroundCrater(Vector2Int craterCenter)
     {
         if (StructurePlacer.i == null || MapManager.i == null) return;
+
+        muddedTiles.Add(craterCenter);
 
         int placed = 0;
         for (int iOffset = 0; iOffset < CardinalAndDiagonalOffsets.Length; iOffset++)
@@ -92,6 +113,37 @@ public class BattlefieldMudManager : MonoBehaviour
                     break;
                 }
             }
+        }
+
+        const int maxCraterBridgeDistance = 6;
+        for (int iCrater = 0; iCrater < craterLocations.Count; iCrater++)
+        {
+            Vector2Int other = craterLocations[iCrater];
+            int chebyshevDist = Mathf.Max(Mathf.Abs(other.x - craterCenter.x), Mathf.Abs(other.y - craterCenter.y));
+            if (chebyshevDist <= 1 || chebyshevDist > maxCraterBridgeDistance)
+            {
+                continue;
+            }
+
+            for (int step = 1; step < chebyshevDist; step++)
+            {
+                float t = step / (float)chebyshevDist;
+                Vector2Int bridgeTile = new Vector2Int(
+                    Mathf.RoundToInt(Mathf.Lerp(craterCenter.x, other.x, t)),
+                    Mathf.RoundToInt(Mathf.Lerp(craterCenter.y, other.y, t)));
+                TryApplyMudAt(bridgeTile);
+
+                if (Random.value <= 0.45f)
+                {
+                    Vector2Int spill = bridgeTile + CardinalAndDiagonalOffsets[Random.Range(0, 4)];
+                    TryApplyMudAt(spill);
+                }
+            }
+        }
+
+        if (!craterLocations.Contains(craterCenter))
+        {
+            craterLocations.Add(craterCenter);
         }
     }
 

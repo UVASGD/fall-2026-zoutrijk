@@ -34,6 +34,9 @@ public class BattleUI : MonoBehaviour
     [SerializeField] private Button ransomPrisonersButton;
     [SerializeField] private Button releasePrisonersButton;
     [SerializeField] private Button executePrisonersButton;
+    [Header("Surrender UI")]
+    [SerializeField] private Button surrenderButton;
+    [SerializeField] private Sprite surrenderIconSprite;
     private readonly List<LineRenderer> activeMovementLines = new List<LineRenderer>();
 
     public List<FieldCharacter> HighlightedUnits => highlightedUnits;
@@ -45,6 +48,63 @@ public class BattleUI : MonoBehaviour
         {
             i = this;
         }
+    }
+
+    void Start()
+    {
+        EnsureSurrenderButton();
+    }
+
+    private void EnsureSurrenderButton()
+    {
+        if (surrenderButton == null)
+        {
+            Transform speedParent = transform.Find("SpeedButtonParent");
+            Transform parentTransform = speedParent != null ? speedParent.parent : transform;
+
+            GameObject btnObj = new GameObject("SurrenderButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            btnObj.transform.SetParent(parentTransform, false);
+
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-265f, -16f);
+            rt.sizeDelta = new Vector2(68f, 68f);
+
+            Image bg = btnObj.GetComponent<Image>();
+            bg.color = new Color(0.18f, 0.14f, 0.14f, 0.9f);
+
+            if (surrenderIconSprite != null)
+            {
+                GameObject iconObj = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+                iconObj.transform.SetParent(btnObj.transform, false);
+                RectTransform iconRt = iconObj.GetComponent<RectTransform>();
+                iconRt.anchorMin = Vector2.zero;
+                iconRt.anchorMax = Vector2.one;
+                iconRt.offsetMin = new Vector2(8f, 8f);
+                iconRt.offsetMax = new Vector2(-8f, -8f);
+                Image iconImg = iconObj.GetComponent<Image>();
+                iconImg.sprite = surrenderIconSprite;
+                iconImg.preserveAspect = true;
+                iconImg.raycastTarget = false;
+            }
+
+            surrenderButton = btnObj.GetComponent<Button>();
+            TextHoverTrigger hover = btnObj.AddComponent<TextHoverTrigger>();
+            hover.tooltipText = "Full Surrender\nPay ransom to retreat back to the campaign map";
+        }
+
+        if (surrenderButton != null)
+        {
+            surrenderButton.onClick.RemoveListener(OnSurrenderClicked);
+            surrenderButton.onClick.AddListener(OnSurrenderClicked);
+        }
+    }
+
+    private void OnSurrenderClicked()
+    {
+        BattleManager.i?.SurrenderBattle();
     }
 
     public void SetSelecting(bool selecting)
@@ -128,6 +188,8 @@ public class BattleUI : MonoBehaviour
         {
             UpdateSelectorCorner();
         }
+
+        OverlayTile.UpdateAllWallHealthbars();
     }
 
     public void AttemptGrouping()
@@ -154,9 +216,16 @@ public class BattleUI : MonoBehaviour
             return;
         }
 
+        if (surrenderButton != null)
+        {
+            surrenderButton.gameObject.SetActive(false);
+        }
+
         if (battleResultsTitleText != null)
         {
-            battleResultsTitleText.text = outcome.playerVictory ? "Victory!" : "Defeat";
+            battleResultsTitleText.text = outcome.playerSurrendered
+                ? "Surrendered"
+                : (outcome.playerVictory ? "Victory!" : "Defeat");
         }
 
         if (battleResultsSummaryText != null)
@@ -164,8 +233,12 @@ public class BattleUI : MonoBehaviour
             string summaryHeader = outcome.battleSummary != null
                 ? $"{outcome.battleSummary.FormatBriefSummary(true)}\n"
                 : string.Empty;
+            string ransomLine = outcome.playerSurrendered
+                ? $"Ransom paid: {outcome.surrenderRansomCost} gold\n"
+                : string.Empty;
             battleResultsSummaryText.text =
                 summaryHeader +
+                ransomLine +
                 $"Enemy casualties: {outcome.enemyCasualties}\n" +
                 $"Friendly casualties: {outcome.playerCasualties}\n" +
                 $"Prisoners captured: {outcome.prisonersCaptured}";

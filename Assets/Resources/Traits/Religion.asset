@@ -37,7 +37,7 @@ MonoBehaviour:
   - levelName: Pious
     epithet:
       title: 
-      priority: 0
+      priority: 1
     flavorText: 'This man is a familiar ally of the local clergy, and holds their creeds dear to his heart. '
     requiredPoints: 1
     Modifiers:

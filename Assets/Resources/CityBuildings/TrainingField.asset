@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
+  m_Name: TrainingField
+  m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
+  constructionCost: 1500
+  constructionTime: 2
+  buildingData: {fileID: 11400000, guid: 3c859964edd9e98469fa2f71d534f5e2, type: 2}
+  isVitalInfrastructure: 0
+  vitalInfrastructureCategory: 0
+  wallInfrastructureType: 0
+  roadInfrastructureType: 0
+  TurnEndEffects:
+  - rid: 6303898343884718153
+  - rid: 6303898343884718158
+  - rid: 6303898345845817411
+  - rid: 6303898343884718159
+  references:
+    version: 2
+    RefIds:
+    - rid: 6303898343884718153
+      type: {class: EnableUnitRecruitmentEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Unlocks Recruitment of: Greathelm Swordsmen (Recruitment Cap: 25)'
+        allowedUnitRecruitment:
+        - unitBase: {fileID: 11400000, guid: 22bf8dbc6b5804d47b3cac3d154705d2, type: 2}
+          recruitmentCap: 25
+    - rid: 6303898343884718158
+      type: {class: UnitVeterancy, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: Grants veterancy to trained units
+        veterancyPoints: 1
+    - rid: 6303898343884718159
+      type: {class: RecruitablePopulationEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: Increases Recruitable Population
+        populationIncrease: 25
+        maxPopulationCap: 100
+    - rid: 6303898345845817411
+      type: {class: TraitChanceEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: May improve general's Veteran trait
+        traitKey: VETERAN
+        incrementPoints: 1
+        procChance: 0.3

@@ -42,6 +42,36 @@ public class MapCity : MonoBehaviour
         governor = newGovernor;
     }
 
+    /// <summary>
+    /// Removes a fallen general from this city's stationed generals, boarding nobles, and governor slot.
+    /// </summary>
+    public bool RemoveGeneral(General deadGeneral)
+    {
+        if (deadGeneral == null)
+        {
+            return false;
+        }
+
+        bool removed = false;
+        if (stationedGenerals != null && stationedGenerals.Remove(deadGeneral))
+        {
+            removed = true;
+        }
+
+        if (deadGeneral.noble != null && boardingNobles != null && boardingNobles.Remove(deadGeneral.noble))
+        {
+            removed = true;
+        }
+
+        if (governor != null && (governor.AssociatedGeneral == deadGeneral || (deadGeneral.noble != null && governor == deadGeneral.noble)))
+        {
+            governor = null;
+            removed = true;
+        }
+
+        return removed;
+    }
+
     //queues for buildings and unit recruitment
     private List<BuildingConstruction> constructionQueue;//not done in a C# Queue due to serialization limitations
     private List<UnitRecruiment> recruitmentQueue; //as unit recruitment is done in batches, no queue needed
@@ -52,6 +82,11 @@ public class MapCity : MonoBehaviour
     [Header("Siege Map Generation Details")]
     [SerializeField] private CitySiegeProfile siegeProfile = new CitySiegeProfile();
     public CitySiegeProfile SiegeProfile => siegeProfile;
+
+    public FieldArmy BesiegingArmy { get; private set; }
+    public int SiegeTurnsRemaining { get; private set; }
+    public bool IsUnderSiege => BesiegingArmy != null && SiegeTurnsRemaining > 0;
+    private string pendingRestoreBesiegingArmyId;
 
     /// <summary>
     /// Sets up a city for use on the campaign map
@@ -69,14 +104,53 @@ public class MapCity : MonoBehaviour
         constructionQueue = new List<BuildingConstruction>();
         recruitmentQueue = new List<UnitRecruiment>();
         availableToBuildBuildings = new List<CityBuilding>();
+        recruitableUnits ??= new List<UnitRecruitmentCapability>();
         if (recruitablePopulation <= 0)
         {
             recruitablePopulation = Mathf.Max(5, (developmentLevel + 1) * 5);
         }
 
+        RefreshBuildingAndRecruitmentOptions();
+
         //occupation banner
         occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
         occupationMarker.sprite = owner.fBase.FactionBanner;
+    }
+
+    /// <summary>
+    /// Evaluates building unlock and unit recruitment effects on all constructed buildings
+    /// so Turn 1 and restored cities have their available options populated immediately.
+    /// </summary>
+    public void RefreshBuildingAndRecruitmentOptions()
+    {
+        availableToBuildBuildings ??= new List<CityBuilding>();
+        recruitableUnits ??= new List<UnitRecruitmentCapability>();
+
+        if (buildings == null)
+        {
+            return;
+        }
+
+        foreach (CityBuilding building in buildings)
+        {
+            if (building == null || building.Effects == null)
+            {
+                continue;
+            }
+
+            foreach (GenericTurnEndEffect effect in building.Effects)
+            {
+                if (effect is UnlockBuildingConstructionEffect || effect is EnableUnitRecruitmentEffect)
+                {
+                    effect.OnEndTurnEffect(this);
+                }
+            }
+        }
+
+        availableToBuildBuildings.RemoveAll(available =>
+            available == null
+            || buildings.Contains(available)
+            || buildings.Exists(existing => existing != null && available.IsSupersededBy(existing)));
     }
 
     public void OnEndTurn()
@@ -87,22 +161,47 @@ public class MapCity : MonoBehaviour
             if (constructionQueue[0].CheckConstructionProgress())
             {
                 buildings ??= new List<CityBuilding>();
-                buildings.Add(constructionQueue[0].buildingToConstruct); //add the building
+                CityBuilding completed = constructionQueue[0].buildingToConstruct;
+                if (completed != null)
+                {
+                    buildings.RemoveAll(existing => existing != null && existing.IsSupersededBy(completed));
+                    availableToBuildBuildings?.RemoveAll(available => available != null && (available == completed || available.IsSupersededBy(completed)));
+                    buildings.Add(completed); //add the building
+                }
                 constructionQueue.Remove(constructionQueue[0]);//now remove it from the front of the list
             }
         }
 
-        //now do the recruitment queue
+        //now do the recruitment queue (all queued entries progress simultaneously)
         if (recruitmentQueue != null && recruitmentQueue.Count > 0)
         {
-            if (recruitmentQueue[0].CheckRecruitmentProgress())
+            int trainingVeterancy = GetCumulativeTrainingVeterancy();
+            for (int q = recruitmentQueue.Count - 1; q >= 0; q--)
             {
-                //same logic as buildings, just adding multiple copies of the unit we just added using a for-loop
-                for (int i = 0; i < recruitmentQueue[0].batchSize; i++)
+                UnitRecruiment entry = recruitmentQueue[q];
+                if (entry == null)
                 {
-                    AddToGarrison(recruitmentQueue[0].unitToRecruit);
+                    recruitmentQueue.RemoveAt(q);
+                    continue;
                 }
-                recruitmentQueue.Remove(recruitmentQueue[0]);
+
+                if (entry.CheckRecruitmentProgress())
+                {
+                    for (int i = 0; i < entry.batchSize; i++)
+                    {
+                        Unit recruitedUnit = entry.unitToRecruit;
+                        if (recruitedUnit != null && recruitedUnit._base != null)
+                        {
+                            CampaignUnit trainedUnit = new CampaignUnit(new UnitArmor(0, 0, 0), recruitedUnit._base);
+                            if (trainingVeterancy > 0)
+                            {
+                                trainedUnit.SetVeterancy(trainingVeterancy);
+                            }
+                            AddToGarrison(trainedUnit);
+                        }
+                    }
+                    recruitmentQueue.RemoveAt(q);
+                }
             }
         }
 
@@ -110,7 +209,10 @@ public class MapCity : MonoBehaviour
         {
             foreach (var building in buildings)
             {
-                building.EndTurnImpact(this);
+                if (building != null)
+                {
+                    building.EndTurnImpact(this);
+                }
             }
         }
 
@@ -131,6 +233,59 @@ public class MapCity : MonoBehaviour
         }
 
         recruitmentCountByUnitThisTurn.Clear();
+        ProcessSiegeTurnEnd();
+    }
+
+    public void StartOrContinueSiege(FieldArmy attacker)
+    {
+        if (attacker == null || attacker.owner == owner)
+        {
+            return;
+        }
+
+        if (BesiegingArmy != attacker)
+        {
+            BesiegingArmy = attacker;
+            SiegeTurnsRemaining = Mathf.Max(1, developmentLevel);
+        }
+    }
+
+    public void ClearSiege()
+    {
+        BesiegingArmy = null;
+        SiegeTurnsRemaining = 0;
+        pendingRestoreBesiegingArmyId = null;
+    }
+
+    public bool ProcessSiegeTurnEnd()
+    {
+        if (BesiegingArmy == null && !string.IsNullOrEmpty(pendingRestoreBesiegingArmyId) && CampaignMapManager.i != null)
+        {
+            BesiegingArmy = CampaignMapManager.i.fieldArmies.Find(a => a != null && a.ArmyId == pendingRestoreBesiegingArmyId);
+            pendingRestoreBesiegingArmyId = null;
+        }
+
+        if (BesiegingArmy == null)
+        {
+            return false;
+        }
+
+        if (BesiegingArmy.units == null || BesiegingArmy.units.Count == 0 || BesiegingArmy.owner == owner)
+        {
+            ClearSiege();
+            return false;
+        }
+
+        SiegeTurnsRemaining--;
+        if (SiegeTurnsRemaining <= 0)
+        {
+            MapFaction conqueror = BesiegingArmy.owner;
+            ClearSiege();
+            OnCityOccupation(conqueror);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -147,6 +302,7 @@ public class MapCity : MonoBehaviour
         owner = occupier;
         garrison ??= new List<CampaignUnit>();
         garrison.Clear(); //conquered cities start garrison-less until the new owner stations troops
+        ClearSiege();
 
         if (regionalCapital && HomeRegion != null)
         {
@@ -155,8 +311,38 @@ public class MapCity : MonoBehaviour
         }
 
         //occupation banner
-        occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
-        occupationMarker.sprite = HomeRegion.owner.fBase.FactionBanner;
+        if (transform.childCount > 0)
+        {
+            occupationMarker = transform.GetChild(0).GetComponent<SpriteRenderer>();
+        }
+        if (occupationMarker != null && HomeRegion != null && HomeRegion.owner != null && HomeRegion.owner.fBase != null)
+        {
+            occupationMarker.sprite = HomeRegion.owner.fBase.FactionBanner;
+        }
+    }
+
+    /// <summary>
+    /// Returns the cumulative starting veterancy granted to units trained in this city
+    /// from all constructed buildings with UnitVeterancy effects.
+    /// </summary>
+    public int GetCumulativeTrainingVeterancy()
+    {
+        int total = 0;
+        if (buildings == null) return total;
+
+        foreach (CityBuilding building in buildings)
+        {
+            if (building == null || building.Effects == null) continue;
+            foreach (GenericTurnEndEffect effect in building.Effects)
+            {
+                if (effect is UnitVeterancy veterancyEffect)
+                {
+                    total += Mathf.Max(0, veterancyEffect.VeterancyPoints);
+                }
+            }
+        }
+
+        return total;
     }
 
     public void AddToGarrison(CampaignUnit newUnit)
@@ -167,7 +353,7 @@ public class MapCity : MonoBehaviour
         }
 
         garrison ??= new List<CampaignUnit>();
-        garrison.Add(newUnit);
+        CampaignUnit.AddOrMergeUnit(garrison, newUnit);
     }
 
     public void AddToGarrison(Unit newUnit)
@@ -317,7 +503,15 @@ public class MapCity : MonoBehaviour
     public bool RequestAdditionToBuildingQueue(CityBuilding building)
     {
         if (building == null) return false;
+        if (buildings != null && (buildings.Contains(building) || buildings.Exists(existing => existing != null && building.IsSupersededBy(existing))))
+        {
+            return false;
+        }
         constructionQueue ??= new List<BuildingConstruction>();
+        if (constructionQueue.Exists(item => item != null && item.buildingToConstruct == building))
+        {
+            return false;
+        }
 
         MapFaction payingFaction = owner != null ? owner : (CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null);
         if (payingFaction != null && payingFaction.CurrentCurrency < building.ConstructionCost)
@@ -327,6 +521,25 @@ public class MapCity : MonoBehaviour
 
         payingFaction?.IncrementMoney(-building.ConstructionCost);
         AddToBuildingQueue(building);
+        return true;
+    }
+
+    public bool CancelBuildingConstructionAt(int index)
+    {
+        if (constructionQueue == null || index < 0 || index >= constructionQueue.Count)
+        {
+            return false;
+        }
+
+        BuildingConstruction item = constructionQueue[index];
+        constructionQueue.RemoveAt(index);
+
+        if (item != null && item.buildingToConstruct != null)
+        {
+            MapFaction refundFaction = owner != null ? owner : (CampaignMapManager.i != null ? CampaignMapManager.i.PlayerFaction : null);
+            refundFaction?.IncrementMoney(Mathf.Max(0, item.buildingToConstruct.ConstructionCost));
+        }
+
         return true;
     }
 
@@ -372,7 +585,17 @@ public class MapCity : MonoBehaviour
             }
         }
 
-        BoardGeneral(army.General);
+        if (army.General != null)
+        {
+            if (governor == null)
+            {
+                SetGovernor(Noble.CreateRuntimeGovernor(army.General));
+            }
+            else
+            {
+                BoardGeneral(army.General);
+            }
+        }
 
         army.units.Clear();
         return true;
@@ -417,7 +640,26 @@ public class MapCity : MonoBehaviour
             return deployed;
         }
 
-        return governor != null ? governor.AssociatedGeneral : null;
+        return TakeGovernorForDeployment();
+    }
+
+    /// <summary>
+    /// Withdraws and returns this city's governor as a deployable general, clearing the governor slot.
+    /// </summary>
+    public General TakeGovernorForDeployment()
+    {
+        if (governor == null)
+        {
+            return null;
+        }
+
+        General governorGeneral = governor.AssociatedGeneral;
+        if (boardingNobles != null)
+        {
+            boardingNobles.Remove(governor);
+        }
+        governor = null;
+        return governorGeneral;
     }
 
     /// <summary>
@@ -514,8 +756,11 @@ public class MapCity : MonoBehaviour
             homeRegionCode = homeRegionCode,
             ownerFactionTag = owner != null && owner.fBase != null ? owner.fBase.FactionTag : string.Empty,
             recruitablePopulation = recruitablePopulation,
+            besiegingArmyId = BesiegingArmy != null ? BesiegingArmy.ArmyId : string.Empty,
+            siegeTurnsRemaining = SiegeTurnsRemaining,
             builtBuildings = new List<string>(),
             garrisonedUnits = new List<string>(),
+            garrisonUnitDetails = new List<CampaignUnitSaveData>(),
             constructionQueue = new List<BuildingConstructionSaveData>(),
             recruitmentQueue = new List<UnitRecruitmentSaveData>()
         };
@@ -538,6 +783,15 @@ public class MapCity : MonoBehaviour
                 if (unit != null && unit.UnitBase != null)
                 {
                     data.garrisonedUnits.Add(unit.UnitBase.name);
+                    data.garrisonUnitDetails.Add(new CampaignUnitSaveData
+                    {
+                        unitBaseAssetName = unit.UnitBase.name,
+                        unitHealth = unit.UnitHealth,
+                        veterancy = unit.Veterancy,
+                        plating = unit.Armor != null ? unit.Armor.plating : 0,
+                        padding = unit.Armor != null ? unit.Armor.padding : 0,
+                        mail = unit.Armor != null ? unit.Armor.mail : 0
+                    });
                 }
             }
         }
@@ -609,6 +863,9 @@ public class MapCity : MonoBehaviour
             : (HomeRegion != null ? HomeRegion.owner : null);
 
         recruitablePopulation = data.recruitablePopulation;
+        BesiegingArmy = null;
+        pendingRestoreBesiegingArmyId = data.besiegingArmyId;
+        SiegeTurnsRemaining = data.siegeTurnsRemaining;
 
         buildings ??= new List<CityBuilding>();
         buildings.Clear();
@@ -626,7 +883,24 @@ public class MapCity : MonoBehaviour
 
         garrison ??= new List<CampaignUnit>();
         garrison.Clear();
-        if (data.garrisonedUnits != null)
+        if (data.garrisonUnitDetails != null && data.garrisonUnitDetails.Count > 0)
+        {
+            foreach (CampaignUnitSaveData unitData in data.garrisonUnitDetails)
+            {
+                if (unitData == null || string.IsNullOrEmpty(unitData.unitBaseAssetName)) continue;
+                UnitBase unitBase = UnitDB.GetObjectByName(unitData.unitBaseAssetName);
+                if (unitBase != null)
+                {
+                    CampaignUnit restoredUnit = new CampaignUnit(
+                        new UnitArmor(unitData.plating, unitData.padding, unitData.mail),
+                        unitBase);
+                    restoredUnit.updateUnitHealth(unitData.unitHealth > 0f ? unitData.unitHealth : 1f);
+                    restoredUnit.SetVeterancy(unitData.veterancy);
+                    garrison.Add(restoredUnit);
+                }
+            }
+        }
+        else if (data.garrisonedUnits != null)
         {
             foreach (string unitName in data.garrisonedUnits)
             {
@@ -682,6 +956,8 @@ public class MapCity : MonoBehaviour
                 }
             }
         }
+
+        RefreshBuildingAndRecruitmentOptions();
     }
 }
 
@@ -694,7 +970,10 @@ public class CitySaveData
     public int recruitablePopulation;
     public List<string> builtBuildings = new List<string>();
     public int urbanPopulation;
+    public string besiegingArmyId;
+    public int siegeTurnsRemaining;
     public List<string> garrisonedUnits = new List<string>(); //dependent on a UnitDB
+    public List<CampaignUnitSaveData> garrisonUnitDetails = new List<CampaignUnitSaveData>();
     public List<BuildingConstructionSaveData> constructionQueue = new List<BuildingConstructionSaveData>();
     public List<UnitRecruitmentSaveData> recruitmentQueue = new List<UnitRecruitmentSaveData>();
     public List<UnitRecruitmentLimitSaveData> recruitmentLimitsUsedThisTurn = new List<UnitRecruitmentLimitSaveData>();
@@ -734,6 +1013,7 @@ public class CitySiegeProfile
     [Header("Layout & Walls")]
     public ProceduralCityGenerator.MainRoadLayout mainRoadLayout = ProceduralCityGenerator.MainRoadLayout.Auto;
     public bool walledCity = true;
+    public bool woodenWalls = false;
     public bool roundedWalls = true;
     [Range(0f, 1f)] public float wallRoundness = 0.78f;
     [Range(0f, 4f)] public float wallOrganicWobble = 2.0f;

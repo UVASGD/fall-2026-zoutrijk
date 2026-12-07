@@ -85,4 +85,75 @@ public class CityGarrisonTests
 
         Object.DestroyImmediate(factionBase);
     }
+
+    [Test]
+    public void CumulativeCityVeterancy_OnlyAppliesToUnitsTrainedInThatCity()
+    {
+        CityBuilding trainingField = ScriptableObject.CreateInstance<CityBuilding>();
+        UnitVeterancy vet1 = new UnitVeterancy();
+        typeof(UnitVeterancy).GetField("veterancyPoints", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.SetValue(vet1, 1);
+        trainingField.AddOnTurnEndCause(vet1);
+
+        CityBuilding academy = ScriptableObject.CreateInstance<CityBuilding>();
+        UnitVeterancy vet2 = new UnitVeterancy();
+        typeof(UnitVeterancy).GetField("veterancyPoints", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.SetValue(vet2, 2);
+        academy.AddOnTurnEndCause(vet2);
+
+        city.buildings = new List<CityBuilding> { trainingField, academy };
+        Assert.AreEqual(3, city.GetCumulativeTrainingVeterancy());
+
+        // Pre-existing / foreign garrisoned unit should NOT gain city training veterancy on end turn
+        CampaignUnit foreignUnit = new CampaignUnit(new UnitArmor(0, 0, 0), testUnitBase);
+        city.AddToGarrison(foreignUnit);
+
+        // Queue a unit to be trained in this city (1 turn remaining)
+        var queueField = typeof(MapCity).GetField("recruitmentQueue", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var recruitment = new UnitRecruiment(new Unit(testUnitBase), 1);
+        recruitment.turnsRemaining = 1;
+        queueField?.SetValue(city, new List<UnitRecruiment> { recruitment });
+
+        city.OnEndTurn();
+
+        Assert.AreEqual(2, city.GarrisonUnitCount);
+        Assert.AreEqual(0, city.Garrison[0].Veterancy, "Foreign garrisoned unit must not gain city veterancy.");
+        Assert.AreEqual(3, city.Garrison[1].Veterancy, "Trained unit should receive cumulative city veterancy.");
+
+        // Subsequent turn should not keep adding veterancy to already-trained units
+        city.OnEndTurn();
+        Assert.AreEqual(0, city.Garrison[0].Veterancy);
+        Assert.AreEqual(3, city.Garrison[1].Veterancy);
+
+        Object.DestroyImmediate(trainingField);
+        Object.DestroyImmediate(academy);
+    }
+
+    [Test]
+    public void Veterancy_PersistsThroughCitySaveData_GarrisonTransfer_AndArmySaveLoad()
+    {
+        CampaignUnit veteranUnit = new CampaignUnit(new UnitArmor(1, 2, 1), testUnitBase);
+        veteranUnit.SetVeterancy(4);
+        veteranUnit.updateUnitHealth(0.75f);
+        city.AddToGarrison(veteranUnit);
+
+        // City save data captures full unit details including veterancy
+        CitySaveData citySave = city.CaptureSaveData();
+        Assert.AreEqual(1, citySave.garrisonUnitDetails.Count);
+        Assert.AreEqual(4, citySave.garrisonUnitDetails[0].veterancy);
+        Assert.AreEqual(0.75f, citySave.garrisonUnitDetails[0].unitHealth, 0.001f);
+
+        // Detach to army, garrison into another city, and verify veterancy survives
+        Assert.AreEqual(1, city.DetachAllGarrisonToArmy(army));
+        Assert.AreEqual(4, army.units[0].Veterancy);
+
+        ArmySaveData armySave = army.CaptureSaveData();
+        Assert.AreEqual(1, armySave.units.Count);
+        Assert.AreEqual(4, armySave.units[0].veterancy);
+
+        // Garrison back into city
+        Assert.IsTrue(city.GarrisonArmy(army));
+        Assert.AreEqual(1, city.GarrisonUnitCount);
+        Assert.AreEqual(4, city.Garrison[0].Veterancy);
+    }
 }

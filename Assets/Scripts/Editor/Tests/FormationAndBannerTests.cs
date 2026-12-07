@@ -116,6 +116,35 @@ public class FormationAndBannerTests
     }
 
     [Test]
+    public void FormationBanner_WaveringFormationNearBreaking_FlashesLabelWhite()
+    {
+        FieldCharacter u1 = CreateUnit("U1", true, new Vector2Int(0, 0));
+        FieldCharacter u2 = CreateUnit("U2", true, new Vector2Int(1, 0));
+
+        GameObject canvasObj = Track(new GameObject("Canvas", typeof(Canvas)));
+        FormationBanner banner = FormationBanner.Create(canvasObj.transform);
+        banner.UpdateFormation(true, "Line", new List<FieldCharacter> { u1, u2 });
+
+        TMPro.TMP_Text label = banner.transform.Find("Label").GetComponent<TMPro.TMP_Text>();
+        Assert.IsFalse(banner.IsWaveringNearBreaking());
+        banner.RefreshLabelFlash(0f);
+        Assert.AreEqual(Color.white, label.color);
+
+        // Drop morale to 20% (10 / 50) without shattering -> wavering near breaking
+        u1.ApplyMoraleLoss(40f, Vector2Int.zero);
+        u2.ApplyMoraleLoss(40f, Vector2Int.zero);
+        Assert.IsTrue(banner.IsWaveringNearBreaking());
+
+        banner.RefreshLabelFlash(0f);
+        Color atZero = label.color;
+        banner.RefreshLabelFlash(1f / 6f); // peak of PingPong(time * 6, 1)
+        Color atPeak = label.color;
+
+        Assert.Less(atZero.a, 1f);
+        Assert.AreEqual(Color.white, atPeak);
+    }
+
+    [Test]
     public void CheckForCloseTargetClash_StopsMovingEnemyAndLocksBothIntoMeleeCombat()
     {
         FieldCharacter playerUnit = CreateUnit("Player", true, new Vector2Int(2, 2));

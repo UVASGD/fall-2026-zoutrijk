@@ -39,6 +39,27 @@ public class Noble : ScriptableObject
     {
         runtimeAssociatedGeneral = null;
     }
+
+    public static Noble CreateRuntimeGovernor(General general)
+    {
+        if (general == null)
+        {
+            return null;
+        }
+
+        if (general.noble != null)
+        {
+            general.noble.runtimeAssociatedGeneral = general;
+            return general.noble;
+        }
+
+        Noble runtimeNoble = CreateInstance<Noble>();
+        runtimeNoble.nobleName = !string.IsNullOrWhiteSpace(general.FullName) ? general.FullName : general.name;
+        runtimeNoble.associatedGeneral = general;
+        runtimeNoble.runtimeAssociatedGeneral = general;
+        general.AssignNoble(runtimeNoble);
+        return runtimeNoble;
+    }
     public Noble(string nobleName, Noble mother, Noble father, NobleHouse house, int age, bool male)
     {
         this.nobleName = nobleName;

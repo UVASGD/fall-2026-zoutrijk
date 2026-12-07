@@ -21,14 +21,15 @@ MonoBehaviour:
   baseSecondaryWeapon: {fileID: 11400000, guid: 7376f079182533343acd716802a9ec8d, type: 2}
   unitDescription: These swordsmen wear heavy plater armor, making them more resistant to various types of slashing attacks.
   portraitSprite: {fileID: 21300000, guid: 00d8f86b155ffa94ca3f3a40ffb6c739, type: 3}
-  vitality: 10
+  vitality: 5
   morale: 10
-  agility: 10
-  strength: 10
+  agility: 8
+  strength: 8
   attackDelay: 0.5
   reloadTime: 0.5
   maximumRangedRange: 1
-  unitMaintenance: 0
+  formationFootprint: 1
+  unitMaintenance: 10
   recruitmentCost: 50
   recruitmentTime: 1
   startingArmor:

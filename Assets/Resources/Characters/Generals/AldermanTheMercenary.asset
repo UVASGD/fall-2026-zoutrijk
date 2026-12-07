@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ecd666007e17dd34f9931c405d02aaa8, type: 3}
+  m_Name: AldermanTheMercenary
+  m_EditorClassIdentifier: Assembly-CSharp::General
+  givenName: Alderman
+  epithet: The Zealot
+  stats:
+  - key: 0
+    value: 3
+  - key: 1
+    value: 2
+  - key: 2
+    value: 1
+  - key: 3
+    value: 1
+  associatedNoble: {fileID: 11400000, guid: 144e6661514965e4fae68f7661d67c47, type: 2}
+  traitController:
+    activeTraits:
+    - key: MERCENARY
+      value:
+        TraitDef: {fileID: 11400000, guid: 39de61085be606b4e97a7f5f07e16f7f, type: 2}
+        CurrentPoints: 1
+    - key: RELIGION
+      value:
+        TraitDef: {fileID: 11400000, guid: ab62b070411e2eb45b4b4ccd67e32594, type: 2}
+        CurrentPoints: 3
+    - key: VETERAN
+      value:
+        TraitDef: {fileID: 11400000, guid: ba3995c565c532f44bdaaa7ca6b3931f, type: 2}
+        CurrentPoints: 1
+    - key: HEALTH
+      value:
+        TraitDef: {fileID: 11400000, guid: 56c1112de3cf32a458f6a8539206ae05, type: 2}
+        CurrentPoints: 1
+  scorecard:
+    battlesFought: 0
+    victories: 0
+    defeats: 0
+    siegesWon: 0
+    totalEnemiesDefeated: 0
+    totalFriendlyCasualties: 0
+    totalPrisonersCaptured: 0
+    battleHistory: []
+    rivalries: []
+  customDynamicTraitRules: []

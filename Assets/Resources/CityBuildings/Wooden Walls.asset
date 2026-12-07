@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
+  m_Name: Wooden Walls
+  m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
+  constructionCost: 150
+  constructionTime: 1
+  buildingData: {fileID: 11400000, guid: 65f146faa75dbf24488660d6421b9c63, type: 2}
+  isVitalInfrastructure: 1
+  vitalInfrastructureCategory: 0
+  wallInfrastructureType: 1
+  roadInfrastructureType: 0
+  TurnEndEffects:
+  - rid: 6303898345845817412
+  - rid: 6303898345845817414
+  references:
+    version: 2
+    RefIds:
+    - rid: 6303898345845817412
+      type: {class: UnlockBuildingConstructionEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Unlocks construction of: Stone Walls'
+        unlockedBuildings:
+        - {fileID: 11400000, guid: a1b2c3d4e5f64789a0b1c2d3e4f50004, type: 2}
+    - rid: 6303898345845817414
+      type: {class: PassiveIncomeEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Monthly maintenance: 25 ducats'
+        passiveIncome: -25

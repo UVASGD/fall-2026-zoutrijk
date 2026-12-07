@@ -15,8 +15,6 @@ public class BuildingQueuePrefab : MonoBehaviour, IPointerClickHandler
     {
         //when clicked, invoke the static event for onBuildingSelected, passing this as a parameter
         onBuidlingSelected?.Invoke(associatedConstruction);
-
-        Destroy(this.gameObject); //destroy this gameobject
     }
 
     public void setupOptionItem(BuildingConstruction buildingConstruction)

@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8dc5aa08a340e9d42bb1f6debd212848, type: 3}
+  m_Name: SiegeWorks
+  m_EditorClassIdentifier: Assembly-CSharp::CityBuilding
+  constructionCost: 1000
+  constructionTime: 2
+  buildingData: {fileID: 11400000, guid: 948053bb89c217d4f8297b475d3ebbdf, type: 2}
+  TurnEndEffects:
+  - rid: 6303898343884718144
+  - rid: 6303898343884718150
+  - rid: 6303898343884718151
+  references:
+    version: 2
+    RefIds:
+    - rid: 6303898343884718144
+      type: {class: EnableUnitRecruitmentEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Unlocks Recruitment of: Catapults (Cap: 5)'
+        allowedUnitRecruitment:
+        - unitBase: {fileID: 11400000, guid: b241b6da930bd064c83b2f425167808e, type: 2}
+          recruitmentCap: 5
+    - rid: 6303898343884718150
+      type: {class: UnlockBuildingConstructionEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Unlocks Construction: Cannonry'
+        unlockedBuildings:
+        - {fileID: 11400000}
+    - rid: 6303898343884718151
+      type: {class: PassiveIncomeEffect, ns: , asm: Assembly-CSharp}
+      data:
+        effectName: 'Seasonal Maintenance: 50 ducats'
+        passiveIncome: 50

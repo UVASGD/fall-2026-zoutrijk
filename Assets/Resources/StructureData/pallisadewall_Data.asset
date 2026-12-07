@@ -1,0 +1,83 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0fe864827acd244fb77439b19306752, type: 3}
+  m_Name: pallisadewall_Data
+  m_EditorClassIdentifier: Assembly-CSharp::StructureData
+  tilePalette:
+  - {fileID: 21300000, guid: f23429b33d638b443bf9becd560be117, type: 3}
+  layers:
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: 00000000ffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffff00000000ffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffff00000000i
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  - columns:
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+    - rows: ffffffffffffffffffffffffi
+  footprint: {x: 3, y: 3}
+  icon: {fileID: 21300000, guid: ec3a6fb4eaad00645b1b2b3e00df07a3, type: 3}

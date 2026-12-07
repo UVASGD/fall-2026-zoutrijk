@@ -37,7 +37,7 @@ MonoBehaviour:
   - levelName: Acquired Tastes
     epithet:
       title: 
-      priority: 0
+      priority: 1
     flavorText: This man has grown bored of the natural luxuries of his station; he entertains himself with novel - and expensive - pleasures.
     requiredPoints: 1
     Modifiers:

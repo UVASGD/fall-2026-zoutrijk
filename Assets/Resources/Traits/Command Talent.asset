@@ -39,7 +39,7 @@ MonoBehaviour:
   - levelName: Proven Commander
     epithet:
       title: 
-      priority: 0
+      priority: 5
     flavorText: This man is a certified veteran of campaigns, battles, and conquest. His prowess alters the trajectory of wartime affairs.
     requiredPoints: 5
     Modifiers:

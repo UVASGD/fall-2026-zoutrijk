@@ -149,6 +149,8 @@ public class BattleWeatherController : MonoBehaviour
             case WeatherType.Rain:
                 PlayWithPrewarm(rainDropsSystem);
                 PlayWithPrewarm(rainSplashesSystem);
+                ProceduralCityGenerator cityGen = FindAnyObjectByType<ProceduralCityGenerator>();
+                cityGen?.ApplyRainMudIfNeeded();
                 break;
             case WeatherType.Snow:
                 PlayWithPrewarm(snowFlakesSystem);

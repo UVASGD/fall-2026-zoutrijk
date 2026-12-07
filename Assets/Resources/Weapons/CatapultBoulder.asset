@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44d7bc3de841e914ba3c2966654aa79e, type: 3}
+  m_Name: CatapultBoulder
+  m_EditorClassIdentifier: Assembly-CSharp::Projectile
+  sprite: {fileID: 21300000, guid: e094059013eb5714d9ed852381051df1, type: 3}
+  damage: 70
+  splashRadius: 4
+  leaveCraterOnImpact: 1
+  flamingAndSmoking: 0
+  craterTile: {fileID: 11400000, guid: 002ac013fa9cc754db81a22b5be85330, type: 2}
+  craterStructure: {fileID: 11400000, guid: 37e38a1868e52c44a89d48b5658f0071, type: 2}
+  impactParticlesPrefab: {fileID: 0}
+  causeScreenShakeOnFire: 1
+  fireShakeIntensity: 0.85
+  fireShakeDuration: 0.5
+  fireShakeMaxDistance: 26

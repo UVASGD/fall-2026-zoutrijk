@@ -24,6 +24,7 @@ public class StructurePlacer : MonoBehaviour
 
     //A dictionary for mapping (sprite, tint) pairs to Unity tiles quickly.
     private readonly Dictionary<(Sprite, Color32), Tile> tileCache = new Dictionary<(Sprite, Color32), Tile>();
+    private Tile cachedGrassTile;
 
     // Optional batch buffers to flush all tilemap writes in one Tilemap.SetTiles call per layer.
     private bool isBatching;
@@ -85,6 +86,121 @@ public class StructurePlacer : MonoBehaviour
     public void PlaceStructure(StructureData structure, Vector3Int origin)
     {
         PlaceStructure(structure, origin, false, false);
+    }
+
+    /// <summary>
+    /// Places a grass tile on both the walkable Floor Layer (index 3) and the +1 ground surface layer (index 4)
+    /// so destroyed wall/gate tiles never expose a sunken void.
+    /// </summary>
+    public void SetWalkableGrassAt(Vector2Int gridPos)
+    {
+        if (targetTilemaps == null || targetTilemaps.Count == 0)
+        {
+            return;
+        }
+
+        Tilemap resolvedWalkable = walkableTilemap != null
+            ? walkableTilemap
+            : (targetTilemaps.Count > 3 ? targetTilemaps[3] : targetTilemaps[0]);
+        Tilemap surfaceLayer = targetTilemaps.Count > 4 ? targetTilemaps[4] : null;
+        if (resolvedWalkable == null && surfaceLayer == null)
+        {
+            return;
+        }
+
+        if (cachedGrassTile == null)
+        {
+            StructureData grassData = Resources.Load<StructureData>("StructureData/grasshighres_Data");
+            if (grassData == null)
+            {
+                grassData = Resources.Load<StructureData>("StructureData/TerrainElements/Grass_Data");
+            }
+            if (grassData == null)
+            {
+                grassData = Resources.Load<StructureData>("StructureData/WalkableGrass_Data");
+            }
+
+            Sprite grassSprite = null;
+            if (grassData != null && grassData.tilePalette != null && grassData.tilePalette.Count > 0)
+            {
+                grassSprite = grassData.tilePalette[0];
+            }
+
+            if (grassSprite != null)
+            {
+                cachedGrassTile = GetOrCreateTile(grassSprite, Color.white);
+            }
+        }
+
+        if (cachedGrassTile == null)
+        {
+            return;
+        }
+
+        Vector3Int cell = new Vector3Int(gridPos.x, gridPos.y, 0);
+        Tilemap floorLayer = targetTilemaps.Count > 3 ? targetTilemaps[3] : null;
+        if (isBatching)
+        {
+            if (resolvedWalkable != null) GetBatchBuffer(resolvedWalkable)[cell] = cachedGrassTile;
+            if (floorLayer != null && floorLayer != resolvedWalkable) GetBatchBuffer(floorLayer)[cell] = cachedGrassTile;
+            if (surfaceLayer != null) GetBatchBuffer(surfaceLayer)[cell] = cachedGrassTile;
+        }
+        else
+        {
+            if (resolvedWalkable != null) resolvedWalkable.SetTile(cell, cachedGrassTile);
+            if (floorLayer != null && floorLayer != resolvedWalkable) floorLayer.SetTile(cell, cachedGrassTile);
+            if (surfaceLayer != null) surfaceLayer.SetTile(cell, cachedGrassTile);
+        }
+    }
+
+    /// <summary>
+    /// Clears painted structure tiles at a single grid cell across all elevated layers (+1..+N),
+    /// preserving recessed base layers (-3..-1) and the walkable Floor Layer.
+    /// </summary>
+    public void ClearStructureTilesAt(Vector2Int gridPos)
+    {
+        if (targetTilemaps == null || targetTilemaps.Count <= 4)
+        {
+            return;
+        }
+
+        Tilemap resolvedWalkable = walkableTilemap != null
+            ? walkableTilemap
+            : (targetTilemaps.Count > 3 ? targetTilemaps[3] : null);
+
+        // Clear any projected wall shadow on FloorDecal (layer 2) at this cell.
+        if (targetTilemaps.Count > 2 && targetTilemaps[2] != null && targetTilemaps[2] != resolvedWalkable)
+        {
+            targetTilemaps[2].SetTile(new Vector3Int(gridPos.x, gridPos.y, 0), null);
+        }
+
+        for (int i = 4; i < targetTilemaps.Count; i++)
+        {
+            Tilemap currentMap = targetTilemaps[i];
+            if (currentMap == null || currentMap == resolvedWalkable)
+            {
+                continue;
+            }
+
+            currentMap.SetTile(new Vector3Int(gridPos.x, gridPos.y, 0), null);
+
+            if (i <= 4)
+            {
+                continue;
+            }
+
+            int heightStep = i - 3;
+            int diagFloor = heightStep / 2;
+            int diagCeil = (heightStep + 1) / 2;
+            if (diagFloor > 0)
+            {
+                currentMap.SetTile(new Vector3Int(gridPos.x + diagFloor, gridPos.y + diagFloor, 0), null);
+            }
+            if (diagCeil > diagFloor)
+            {
+                currentMap.SetTile(new Vector3Int(gridPos.x + diagCeil, gridPos.y + diagCeil, 0), null);
+            }
+        }
     }
 
     /// <summary>

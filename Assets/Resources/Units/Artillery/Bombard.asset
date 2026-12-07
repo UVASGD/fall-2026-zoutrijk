@@ -28,9 +28,10 @@ MonoBehaviour:
   attackDelay: 0.5
   reloadTime: 10
   maximumRangedRange: 75
+  formationFootprint: 1
   unitMaintenance: 10
-  recruitmentCost: 10
-  recruitmentTime: 10
+  recruitmentCost: 750
+  recruitmentTime: 1
   startingArmor:
     plating: 1
     padding: 1

@@ -100,6 +100,95 @@ public class MapManager : MonoBehaviour
         {
             cityGenerator.ApplyTacticalTileData(this);
         }
+
+        RebuildAccessibilityRegions();
+    }
+
+    public bool HasAccessibilityRegions { get; private set; }
+
+    private static readonly Vector2Int[] AccessibilityDirections =
+    {
+        new Vector2Int(0, 1),
+        new Vector2Int(1, 1),
+        new Vector2Int(1, 0),
+        new Vector2Int(1, -1),
+        new Vector2Int(0, -1),
+        new Vector2Int(-1, -1),
+        new Vector2Int(-1, 0),
+        new Vector2Int(-1, 1)
+    };
+
+    /// <summary>
+    /// Flood-fills non-blocked tiles into connected components so PathFinder can reject
+    /// walled-off or unreachable destinations in O(1) without exhausting the node budget.
+    /// </summary>
+    public void RebuildAccessibilityRegions()
+    {
+        if (map == null || map.Count == 0)
+        {
+            HasAccessibilityRegions = false;
+            return;
+        }
+
+        foreach (OverlayTile tile in map.Values)
+        {
+            if (tile != null)
+            {
+                tile.accessibilityRegionId = 0;
+            }
+        }
+
+        int currentRegionId = 1;
+        Queue<OverlayTile> bfsQueue = new Queue<OverlayTile>();
+
+        foreach (OverlayTile seed in map.Values)
+        {
+            if (seed == null || seed.isBlocked || seed.accessibilityRegionId != 0)
+            {
+                continue;
+            }
+
+            seed.accessibilityRegionId = currentRegionId;
+            bfsQueue.Enqueue(seed);
+
+            while (bfsQueue.Count > 0)
+            {
+                OverlayTile current = bfsQueue.Dequeue();
+                for (int d = 0; d < AccessibilityDirections.Length; d++)
+                {
+                    if (!map.TryGetValue(current.gridLocation + AccessibilityDirections[d], out OverlayTile neighbor)
+                        || neighbor == null
+                        || neighbor.isBlocked
+                        || neighbor.accessibilityRegionId != 0)
+                    {
+                        continue;
+                    }
+
+                    neighbor.accessibilityRegionId = currentRegionId;
+                    bfsQueue.Enqueue(neighbor);
+                }
+            }
+
+            currentRegionId++;
+        }
+
+        HasAccessibilityRegions = true;
+    }
+
+    public bool IsTileAccessibleFrom(OverlayTile source, OverlayTile target)
+    {
+        if (!HasAccessibilityRegions)
+        {
+            return true;
+        }
+
+        if (source == null || target == null)
+        {
+            return false;
+        }
+
+        return source.accessibilityRegionId > 0
+            && source.accessibilityRegionId == target.accessibilityRegionId;
     }
 
     /// <summary>

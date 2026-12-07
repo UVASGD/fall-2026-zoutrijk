@@ -54,6 +54,16 @@ public class PathFinder
             return new List<OverlayTile>();
         }
 
+        if (MapManager.i.HasAccessibilityRegions && !targetIgnored)
+        {
+            if (source.accessibilityRegionId == 0
+                || target.accessibilityRegionId == 0
+                || source.accessibilityRegionId != target.accessibilityRegionId)
+            {
+                return new List<OverlayTile>();
+            }
+        }
+
         bool usePooled = !isSearching;
         List<OverlayTile> heap = usePooled ? openHeap : new List<OverlayTile>();
         HashSet<OverlayTile> open = usePooled ? openSet : new HashSet<OverlayTile>();

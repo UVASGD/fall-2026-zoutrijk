@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,6 +10,8 @@ public class MapFaction
     public List<FieldArmy> fieldArmies {get; private set;}
     [SerializeField] private int currentCurrency;
     public int CurrentCurrency => currentCurrency;
+    public event Action<int> OnCurrencyChanged;
+    public static event Action<MapFaction, int> OnAnyCurrencyChanged;
 
     /// <summary>
     /// Initializes a MapFaction using its base.
@@ -41,12 +44,22 @@ public class MapFaction
 
     public void IncrementMoney(int change)
     {
+        if (change == 0) return;
         currentCurrency += change;
+        NotifyCurrencyChanged();
     }
 
     public void SetCurrency(int amount)
     {
+        if (currentCurrency == amount) return;
         currentCurrency = amount;
+        NotifyCurrencyChanged();
+    }
+
+    private void NotifyCurrencyChanged()
+    {
+        OnCurrencyChanged?.Invoke(currentCurrency);
+        OnAnyCurrencyChanged?.Invoke(this, currentCurrency);
     }
 }
 

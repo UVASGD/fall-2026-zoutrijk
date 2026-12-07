@@ -135,7 +135,7 @@ public static class BattleAutoresolver
             float qualityMultiplier = 1f;
             if (unit.UnitBase != null)
             {
-                float statSum = unit.UnitBase.Vitality + unit.UnitBase.Strength + unit.UnitBase.Agility + unit.UnitBase.Morale;
+                float statSum = unit.UnitBase.Vitality + unit.UnitBase.Strength + unit.UnitBase.Agility + unit.UnitBase.Morale + (unit.Veterancy * ZUtilities.VETERANCY_MORALE_BONUS_PER_POINT);
                 qualityMultiplier += Mathf.Max(0f, statSum) * 0.04f;
             }
 

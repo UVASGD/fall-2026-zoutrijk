@@ -37,7 +37,7 @@ MonoBehaviour:
   - levelName: Fair
     epithet:
       title: 
-      priority: 0
+      priority: 1
     flavorText: This man always was more likeable than his peers, and not just for his charisma.
     requiredPoints: 1
     Modifiers:

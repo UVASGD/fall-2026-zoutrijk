@@ -83,6 +83,7 @@ public class FieldArmy : MonoBehaviour
         this.currentRegion = CampaignMapManager.i.getRegionByCode(startingRegion);
         general = General.EnsureRuntimeInstance(general);
         general?.InitializeInnateTraits();
+        UpdateFactionBanner();
         OnTurnStart();
     }
 
@@ -105,6 +106,7 @@ public class FieldArmy : MonoBehaviour
         }
 
         general?.InitializeInnateTraits();
+        UpdateFactionBanner();
         OnTurnStart();
     }
 
@@ -122,8 +124,12 @@ public class FieldArmy : MonoBehaviour
     /// </summary>
     public void OnUnitSelected(bool selected)
     {
+        if (movementRangeIndicator == null) return;
         movementRangeIndicator.SetActive(selected);
-        RefreshMovementIndicator();
+        if (selected)
+        {
+            RefreshMovementIndicator();
+        }
     }
 
     /// <summary>
@@ -308,6 +314,10 @@ public class FieldArmy : MonoBehaviour
         Vector2 finalPoint = points[points.Count - 1];
         transform.position = new Vector3(finalPoint.x, finalPoint.y, preservedZ);
         IsMoving = false;
+        if (CampaignMapManager.i != null && CampaignMapManager.i.selectedArmy == this)
+        {
+            OnUnitSelected(true);
+        }
         onArrived?.Invoke();
     }
 
@@ -328,6 +338,10 @@ public class FieldArmy : MonoBehaviour
 
         transform.position = new Vector3(targetPos.x, targetPos.y, preservedZ);
         IsMoving = false;
+        if (CampaignMapManager.i != null && CampaignMapManager.i.selectedArmy == this)
+        {
+            OnUnitSelected(true);
+        }
         onArrived?.Invoke();
     }
 
@@ -391,6 +405,7 @@ public class FieldArmy : MonoBehaviour
         if (sharedAuraTexture == null)
         {
             sharedAuraTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            sharedAuraTexture.hideFlags = HideFlags.DontUnloadUnusedAsset;
             for (int px = 0; px < 2; px++)
                 for (int py = 0; py < 2; py++)
                     sharedAuraTexture.SetPixel(px, py, Color.white);
@@ -453,6 +468,7 @@ public class FieldArmy : MonoBehaviour
                 {
                     unitBaseAssetName = unit.UnitBase.name,
                     unitHealth = unit.UnitHealth,
+                    veterancy = unit.Veterancy,
                     plating = unit.Armor != null ? unit.Armor.plating : 0,
                     padding = unit.Armor != null ? unit.Armor.padding : 0,
                     mail = unit.Armor != null ? unit.Armor.mail : 0
@@ -513,11 +529,27 @@ public class FieldArmy : MonoBehaviour
                 UnitArmor armor = new UnitArmor(unitData.plating, unitData.padding, unitData.mail);
                 CampaignUnit restoredUnit = new CampaignUnit(armor, unitBase);
                 restoredUnit.updateUnitHealth(unitData.unitHealth);
+                restoredUnit.SetVeterancy(unitData.veterancy);
                 units.Add(restoredUnit);
             }
         }
 
+        UpdateFactionBanner();
         RefreshMovementIndicator();
+    }
+
+    public void UpdateFactionBanner()
+    {
+        if (owner == null || owner.fBase == null || owner.fBase.FactionBanner == null)
+        {
+            return;
+        }
+
+        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        if (sr != null)
+        {
+            sr.sprite = owner.fBase.FactionBanner;
+        }
     }
 
     public void ApplySurvivingUnits(List<UnitSurvivalData> survivingUnits)
@@ -593,8 +625,10 @@ public class CampaignUnit
 {
     [SerializeField] private UnitArmor armor;
     [SerializeField] private float unitHealth; //health of the unit after various battles
+    [SerializeField] private int veterancy;
     [SerializeField] private UnitBase attachedUnit; //the associated unitBase for this CampaignUnit
     public float UnitHealth => unitHealth;
+    public int Veterancy => veterancy;
     public UnitBase UnitBase => attachedUnit;
     public UnitArmor Armor => armor;
 
@@ -616,9 +650,26 @@ public class CampaignUnit
         this.unitHealth = newHealth;
     }
 
+    /// <summary>
+    /// Sets the unit's veterancy points (clamped to 0 or greater).
+    /// </summary>
+    public void SetVeterancy(int points)
+    {
+        veterancy = Mathf.Max(0, points);
+    }
+
+    /// <summary>
+    /// Increases the unit's veterancy points by the given amount.
+    /// </summary>
+    public void AddVeterancy(int points)
+    {
+        veterancy = Mathf.Max(0, veterancy + points);
+    }
+
     public CampaignUnit(UnitArmor startingArmor, UnitBase attachedUnit)
     {
         this.unitHealth = 1f; //constructing a unit 
+        this.veterancy = 0;
         this.armor = startingArmor;
         this.attachedUnit = attachedUnit;
     }
@@ -630,11 +681,68 @@ public class CampaignUnit
             : new UnitArmor(armor.plating, armor.padding, armor.mail);
         CampaignUnit clone = new CampaignUnit(clonedArmor, attachedUnit);
         clone.unitHealth = unitHealth;
+        clone.veterancy = veterancy;
         return clone;
     }
 
     public float GetUnitMaintenance()
     {
         return (float)attachedUnit.UnitMaintenance * unitHealth;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="incoming"/> to <paramref name="unitList"/>, or merges its strength and
+    /// weighted veterancy into an existing entry with the same <see cref="UnitBase"/>.
+    /// </summary>
+    public static void AddOrMergeUnit(List<CampaignUnit> unitList, CampaignUnit incoming)
+    {
+        if (unitList == null || incoming == null || incoming.UnitBase == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < unitList.Count; i++)
+        {
+            CampaignUnit existing = unitList[i];
+            if (existing == null || existing.UnitBase != incoming.UnitBase)
+            {
+                continue;
+            }
+
+            float existingHealth = Mathf.Max(0f, existing.unitHealth);
+            float incomingHealth = Mathf.Max(0f, incoming.unitHealth);
+            float totalHealth = existingHealth + incomingHealth;
+            if (totalHealth > 0f)
+            {
+                int mergedVeterancy = Mathf.RoundToInt(
+                    ((existing.veterancy * existingHealth) + (incoming.veterancy * incomingHealth)) / totalHealth);
+                existing.SetVeterancy(mergedVeterancy);
+            }
+
+            existing.updateUnitHealth(existingHealth + incomingHealth);
+            return;
+        }
+
+        unitList.Add(incoming);
+    }
+
+    /// <summary>
+    /// Consolidates any duplicate same-type <see cref="CampaignUnit"/> entries inside <paramref name="unitList"/>.
+    /// </summary>
+    public static void ConsolidateSameTypeUnits(List<CampaignUnit> unitList)
+    {
+        if (unitList == null || unitList.Count <= 1)
+        {
+            return;
+        }
+
+        List<CampaignUnit> merged = new List<CampaignUnit>(unitList.Count);
+        for (int i = 0; i < unitList.Count; i++)
+        {
+            AddOrMergeUnit(merged, unitList[i]);
+        }
+
+        unitList.Clear();
+        unitList.AddRange(merged);
     }
 }

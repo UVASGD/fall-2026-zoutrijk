@@ -21,7 +21,14 @@ public class BattleSetup : MonoBehaviour
     private FieldCharacter firstDeployedCharacter;
     private FieldCharacter lastDeployedCharacter;
     private readonly List<UnitDeploymentCount> deploymentCounts = new List<UnitDeploymentCount>();
+    private readonly Dictionary<UnitBase, Queue<VeterancyBatch>> playerVeterancyQueues = new Dictionary<UnitBase, Queue<VeterancyBatch>>();
     private List<string> deploymentSpeech;
+
+    private class VeterancyBatch
+    {
+        public int veterancy;
+        public int remaining;
+    }
     private List<string> enemyDeploymentSpeech;
     private BattleArmyData enemyArmy;
     private int initialPlayerUnitCount;
@@ -37,6 +44,7 @@ public class BattleSetup : MonoBehaviour
     public int SelectedUnitCount => selectedUnitBase == null
         ? 0
         : deploymentCounts.Find(item => item.unitBase == selectedUnitBase)?.count ?? 0;
+    public int SelectedUnitFormationFootprint => selectedUnitBase != null ? selectedUnitBase.FormationFootprint : 1;
 
     void Awake()
     {
@@ -97,6 +105,7 @@ public class BattleSetup : MonoBehaviour
 
         deploymentCounts.Clear();
         deploymentCounts.AddRange(battleMapMessenger.unitDeploymentCounts);
+        BuildVeterancyQueues(playerArmy, playerVeterancyQueues);
         initialPlayerUnitCount = CountDeploymentUnits(deploymentCounts);
         if (initialPlayerUnitCount == 0 && playerArmy != null)
         {
@@ -689,6 +698,7 @@ public class BattleSetup : MonoBehaviour
         FieldCharacter character = RentCharacter();
         character.PlayerControlled = true;
         character.SetupUnit(unitBase, tile.gridLocation);
+        character.SetVeterancy(ConsumeNextVeterancy(playerVeterancyQueues, unitBase));
         if (IsGeneralUnitBase(unitBase))
         {
             character.ConfigureAsGeneral(messenger?.battleContext?.playerGeneral);
@@ -946,6 +956,8 @@ public class BattleSetup : MonoBehaviour
         BattleMapMessenger messenger = FindAnyObjectByType<BattleMapMessenger>();
         General enemyGeneral = messenger != null && messenger.battleContext != null ? messenger.battleContext.enemyGeneral : null;
         General playerGeneral = messenger != null && messenger.battleContext != null ? messenger.battleContext.playerGeneral : null;
+        Dictionary<UnitBase, Queue<VeterancyBatch>> enemyVeterancyQueues = new Dictionary<UnitBase, Queue<VeterancyBatch>>();
+        BuildVeterancyQueues(enemyArmy, enemyVeterancyQueues);
         List<OverlayTile> fallbackEnemyTiles = null;
         int fallbackTileCursor = 0;
 
@@ -965,6 +977,7 @@ public class BattleSetup : MonoBehaviour
                 FieldCharacter character = RentCharacter();
                 character.PlayerControlled = false;
                 character.SetupUnit(unitGroup.Key, tile.gridLocation);
+                character.SetVeterancy(ConsumeNextVeterancy(enemyVeterancyQueues, unitGroup.Key));
                 if (IsGeneralUnitBase(unitGroup.Key))
                 {
                     character.ConfigureAsGeneral(enemyGeneral);
@@ -977,6 +990,53 @@ public class BattleSetup : MonoBehaviour
                 index++;
             }
         }
+    }
+
+    private static void BuildVeterancyQueues(BattleArmyData armyData, Dictionary<UnitBase, Queue<VeterancyBatch>> target)
+    {
+        target.Clear();
+        if (armyData == null || armyData.Units == null)
+        {
+            return;
+        }
+
+        foreach (CampaignUnit campaignUnit in armyData.Units)
+        {
+            if (campaignUnit == null || campaignUnit.UnitBase == null)
+            {
+                continue;
+            }
+
+            int count = Mathf.Max(1, Mathf.RoundToInt(campaignUnit.UnitHealth));
+            if (!target.TryGetValue(campaignUnit.UnitBase, out Queue<VeterancyBatch> queue))
+            {
+                queue = new Queue<VeterancyBatch>();
+                target[campaignUnit.UnitBase] = queue;
+            }
+
+            queue.Enqueue(new VeterancyBatch
+            {
+                veterancy = Mathf.Max(0, campaignUnit.Veterancy),
+                remaining = count
+            });
+        }
+    }
+
+    private static int ConsumeNextVeterancy(Dictionary<UnitBase, Queue<VeterancyBatch>> queues, UnitBase unitBase)
+    {
+        if (unitBase == null || queues == null || !queues.TryGetValue(unitBase, out Queue<VeterancyBatch> queue) || queue.Count == 0)
+        {
+            return 0;
+        }
+
+        VeterancyBatch current = queue.Peek();
+        int veterancy = current.veterancy;
+        current.remaining--;
+        if (current.remaining <= 0)
+        {
+            queue.Dequeue();
+        }
+        return veterancy;
     }
 
     private bool TryFindAvailableEnemyTileFast(

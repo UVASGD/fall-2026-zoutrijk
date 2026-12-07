@@ -439,4 +439,429 @@ public class CampaignCityAndUITests
         Assert.Greater(roads, 0);
         Assert.Greater(sideRoads, 0);
     }
+
+    [Test]
+    public void VitalInfrastructureBuildings_DoNotSpawnAsStructures_AndConfigureWallsAndRoads()
+    {
+        GameObject cityObj = new GameObject("InfraTestCity");
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.cityName = "InfraTown";
+        SetPrivateField(city, "developmentLevel", 1); // normally un-walled unless vital infrastructure adds walls
+
+        StructureData dummyBuildingData = Track(ScriptableObject.CreateInstance<StructureData>());
+        dummyBuildingData.footprint = new Vector2(4, 4);
+        dummyBuildingData.tilePalette = new List<Sprite>();
+        dummyBuildingData.layers = new List<LayerData>();
+
+        CityBuilding woodenWall = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(woodenWall, "buildingData", dummyBuildingData);
+        SetPrivateField(woodenWall, "isVitalInfrastructure", true);
+        SetPrivateField(woodenWall, "vitalInfrastructureCategory", VitalInfrastructureCategory.Wall);
+        SetPrivateField(woodenWall, "wallInfrastructureType", WallInfrastructureType.Wooden);
+
+        CityBuilding basicRoad = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(basicRoad, "buildingData", dummyBuildingData);
+        SetPrivateField(basicRoad, "isVitalInfrastructure", true);
+        SetPrivateField(basicRoad, "vitalInfrastructureCategory", VitalInfrastructureCategory.Road);
+        SetPrivateField(basicRoad, "roadInfrastructureType", RoadInfrastructureType.Basic);
+
+        city.buildings = new List<CityBuilding> { woodenWall, basicRoad };
+
+        int[,] uniformLandSample = new int[16, 16];
+        for (int x = 0; x < 16; x++)
+            for (int y = 0; y < 16; y++)
+                uniformLandSample[x, y] = 1;
+
+        BattleMapSeedData seed = new BattleMapSeedData(uniformLandSample, null, city, isSiegeBattle: true);
+
+        // Vital infrastructure must not spawn automatically as regular city buildings
+        Assert.AreEqual(0, seed.GetCityBuildingStructures().Count);
+        Assert.IsTrue(seed.HasWallInfrastructure);
+        Assert.IsTrue(seed.UsesWoodenWalls);
+        Assert.IsTrue(seed.UsesBasicRoads);
+
+        Object.DestroyImmediate(cityObj);
+
+        // Snapshot should preserve flags after MapCity destruction
+        Assert.AreEqual(0, seed.GetCityBuildingStructures().Count);
+        Assert.IsTrue(seed.HasWallInfrastructure);
+        Assert.IsTrue(seed.UsesWoodenWalls);
+        Assert.IsTrue(seed.UsesBasicRoads);
+
+        GameObject genObj = Track(new GameObject("InfraGenerator"));
+        ProceduralCityGenerator generator = genObj.AddComponent<ProceduralCityGenerator>();
+        generator.roadChunk = Track(ScriptableObject.CreateInstance<StructureData>());
+        generator.wallChunk = Track(ScriptableObject.CreateInstance<StructureData>());
+        generator.gatehouseChunk = Track(ScriptableObject.CreateInstance<StructureData>());
+        generator.GenerateCity(seed);
+
+        Assert.IsTrue(generator.woodenWalls);
+        Assert.IsNotNull(Resources.Load<StructureData>("StructureData/Infrastructure/DirtRoad_Data"));
+        Assert.IsNotNull(Resources.Load<StructureData>("StructureData/Infrastructure/DirtSideRoad_Data"));
+
+        int wallCells = 0;
+        var grid = generator.CityGrid;
+        for (int x = 0; x < generator.mapWidth; x++)
+        {
+            for (int y = 0; y < generator.mapLength; y++)
+            {
+                if (grid[x, y] == ProceduralCityGenerator.CellType.Wall) wallCells++;
+            }
+        }
+        Assert.Greater(wallCells, 0);
+    }
+
+    [Test]
+    public void VitalInfrastructure_StoneWallsAndPavedRoads_TakePrecedenceOverWoodenAndBasic()
+    {
+        GameObject cityObj = new GameObject("UpgradeInfraCity");
+        MapCity city = cityObj.AddComponent<MapCity>();
+
+        CityBuilding woodenWall = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(woodenWall, "isVitalInfrastructure", true);
+        SetPrivateField(woodenWall, "vitalInfrastructureCategory", VitalInfrastructureCategory.Wall);
+        SetPrivateField(woodenWall, "wallInfrastructureType", WallInfrastructureType.Wooden);
+
+        CityBuilding stoneWall = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(stoneWall, "isVitalInfrastructure", true);
+        SetPrivateField(stoneWall, "vitalInfrastructureCategory", VitalInfrastructureCategory.Wall);
+        SetPrivateField(stoneWall, "wallInfrastructureType", WallInfrastructureType.Stone);
+
+        CityBuilding basicRoad = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(basicRoad, "isVitalInfrastructure", true);
+        SetPrivateField(basicRoad, "vitalInfrastructureCategory", VitalInfrastructureCategory.Road);
+        SetPrivateField(basicRoad, "roadInfrastructureType", RoadInfrastructureType.Basic);
+
+        CityBuilding pavedRoad = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(pavedRoad, "isVitalInfrastructure", true);
+        SetPrivateField(pavedRoad, "vitalInfrastructureCategory", VitalInfrastructureCategory.Road);
+        SetPrivateField(pavedRoad, "roadInfrastructureType", RoadInfrastructureType.Paved);
+
+        city.buildings = new List<CityBuilding> { woodenWall, stoneWall, basicRoad, pavedRoad };
+
+        BattleMapSeedData seed = new BattleMapSeedData(new int[16, 16], null, city, isSiegeBattle: true);
+        Assert.IsTrue(seed.HasWallInfrastructure);
+        Assert.IsFalse(seed.UsesWoodenWalls);
+        Assert.IsFalse(seed.UsesBasicRoads);
+
+        Object.DestroyImmediate(cityObj);
+    }
+
+    [Test]
+    public void VitalInfrastructureUpgrades_ReplacePriorVersionsInCity_AndPreventDowngradeQueueing()
+    {
+        GameObject cityObj = new GameObject("UpgradeReplacementCity");
+        MapCity city = cityObj.AddComponent<MapCity>();
+
+        CityBuilding woodenWall = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(woodenWall, "isVitalInfrastructure", true);
+        SetPrivateField(woodenWall, "vitalInfrastructureCategory", VitalInfrastructureCategory.Wall);
+        SetPrivateField(woodenWall, "wallInfrastructureType", WallInfrastructureType.Wooden);
+
+        CityBuilding stoneWall = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(stoneWall, "isVitalInfrastructure", true);
+        SetPrivateField(stoneWall, "vitalInfrastructureCategory", VitalInfrastructureCategory.Wall);
+        SetPrivateField(stoneWall, "wallInfrastructureType", WallInfrastructureType.Stone);
+        SetPrivateField(stoneWall, "constructionTime", 1);
+
+        CityBuilding basicRoad = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(basicRoad, "isVitalInfrastructure", true);
+        SetPrivateField(basicRoad, "vitalInfrastructureCategory", VitalInfrastructureCategory.Road);
+        SetPrivateField(basicRoad, "roadInfrastructureType", RoadInfrastructureType.Basic);
+
+        CityBuilding pavedRoad = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(pavedRoad, "isVitalInfrastructure", true);
+        SetPrivateField(pavedRoad, "vitalInfrastructureCategory", VitalInfrastructureCategory.Road);
+        SetPrivateField(pavedRoad, "roadInfrastructureType", RoadInfrastructureType.Paved);
+        SetPrivateField(pavedRoad, "constructionTime", 1);
+
+        city.buildings = new List<CityBuilding> { woodenWall, basicRoad };
+        city.availableToBuildBuildings = new List<CityBuilding> { woodenWall, stoneWall, basicRoad, pavedRoad };
+
+        Assert.IsTrue(city.RequestAdditionToBuildingQueue(stoneWall));
+        city.OnEndTurn(); // finishes stoneWall
+
+        Assert.IsFalse(city.buildings.Contains(woodenWall), "Wooden walls should be replaced when stone walls complete.");
+        Assert.IsTrue(city.buildings.Contains(stoneWall));
+        Assert.IsFalse(city.availableToBuildBuildings.Contains(woodenWall));
+        Assert.IsFalse(city.RequestAdditionToBuildingQueue(woodenWall), "Cannot queue wooden walls after stone walls are built.");
+
+        Assert.IsTrue(city.RequestAdditionToBuildingQueue(pavedRoad));
+        city.OnEndTurn(); // finishes pavedRoad
+
+        Assert.IsFalse(city.buildings.Contains(basicRoad), "Basic roads should be replaced when paved roads complete.");
+        Assert.IsTrue(city.buildings.Contains(pavedRoad));
+        Assert.IsFalse(city.availableToBuildBuildings.Contains(basicRoad));
+        Assert.IsFalse(city.RequestAdditionToBuildingQueue(basicRoad), "Cannot queue basic roads after paved roads are built.");
+
+        Object.DestroyImmediate(cityObj);
+    }
+
+    [Test]
+    public void MapCity_OnEndTurn_IgnoresNullBuildingAndNullEffectEntries()
+    {
+        GameObject cityObj = new GameObject("CityNullBuilding");
+        MapCity city = cityObj.AddComponent<MapCity>();
+
+        CityBuilding buildingWithNullEffect = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        buildingWithNullEffect.AddOnTurnEndCause(null);
+
+        city.buildings = new List<CityBuilding> { null, buildingWithNullEffect };
+
+        Assert.DoesNotThrow(() => city.OnEndTurn());
+
+        Object.DestroyImmediate(cityObj);
+    }
+
+    [Test]
+    public void FieldArmy_InitializeSpawnedArmy_AppliesOwnerFactionBanner()
+    {
+        Texture2D tex = Track(new Texture2D(4, 4));
+        Sprite defaultBanner = Track(Sprite.Create(tex, new Rect(0, 0, 4, 4), Vector2.zero));
+        Sprite omnianBanner = Track(Sprite.Create(tex, new Rect(0, 0, 4, 4), Vector2.zero));
+
+        MapFactionBase omnianBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        SetPrivateField(omnianBase, "factionTag", "OMN");
+        SetPrivateField(omnianBase, "factionName", "House Omnia");
+        SetPrivateField(omnianBase, "factionBanner", omnianBanner);
+
+        MapFaction omnianFaction = new MapFaction(omnianBase);
+
+        GameObject armyObj = Track(new GameObject("SpawnedOmnianArmy"));
+        SpriteRenderer sr = armyObj.AddComponent<SpriteRenderer>();
+        sr.sprite = defaultBanner;
+        FieldArmy army = armyObj.AddComponent<FieldArmy>();
+
+        army.InitializeSpawnedArmy(omnianFaction, null, "omnian_test_army");
+
+        Assert.AreSame(omnianBanner, sr.sprite, "Spawned army should use its owning faction's banner sprite instead of the prefab default.");
+    }
+
+    [Test]
+    public void MapCity_BuildingQueue_PreventsDuplicatesAndRefundsOnCancel()
+    {
+        MapFactionBase factionBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        MapFaction faction = new MapFaction(factionBase);
+        faction.IncrementMoney(500);
+
+        GameObject cityObj = Track(new GameObject("CityBuildingQueueTest"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.setOwner(faction);
+
+        CityBuilding market = Track(ScriptableObject.CreateInstance<CityBuilding>());
+        SetPrivateField(market, "constructionCost", 150);
+        SetPrivateField(market, "constructionTime", 2);
+
+        Assert.IsTrue(city.RequestAdditionToBuildingQueue(market));
+        Assert.AreEqual(350, faction.CurrentCurrency);
+        Assert.AreEqual(1, city.ConstructionQueue.Count);
+
+        Assert.IsFalse(city.RequestAdditionToBuildingQueue(market), "Should not allow queueing the same building twice.");
+        Assert.AreEqual(350, faction.CurrentCurrency);
+
+        Assert.IsTrue(city.CancelBuildingConstructionAt(0));
+        Assert.AreEqual(0, city.ConstructionQueue.Count);
+        Assert.AreEqual(500, faction.CurrentCurrency, "Cancelling queued construction should refund its cost.");
+    }
+
+    [Test]
+    public void MapCity_GarrisonArmy_WithGeneral_AssignsGovernorWhenVacant()
+    {
+        MapFactionBase factionBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        MapFaction faction = new MapFaction(factionBase);
+
+        GameObject cityObj = Track(new GameObject("CityGovernorAssign"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.setOwner(faction);
+
+        UnitBase unitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        General general = Track(ScriptableObject.CreateInstance<General>());
+        SetPrivateField(general, "givenName", "Hendrik");
+
+        GameObject armyObj = Track(new GameObject("ArmyWithGeneral"));
+        FieldArmy army = armyObj.AddComponent<FieldArmy>();
+        army.units = new List<CampaignUnit> { new CampaignUnit(new UnitArmor(0, 0, 0), unitBase) };
+        army.InitializeSpawnedArmy(faction, null, "army_gov_test", general);
+
+        Assert.IsNull(city.Governor);
+        Assert.IsTrue(city.GarrisonArmy(army));
+        Assert.IsNotNull(city.Governor, "Garrisoning an army with a general into an ungoverned city should assign the general as governor.");
+        Assert.AreEqual("Hendrik", city.Governor.AssociatedGeneral.GivenName);
+
+        General deployedGeneral = city.TakeGeneralForDeployment();
+        Assert.AreSame(general, deployedGeneral);
+        Assert.IsNull(city.Governor, "Deploying the general out of the city should remove them as governor.");
+    }
+
+    [Test]
+    public void DeploySingleUnitFromGarrison_MovingGeneralUnitOut_WithdrawsThatCitysGovernorEvenWithRemainingGarrison()
+    {
+        MapFactionBase factionBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        MapFaction faction = new MapFaction(factionBase);
+
+        GameObject mgrObj = Track(new GameObject("CampaignManagerSplitGovTest"));
+        CampaignMapManager mgr = mgrObj.AddComponent<CampaignMapManager>();
+        CampaignMapManager.i = mgr;
+        SetPrivateField(mgr, "playerFaction", faction);
+
+        GameObject armyPrefabObj = Track(new GameObject("TestArmyPrefab"));
+        FieldArmy armyPrefab = armyPrefabObj.AddComponent<FieldArmy>();
+        SetPrivateField(mgr, "fieldArmyPrefab", armyPrefab);
+
+        GameObject cityObj = Track(new GameObject("CityWithGovernorAndGarrison"));
+        MapCity city = cityObj.AddComponent<MapCity>();
+        city.setOwner(faction);
+
+        UnitBase generalUnitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        generalUnitBase.name = "General Bodyguard";
+        UnitBase infantryBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        infantryBase.name = "Levy Infantry";
+
+        CampaignUnit generalUnit = new CampaignUnit(new UnitArmor(0, 0, 0), generalUnitBase);
+        CampaignUnit infantryUnit = new CampaignUnit(new UnitArmor(0, 0, 0), infantryBase);
+        city.AddToGarrison(generalUnit);
+        city.AddToGarrison(infantryUnit);
+
+        General govGeneral = Track(ScriptableObject.CreateInstance<General>());
+        SetPrivateField(govGeneral, "givenName", "Willem");
+        city.SetGovernor(Noble.CreateRuntimeGovernor(govGeneral));
+
+        Assert.IsTrue(mgr.DeploySingleUnitFromGarrison(city, generalUnit, new Vector2(5f, 5f)));
+        Assert.IsNull(city.Governor, "Moving the general unit out of the city must remove them as governor of that city.");
+        Assert.AreEqual(1, city.GarrisonUnitCount, "Other garrison units should remain in the city.");
+    }
+
+    [Test]
+    public void BattleSurrender_PaysRansomAndRetreatsPlayerArmyOnCampaignMap()
+    {
+        MapFactionBase playerBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        MapFaction playerFaction = new MapFaction(playerBase);
+        playerFaction.SetCurrency(500);
+
+        MapFactionBase enemyBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        MapFaction enemyFaction = new MapFaction(enemyBase);
+        enemyFaction.SetCurrency(100);
+
+        GameObject mgrObj = Track(new GameObject("CampaignManagerSurrenderTest"));
+        CampaignMapManager mgr = mgrObj.AddComponent<CampaignMapManager>();
+        CampaignMapManager.i = mgr;
+        SetPrivateField(mgr, "playerFaction", playerFaction);
+        SetPrivateField(mgr, "factions", new List<MapFaction> { playerFaction, enemyFaction });
+
+        UnitBase unitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        GameObject pArmyObj = Track(new GameObject("PlayerArmy"));
+        pArmyObj.transform.position = Vector3.zero;
+        FieldArmy pArmy = pArmyObj.AddComponent<FieldArmy>();
+        pArmy.units = new List<CampaignUnit>
+        {
+            new CampaignUnit(new UnitArmor(0, 0, 0), unitBase),
+            new CampaignUnit(new UnitArmor(0, 0, 0), unitBase)
+        };
+        pArmy.InitializeSpawnedArmy(playerFaction, null, "player_surrender_army");
+
+        GameObject eArmyObj = Track(new GameObject("EnemyArmy"));
+        eArmyObj.transform.position = new Vector3(1f, 0f, 0f);
+        FieldArmy eArmy = eArmyObj.AddComponent<FieldArmy>();
+        eArmy.units = new List<CampaignUnit> { new CampaignUnit(new UnitArmor(0, 0, 0), unitBase) };
+        eArmy.InitializeSpawnedArmy(enemyFaction, null, "enemy_surrender_army");
+
+        SetPrivateField(mgr, "fieldArmies", new List<FieldArmy> { pArmy, eArmy });
+
+        GameObject messengerObj = Track(new GameObject("Messenger"));
+        BattleMapMessenger messenger = messengerObj.AddComponent<BattleMapMessenger>();
+        messenger.playerArmyId = pArmy.ArmyId;
+        messenger.enemyArmyId = eArmy.ArmyId;
+        messenger.battleWorldPosition = new Vector2(1f, 0f);
+        messenger.battleOutcome = new BattleOutcomeData
+        {
+            hasOutcome = true,
+            playerVictory = false,
+            playerSurrendered = true,
+            surrenderRansomCost = 125,
+            survivingPlayerUnits = new List<UnitSurvivalData>
+            {
+                new UnitSurvivalData { unitBaseAssetName = unitBase.name, survivingCount = 2 }
+            },
+            survivingEnemyUnits = new List<UnitSurvivalData>
+            {
+                new UnitSurvivalData { unitBaseAssetName = unitBase.name, survivingCount = 1 }
+            }
+        };
+
+        MethodInfo applyOutcomeMethod = typeof(CampaignMapManager).GetMethod("ApplyBattleOutcome", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(applyOutcomeMethod);
+        applyOutcomeMethod.Invoke(mgr, new object[] { messenger });
+
+        Assert.AreEqual(375, playerFaction.CurrentCurrency, "Surrender should deduct the ransom from the player's treasury.");
+        Assert.AreEqual(225, enemyFaction.CurrentCurrency, "Surrender ransom should be paid to the enemy faction.");
+        Assert.AreEqual(2, pArmy.units.Count, "Player army should survive and retreat after paying the surrender ransom.");
+    }
+
+    [Test]
+    public void CampaignMapManager_MergeArmies_WithTwoGenerals_HandlesUngovernedAndFullProvinces()
+    {
+        MapFactionBase factionBase = Track(ScriptableObject.CreateInstance<MapFactionBase>());
+        MapFaction faction = new MapFaction(factionBase);
+
+        GameObject mgrObj = Track(new GameObject("CampaignManagerMergeTest"));
+        CampaignMapManager mgr = mgrObj.AddComponent<CampaignMapManager>();
+        CampaignMapManager.i = mgr;
+
+        GameObject cityNearObj = Track(new GameObject("NearUngovernedCity"));
+        cityNearObj.transform.position = new Vector3(2f, 0f, 0f);
+        MapCity nearCity = cityNearObj.AddComponent<MapCity>();
+        nearCity.setOwner(faction);
+
+        GameObject cityFarObj = Track(new GameObject("FarUngovernedCity"));
+        cityFarObj.transform.position = new Vector3(10f, 0f, 0f);
+        MapCity farCity = cityFarObj.AddComponent<MapCity>();
+        farCity.setOwner(faction);
+
+        SetPrivateField(mgr, "cities", new List<MapCity> { nearCity, farCity });
+
+        UnitBase unitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        UnitBase generalUnitBase = Track(ScriptableObject.CreateInstance<UnitBase>());
+        generalUnitBase.name = "General Bodyguard";
+
+        General targetGen = Track(ScriptableObject.CreateInstance<General>());
+        SetPrivateField(targetGen, "givenName", "TargetGen");
+        GameObject targetArmyObj = Track(new GameObject("TargetArmy"));
+        FieldArmy targetArmy = targetArmyObj.AddComponent<FieldArmy>();
+        targetArmy.units = new List<CampaignUnit> { new CampaignUnit(new UnitArmor(0, 0, 0), unitBase) };
+        targetArmy.InitializeSpawnedArmy(faction, null, "target_army", targetGen);
+
+        General sourceGen1 = Track(ScriptableObject.CreateInstance<General>());
+        SetPrivateField(sourceGen1, "givenName", "SourceGen1");
+        GameObject sourceArmy1Obj = Track(new GameObject("SourceArmy1"));
+        FieldArmy sourceArmy1 = sourceArmy1Obj.AddComponent<FieldArmy>();
+        CampaignUnit sourceGeneralUnit = new CampaignUnit(new UnitArmor(0, 0, 0), generalUnitBase);
+        CampaignUnit sourceInfantryUnit = new CampaignUnit(new UnitArmor(0, 0, 0), unitBase);
+        sourceArmy1.units = new List<CampaignUnit> { sourceGeneralUnit, sourceInfantryUnit };
+        sourceArmy1.InitializeSpawnedArmy(faction, null, "source_army_1", sourceGen1);
+
+        SetPrivateField(mgr, "fieldArmies", new List<FieldArmy> { targetArmy, sourceArmy1 });
+
+        Assert.IsTrue(mgr.MergeArmies(sourceArmy1, targetArmy), "Should merge when an ungoverned friendly city is available.");
+        Assert.AreEqual(2, targetArmy.units.Count, "Only non-general units should merge into the target army.");
+        Assert.IsNotNull(nearCity.Governor, "Nearest ungoverned city should receive the extra general as governor.");
+        Assert.AreEqual("SourceGen1", nearCity.Governor.AssociatedGeneral.GivenName);
+        Assert.AreEqual(1, nearCity.GarrisonUnitCount, "The general's unit itself should move to the governed city's garrison.");
+        Assert.AreSame(sourceGeneralUnit, nearCity.Garrison[0]);
+
+        // Fill the remaining city's governor slot so all provinces are filled
+        farCity.SetGovernor(Noble.CreateRuntimeGovernor(Track(ScriptableObject.CreateInstance<General>())));
+
+        General sourceGen2 = Track(ScriptableObject.CreateInstance<General>());
+        SetPrivateField(sourceGen2, "givenName", "SourceGen2");
+        GameObject sourceArmy2Obj = Track(new GameObject("SourceArmy2"));
+        FieldArmy sourceArmy2 = sourceArmy2Obj.AddComponent<FieldArmy>();
+        sourceArmy2.units = new List<CampaignUnit> { new CampaignUnit(new UnitArmor(0, 0, 0), unitBase) };
+        sourceArmy2.InitializeSpawnedArmy(faction, null, "source_army_2", sourceGen2);
+        mgr.fieldArmies.Add(sourceArmy2);
+
+        Assert.IsFalse(mgr.MergeArmies(sourceArmy2, targetArmy), "Single-unit army with a general should refuse to merge when all provinces already have governors.");
+        Assert.AreEqual(1, sourceArmy2.units.Count);
+        Assert.IsNotNull(sourceArmy2.General);
+        Assert.AreEqual(2, targetArmy.units.Count);
+    }
 }
