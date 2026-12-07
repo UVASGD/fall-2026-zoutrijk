@@ -5,6 +5,7 @@ public class TitleScreen : MonoBehaviour
 {
     [SerializeField] GameObject credits;
     [SerializeField] private AudioClip mainMenuTheme;
+    [SerializeField] string SGDWebsiteUrl;
     private AudioSource fallbackMusicSource;
 
     private void Start()
@@ -46,5 +47,10 @@ public class TitleScreen : MonoBehaviour
     {
         creditsShown = !creditsShown;
         credits.gameObject.SetActive(creditsShown);
+    }
+
+    public void OpenSGDWebsite()
+    {
+        Application.OpenURL(SGDWebsiteUrl);
     }
 }

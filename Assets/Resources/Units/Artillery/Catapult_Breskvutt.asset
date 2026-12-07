@@ -16,8 +16,8 @@ MonoBehaviour:
   unitType: 1
   combatSprites: {fileID: 11400000, guid: 1cd43955ee13a0e47940976585352246, type: 2}
   rangedProjectile: {fileID: 11400000, guid: 44dad820fe436f645afa137a1fd0565f, type: 2}
-  allowedPrimaryWeapons: 
-  basePrimaryWeapon: {fileID: 0}
+  allowedPrimaryWeapons: 01000000i
+  basePrimaryWeapon: {fileID: 11400000, guid: 10f44d989f2323441a3fed6b33662dcb, type: 2}
   baseSecondaryWeapon: {fileID: 0}
   unitDescription: Before gunpowder, men had to manually crank a catapult, with a large lever and heave a boulder. A more primitive and less technologically advanced alternative to taking down city walls.
   portraitSprite: {fileID: -1491392931, guid: 14d6eb6e2c6436d44ac6263eed95dfd9, type: 3}

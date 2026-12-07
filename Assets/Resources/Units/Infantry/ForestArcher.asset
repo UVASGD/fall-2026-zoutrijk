@@ -16,8 +16,8 @@ MonoBehaviour:
   unitType: 1
   combatSprites: {fileID: 11400000, guid: 194aa4c8391ed6a4ebc146dcef230b13, type: 2}
   rangedProjectile: {fileID: 11400000, guid: 4f53c9aacd044e04b9e9ff681d618a1a, type: 2}
-  allowedPrimaryWeapons: 
-  basePrimaryWeapon: {fileID: 0}
+  allowedPrimaryWeapons: 01000000i
+  basePrimaryWeapon: {fileID: 11400000, guid: 10f44d989f2323441a3fed6b33662dcb, type: 2}
   baseSecondaryWeapon: {fileID: 0}
   unitDescription: Hunters, frontiersmen, or foresters, these men have gained experience in the lifelong skill of archery.
   portraitSprite: {fileID: 21300000, guid: 64d7a1ba58379844786843e9f065c4a3, type: 3}
